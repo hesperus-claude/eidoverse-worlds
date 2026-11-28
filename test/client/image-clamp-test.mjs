@@ -92,7 +92,7 @@ viewer({ choice: 'full' });
 const whole = await imageTexture('eidoverse/uploads/huge.png', false);
 check('"full" draws an 8192² store image at 8192²', whole.image.width === 8192 && whole.image.height === 8192, size(whole));
 viewer({ mobile: true, choice: 'full' });
-check('…on a phone too, when its viewer chose it', fit.textureMaxPx?.() === 0, fit.textureMaxPx?.());
+check('…on a phone too, when its viewer chose it (the GPU\'s limit, 8192 before the renderer reports one)', fit.textureMaxPx?.() === 8192, fit.textureMaxPx?.());
 viewer({ choice: 1024 });
 const low = await imageTexture('eidoverse/uploads/huge.png', false);
 check('1024 on a desktop: 1024²', low.image.width === 1024, size(low));
@@ -106,7 +106,7 @@ const again = await imageTexture('eidoverse/uploads/huge.png', false);
 check('a second ask at the same cap is the cached texture', again === desk);
 check('different caps are different textures (4096, 2048, full)', desk !== phone && desk !== whole && phone !== whole);
 const raw = await globalThis.loadImageTexture(globalThis.Deno.readFileSync('eidoverse/uploads/huge.png'), { srgb: true, flipY: false });
-check('an uncapped engine caller (vegetation, sprites) gets the full size: the "full" texture, never a clamped one', raw === whole && raw.image.width === 8192, size(raw));
+check('an uncapped engine caller (vegetation, sprites) gets the full size, never a clamped texture', raw !== desk && raw !== phone && raw.image.width === 8192, size(raw));
 
 console.log('\n4. at or under the cap nothing is re-decoded');
 const n0 = decodes.length;
@@ -120,6 +120,27 @@ check('a 6000×3000 link on a desktop is drawn at 4096×2048', link.image.width 
 viewer({ mobile: true });
 const linkP = await imageTexture('https://example.com/pics/6000x3000.png', true);
 check('…and on a phone at 2048×1024', linkP.image.width === 2048 && linkP.image.height === 1024, size(linkP));
+
+console.log('\n5b. every tier, "full" included, respects the GPU\'s own limit (MAX_TEXTURE_SIZE / maxTextureDimension2D)');
+viewer({ choice: 'full' });
+const big5 = await imageTexture('https://example.com/pics/10000x5000.png', true);
+check('a 10000×5000 link at "full" on an 8192 GPU is drawn at 8192×4096 (a link never passes the upload guard)', big5.image.width === 8192 && big5.image.height === 4096, size(big5));
+fit.setGpuTextureLimit?.(4096);
+const full4k = await imageTexture('eidoverse/uploads/huge.png', false);
+check('"full" on a GPU whose limit is 4096: an 8192² store image is 4096²', full4k.image.width === 4096 && full4k.image.height === 4096, size(full4k));
+viewer();
+fit.setGpuTextureLimit?.(2048);
+check('the desktop tier (4096) on a 2048 GPU: 2048', fit.textureMaxPx?.() === 2048, fit.textureMaxPx?.());
+fit.setGpuTextureLimit?.(16384);
+check('a 16384 GPU leaves the tier alone (4096)', fit.textureMaxPx?.() === 4096, fit.textureMaxPx?.());
+fit.setGpuTextureLimit?.(null);
+check('an unreported limit is WebGPU\'s guaranteed 8192', (viewer({ choice: 'full' }), fit.textureMaxPx?.()) === 8192, fit.textureMaxPx?.());
+const gl = { MAX_TEXTURE_SIZE: 0x0D33, getParameter: (k) => (k === 0x0D33 ? 16384 : null) };
+check('the limit read from a WebGL backend (gl.MAX_TEXTURE_SIZE) and a WebGPU one (device.limits.maxTextureDimension2D)',
+  fit.gpuTextureLimitOf?.({ isWebGLBackend: true, gl }) === 16384 && fit.gpuTextureLimitOf?.({ isWebGPUBackend: true, device: { limits: { maxTextureDimension2D: 8192 } } }) === 8192 && fit.gpuTextureLimitOf?.({}) === null);
+const coreSrc = (await import('node:fs')).readFileSync(new URL('../../client/lib/core.js', import.meta.url), 'utf8');
+check('core.js hands the renderer\'s limit to the clamp once init() resolves', /await renderer\.init\(\);[\s\S]{0,400}setGpuTextureLimit\(gpuTextureLimitOf\(renderer\.backend\)\)/.test(coreSrc));
+viewer();
 
 console.log('\n6. the editor block shows the store\'s large-image warning beside the image field');
 const editor = stub.editors[0];

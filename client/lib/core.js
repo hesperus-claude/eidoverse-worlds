@@ -17,6 +17,7 @@ import { separateXRPass } from './xr/xrpass.js';
 import { tolerateNullXRFramebuffer } from './xr/xr_nullfb.js';
 import { patchShadowNodeForXR } from './xr/xrshadow.js';
 import { installSyncGate } from './render/syncgate.js';
+import { setGpuTextureLimit, gpuTextureLimitOf } from './imagefit.js';
 
 export { THREE, TSL };
 
@@ -143,6 +144,7 @@ if (_forceWebGL && (XR_BOOT || headsetSeenRecently()) && CONFIG.params.get('xrct
   globalThis.__xrCtx = { ms: +(performance.now() - t).toFixed(1), xrCompatible: gl?.getContextAttributes()?.xrCompatible ?? null };
 }
 await renderer.init();
+setGpuTextureLimit(gpuTextureLimitOf(renderer.backend));   // world images never ask for a texture this GPU can't make (imagefit.js)
 if (globalThis.__xrCtx) { const a = _xrGl?.getContextAttributes(); Object.assign(globalThis.__xrCtx, { used: !!_xrGl && renderer.backend?.gl === _xrGl, antialias: a?.antialias ?? null, threeWanted: renderer.currentSamples > 0 }); }   // harness: three drew into OUR context, with the antialias it derives itself
 // VR enter/exit: stereo renders keep their own render objects, so the switch never rebuilds either variant (xrpass.js).
 // Inert without a stereo camera, so every boot gets it — sessions can start from a non-XR boot too.

@@ -168,7 +168,7 @@ export function initVideoPanel() {
     body.appendChild(meRow);
 
     body.appendChild(selectRow('world image size',
-      'The most pixels a picture or a material image in a world is drawn at, on its long side. Bigger is sharper up close and costs memory: a 4096 image takes about 90 MB of graphics memory, a full 8192 one about 360 MB. full draws every image at the size it was uploaded. The default is 4096 on a desktop, 2048 on a phone or headset. Applies to images loaded from now on; ones already shown keep their size until they load again.',
+      'The most pixels a picture or a material image in a world is drawn at, on its long side. Bigger is sharper up close and costs memory: a 4096 image takes about 90 MB of graphics memory, a full 8192 one about 360 MB. full draws every image at the size it was uploaded, up to the largest texture this device’s graphics can make (every choice stops there too). The default is 4096 on a desktop, 2048 on a phone or headset. Applies to images loaded from now on; ones already shown keep their size until they load again.',
       TEXTURE_MAX_CHOICES.map((v) => [v, v === 'full' ? 'full (as uploaded)' : `${v} px`]), textureMax(),
       (v) => { setTextureMax(v); flashHint(`world image size: ${v === 'full' ? 'full' : `${v} px`} (images loaded from now on)`); }));
 
