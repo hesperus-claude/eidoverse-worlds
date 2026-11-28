@@ -24,7 +24,8 @@ const argOf = (f) => { const i = ARGV.indexOf(f); return i < 0 ? null : ARGV[i +
 const CASE = argOf('--case');
 
 // main: four casting slots; default: today's dial (one); nocache: ?shadowcache=0, the lab's A/B switch
-const CASES = { main: { dial: '4', url: '' }, default: { dial: null, url: '' }, nocache: { dial: '4', url: '?shadowcache=0' }, convert: { dial: null, url: '' }, born: { dial: '4', url: '' }, bornoff: { dial: '4', url: '', shadows: 'off' }, convertoff: { dial: null, url: '', shadows: 'off' }, resize: { dial: '4', url: '' } };
+// spotWorld: the world arrives with two casting spots (declared before the first frame), so its spot slots are casting-shaped
+const CASES = { main: { dial: '4', url: '' }, default: { dial: null, url: '' }, nocache: { dial: '4', url: '?shadowcache=0', spotWorld: true }, convert: { dial: null, url: '' }, born: { dial: '4', url: '', spotWorld: true }, bornoff: { dial: '4', url: '', shadows: 'off', spotWorld: true }, convertoff: { dial: null, url: '', shadows: 'off' }, resize: { dial: '4', url: '', spotWorld: true }, nospot: { dial: '4', url: '' } };
 
 if (CASE) {
   const C = CASES[CASE];
@@ -44,6 +45,7 @@ if (CASE) {
   Object.assign(stub.scene, { add: (...o) => world.add(...o), remove: (...o) => world.remove(...o), children: world.children, visible: true, layers: world.layers });
   const scene = stub.scene;
   const rig = await import('../../client/lib/render/lightrig.js');
+  if (C.spotWorld) { rig.declareSpotCaster?.('complight:spotA'); rig.declareSpotCaster?.('complight:spotB'); }   // models.js's declaration, at the world's arrival
   const rows = [];
   const check = (name, ok, note = '') => rows.push([name, Boolean(ok), typeof note === 'string' ? note : JSON.stringify(note)]);
   const out = () => { console.log(`__RESULT__${JSON.stringify(rows)}`); process.exit(0); };
@@ -111,7 +113,7 @@ if (CASE) {
     const asking = () => ({ sun: sun.shadow.needsUpdate === true, points: slots.slice(0, 4).map((pl) => pl.shadow.needsUpdate === true), spots: spots.map((sl) => sl.shadow.needsUpdate === true) });
     frame(); frames(5);
     const a0 = asking();
-    check('RZ0 (setup) dial 4, no light: four point slots and two spot slots casting-shaped, nothing waiting to draw', spots.length === 2 && a0.points.length === 4 && !a0.points.some(Boolean) && !a0.spots.some(Boolean) && d().shadows.slots.every((s) => s.holder === null), a0);
+    check('RZ0 (setup) dial 4, a world with two casting spots, no light on: four point slots and two spot slots casting-shaped, nothing waiting to draw', spots.length === 2 && a0.points.length === 4 && !a0.points.some(Boolean) && !a0.spots.some(Boolean) && d().shadows.slots.every((s) => s.holder === null), a0);
     let seen = drawsSeen.slice();
     rig.setShadowRes(4096);
     const a1 = asking();
@@ -159,7 +161,7 @@ if (CASE) {
     // destroyed-tex.ts). Drawn at birth, the texture is the render target's own before anything samples it. The mock
     // cannot show the GPU half; these rows pin the ask, and that it is one draw and not a standing one.
     const spots = (rig.rigDebug()._spotSlots ?? []).filter((sl) => sl.castShadow);
-    check('BD0 (setup) dial 4: four casting point slots and two casting-shaped spot slots, none holding a light', bornAsking.points.length === 4 && bornAsking.spots.length === 2 && d().shadows.slots.every((s) => s.holder === null), bornAsking);
+    check('BD0 (setup) dial 4, a world with two casting spots: four casting point slots and two casting-shaped spot slots, none holding a light', bornAsking.points.length === 4 && bornAsking.spots.length === 2 && d().shadows.slots.every((s) => s.holder === null), bornAsking);
     check('BD1 every casting point slot asks three for one draw at birth', bornAsking.points.length === 4 && bornAsking.points.every(Boolean), bornAsking.points);
     check('BD2 ...and every casting-shaped spot slot', bornAsking.spots.length === 2 && bornAsking.spots.every(Boolean), bornAsking.spots);
     frame();
@@ -173,6 +175,22 @@ if (CASE) {
     out();
   }
 
+  if (CASE === 'nospot') {
+    // A WORLD WITH NO SPOT THAT ASKS PAYS NOTHING FOR SPOT SLOTS, AT ANY DIAL (cold read 2026-11-28, S7-1: a casting-shaped
+    // spot slot puts a shadow lookup in every lit material, ~0.7-0.9 ms a frame on the UHD per slot, estimated). Dial 4, a
+    // point lamp that asks and two lit spots that do not, 60 frames.
+    rig.requestLight('room:a', { authored: true, intensity: 20, range: 5, shadows: true, pos: [0, 2, -4] });
+    const down = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+    for (const [k, x] of [['spot:a', -1], ['spot:b', 1]]) rig.requestLight(k, { authored: true, intensity: 30, range: 5, shadows: false, pos: [x, 3, -5], q: down, spot: { angle: 0.6, inner: 0.4 } });
+    box([0.2, 0.25, -4.2]);
+    settle(); frames(60);
+    const sp = rig.rigDebug()._spotSlots ?? [];
+    check('NS0 (setup) the point lamp casts and both spots light', d().shadows.slots[slotOf('room:a')]?.drawing === true && d().spots.filter((x) => x.intensity > 0).length === 2, { spots: d().spots });
+    check('NS1 no spot slot is casting-shaped, and none asked three for a draw at birth', bornAsking.spots.length === 0 && sp.length === 2 && sp.every((sl) => !sl.castShadow), { born: bornAsking.spots, shape: sp.map((sl) => sl.castShadow) });
+    check('NS2 ...no spot map was drawn in 67 frames, and no spot map exists', sp.every((sl) => !spotDrawsSeen.get(sl) && !sl.shadow.map), { draws: sp.map((sl) => spotDrawsSeen.get(sl) ?? 0) });
+    out();
+  }
+
   if (CASE === 'convertoff') {
     // the viewer's shadows switch is off when the first spot asks: the slot still converts (pipeline shape follows the
     // world's ask), and its map must be drawn once then, at its birth as a caster, or switching shadows on later would
@@ -182,7 +200,7 @@ if (CASE) {
     settle();
     const sl = (rig.rigDebug()._spotSlots ?? [])[0];
     const srow = () => d().shadows.spotSlots?.find((r) => r.holder === 'spot:desk') ?? null;
-    check('VO1 (setup) shadows off at boot: the asking spot converts a slot all the same, and it does not cast', (d().shadows.spotConversions ?? []).length === 1 && sl?.castShadow === true && srow()?.drawing === false, { c: d().shadows.spotConversions, row: srow() });
+    check('VO1 (setup) shadows off at boot: the asking spot converts a slot all the same, and it does not cast', (d().shadows.spotShaped ?? []).length === 1 && sl?.castShadow === true && srow()?.drawing === false, { c: d().shadows.spotShaped, row: srow() });
     check('VO2 ...and the converted slot\'s map is drawn once at its conversion, before shadows come on', spotDrawsSeen.get(sl) === 1, { draws: spotDrawsSeen.get(sl) ?? 0 });
     rig.setShadows(true); settle();
     check('VO3 (control) switching shadows on: the spot casts', srow()?.drawing === true, srow());
@@ -198,7 +216,7 @@ if (CASE) {
     settle();
     const srow = () => d().shadows.spotSlots?.find((r) => r.holder === 'spot:desk') ?? null;
     const sho = () => srow()?.cache?.handoffs ?? NaN;
-    check('CV1 (setup) the asking spot converted a slot and casts', (d().shadows.spotConversions ?? []).length === 1 && srow()?.drawing === true, { c: d().shadows.spotConversions, row: srow() });
+    check('CV1 (setup) the asking spot converted a slot and casts', (d().shadows.spotShaped ?? []).length === 1 && srow()?.drawing === true, { c: d().shadows.spotShaped, row: srow() });
     const h0 = sho(); frames(30);
     check('CV2 a converted spot is cached: still, no redraw over 30 frames', sho() - h0 === 0, srow());
     chair.position.x += 0.2; const h1 = sho(); frame();

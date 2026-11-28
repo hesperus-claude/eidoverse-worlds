@@ -34,6 +34,7 @@ const CASES = {
   spot1: { stored: null, n: 1, spots: true },   // spots: one dial over both kinds, at today's default
   spot2: { stored: '2', n: 2, spots: true },
   spot1on: { stored: null, n: 1, spots: 'on', url: '?spotshadows=1' },    // the A/B override: born casting-shaped at the default
+  spotload: { stored: null, n: 1, spots: 'load' },   // a world that arrives with a casting spot, switched off
   spot1off: { stored: null, n: 1, spots: 'off', url: '?spotshadows=0' },  // the A/B override: no spot ever casts
 };
 // the full scenario runs at these; the others only check the boot shape
@@ -99,18 +100,37 @@ if (CASE) {
     const spotRows = () => d().shadows.spotSlots ?? [];
     const spotRow = (k) => spotRows().find((r) => r.holder === k) || null;
     const spotCasts = (k) => Boolean(spotRow(k)?.drawing);
-    // Spot slots are born casting-shaped only above the default dial (SPOT_SHADOWS_BORN_ABOVE): one casting-shaped spot
-    // slot puts a shadow lookup in every lit material while no spot casts (the 11-26 iGPU figure for it, ~3 ms, was taken
-    // on pages still loading and is void). At the default the first spot that asks converts one.
-    const bornSpots = C.spots === 'off' ? 0 : C.spots === 'on' || N > 1 ? NS : 0;
-    const conversions = () => d().shadows.spotConversions ?? null;
+    // Spot slots are shaped by what the world holds, at any dial: a casting-shaped spot slot puts a shadow lookup in every
+    // lit material while no spot casts (cold read 2026-11-28, S7-1), so a world with no spot that asks pays nothing; one
+    // that arrives with one has its slot casting-shaped as the world declares it, before the lamp is ever on; a casting
+    // spot added later converts a slot once (render-tiers LAB.md, "s7 spot slots, revised"). ?spotshadows=1 is the A/B.
+    const bornSpots = C.spots === 'on' ? NS : 0;
+    const conversions = () => d().shadows.spotShaped ?? null;   // each shaping after birth: {slot, key, at, frame}
     // the lights' pipeline shape (three's LightsNode cache key: each light's id and castShadow, in scene order)
     const rigShape = () => [...d()._slots, ...(d()._spotSlots ?? [])].map((l) => +l.castShadow).join('');
-    const PARENT_SHAPE = '1' + '0'.repeat(d()._slots.length - 1) + '0'.repeat((d()._spotSlots ?? []).length);   // hep/shadow-cache at dial 1
-    check(`S1 born: ${bornSpots} spot slot(s) casting-shaped (rigDebug castingSpots)`, d().shadows.castingSpots === bornSpots && spotRows().length === bornSpots, d().shadows.castingSpots);
-    if (!bornSpots) check('P1 at the default dial the lights\' shape is the parent branch\'s: one casting point slot, no casting-shaped spot', rigShape() === PARENT_SHAPE, { shape: rigShape(), PARENT_SHAPE });
+    const PARENT_SHAPE = '1'.repeat(N) + '0'.repeat(d()._slots.length - N) + '0'.repeat((d()._spotSlots ?? []).length);   // hep/shadow-cache at this dial
     const down = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
     const spotAt = (key, pos, shadows, angle = 0.6, extra = {}) => rig.requestLight(key, { authored: true, intensity: 30, range: 6, shadows, pos, q: down, spot: { angle, inner: angle * 0.6 }, ...extra });
+    if (C.spots === 'load') {
+      // the world arrives with a casting spot that is switched off: models.js declares it (light.shadows on a spot) and
+      // makes no request; nothing has drawn yet
+      rig.declareSpotCaster?.('complight:lamp');
+      const c0 = conversions() ?? [];
+      check('L1 a world loaded with a casting spot (switched off): a spot slot is casting-shaped before the first frame', d().shadows.castingSpots === 1 && d()._spotSlots?.[0]?.castShadow === true && c0.length === 1 && c0[0].frame === 0, { c: c0, castingSpots: d().shadows.castingSpots });
+      check('L1b ...and that slot asks three for its one draw at birth', d()._spotSlots?.[0]?.shadow.needsUpdate === true);
+      tick(3);
+      const before = rigShape();
+      spotAt('complight:lamp', [0, 3, -4], true);   // switched on
+      tick();
+      check('L2 switched on later it casts, and the lights\' shape does not change: nothing recompiles when the lamp turns on', spotCasts('complight:lamp') && rigShape() === before && (conversions() ?? []).length === 1, { c: conversions(), before, now: rigShape() });
+      out();
+      process.exit(0);
+    }
+    check(`S1 born: ${bornSpots} spot slot(s) casting-shaped at dial ${N} (rigDebug castingSpots)`, d().shadows.castingSpots === bornSpots && spotRows().length === bornSpots, d().shadows.castingSpots);
+    if (!bornSpots) {
+      check(`W1 a world with no spot that asks, dial ${N}: the lights' shape is the parent branch's (${N} casting point slot(s), no casting-shaped spot)`, rigShape() === PARENT_SHAPE, { shape: rigShape(), PARENT_SHAPE });
+      check('W1b ...and no spot slot asks three for a draw: nothing is drawn for spot slots', (d()._spotSlots ?? []).every((sl) => !sl.castShadow && sl.shadow.needsUpdate !== true), (d()._spotSlots ?? []).map((sl) => [sl.castShadow, sl.shadow.needsUpdate]));
+    }
     spotAt('spot:plain', [2, 3, -4], false);
     tick();
     const shape0 = rigShape();
@@ -128,15 +148,21 @@ if (CASE) {
       out();
       process.exit(0);
     }
-    spotAt('spot:desk', [0, 3, -4], true);
+    // mid-session: a builder adds a casting spot, switched off (models.js declares it; no request yet)
+    rig.declareSpotCaster?.('spot:desk');
+    const conv = bornSpots ? 0 : 1;   // shapings expected from here on
+    {
+      const c = conversions() ?? [];
+      if (!bornSpots) check('E1 a casting spot added mid-session (switched off) converts one spot slot at the add, once, counted with when', c.length === 1 && c[0].slot === 0 && c[0].key === 'spot:desk' && c[0].frame > 0 && Number.isFinite(c[0].at) && d().shadows.castingSpots === 1 && d()._spotSlots?.[0]?.castShadow === true, c);
+      else check('E1 born casting-shaped (?spotshadows=1): adding a casting spot converts nothing', c.length === 0, c);
+    }
+    const shapeAdded = rigShape();
+    spotAt('spot:desk', [0, 3, -4], true);   // switched on
     tick();
     check('S2 a world spot that asks casts', spotCasts('spot:desk'), spotRows());
-    if (!bornSpots) {
-      const c = conversions() ?? [];
-      check('P3 the first spot that asks converts one spot slot, once, counted with when', c.length === 1 && c[0].slot === 0 && Number.isFinite(c[0].at) && d().shadows.castingSpots === 1 && d()._spotSlots?.[0]?.castShadow === true, c);
-      tick(3);
-      check('P3b ...and only once (later re-ranks convert nothing more)', (conversions() ?? []).length === 1, conversions());
-    } else check('P3 born casting-shaped: no conversion', (conversions() ?? null)?.length === 0, conversions());
+    check('E2 ...and switching it on changed no shape: the one conversion was at the add', rigShape() === shapeAdded && (conversions() ?? []).length === conv, { c: conversions(), shapeAdded, now: rigShape() });
+    tick(3);
+    check('E2b ...and later re-ranks convert nothing more', (conversions() ?? []).length === conv, conversions());
     const g = new THREE.Group(); g.position.set(0, 1, -2);
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.1), new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 2 }));
     g.add(m); g.updateMatrixWorld(true);
@@ -151,7 +177,7 @@ if (CASE) {
     rig.updateRequest('spot:desk', { shadows: false });
     tick();
     check('S4 the spot stops asking: the chest lamp casts again, the spot slot draws nothing', casts(body) && !spotCasts('spot:desk') && !spotRows().some((r) => r.drawing), { spot: spotRows(), body: rowOf(body) });
-    check('P4 ...the converted slot stays casting-shaped (never flipped back within the page)', d()._spotSlots?.[0]?.castShadow === true && (conversions() ?? []).length === (bornSpots ? 0 : 1), { c: conversions(), shape: rigShape() });
+    check('P4 ...the converted slot stays casting-shaped (never flipped back within the page)', d()._spotSlots?.[0]?.castShadow === true && (conversions() ?? []).length === conv, { c: conversions(), shape: rigShape() });
     rig.updateRequest('spot:desk', { shadows: true });
     rig.requestLight('complight:pt', { authored: true, intensity: 30, range: 6, shadows: true, pos: [1, 2, -3] });
     tick();
@@ -168,8 +194,8 @@ if (CASE) {
     check('S7b ...near 0.03 (three\'s spot default 0.5 clips a lamp\'s own shade)', sr?.near === 0.03, sr);
     spotAt('spot:two', [-1, 3, -4], true);
     tick();
-    check(`P5 a second spot that asks: ${NS} spot(s) cast, ${bornSpots ? 'no' : 'still one'} conversion, no second slot converted`, spotRows().filter((r) => r.drawing).length === NS && d().shadows.castingSpots === NS
-      && (conversions() ?? []).length === (bornSpots ? 0 : 1), { rows: spotRows(), c: conversions() });
+    check(`P5 a second spot that asks: ${NS} spot(s) cast, ${bornSpots ? 'no conversion' : NS > 1 ? 'one more conversion, for its own slot' : 'still one conversion (the dial allows one)'}`, spotRows().filter((r) => r.drawing).length === NS && d().shadows.castingSpots === NS
+      && (conversions() ?? []).length === (bornSpots ? 0 : NS), { rows: spotRows(), c: conversions() });
     rig.releaseLight('spot:two');
     tick();
     // a spot that did not ask, seated in the casting spot slot, and one that asks in the other: they trade places
