@@ -17,6 +17,8 @@ export const RENDERER_TOKEN = process.env.RENDERER_TOKEN ?? "";
 export const UPLOAD_CAP = envNumber("UPLOAD_CAP_MB", 100, (n) => n >= 0) * 1_000_000;
 // narrower than the model door: a hung image is decoded into GPU memory on every client that sees it
 export const IMAGE_CAP = envNumber("IMAGE_CAP_MB", 32, (n) => n >= 0) * 1_000_000;
+// and its pixel guard (a decode bomb is small in bytes): server/limits.ts
+export { IMAGE_MAX_PIXELS } from "./limits.ts";
 // RECORD_FRAMES=1: stage frames + roster deltas to worlds/<name>/frames-<startTs>.jsonl. Clients are told at join.
 export const RECORD = process.env.RECORD_FRAMES === "1";
 // SKIP_OPT_SWEEP=1 skips both boot optimize sweeps (encode pump + ktx2/lod).

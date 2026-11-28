@@ -108,6 +108,7 @@ export const SUITES: [string, string, number][] = [ // name, file, tail lines to
   ["msgrate", "server/msgrate-test.ts", 1], // server/msgrate.ts: the message cap is a token bucket (a server stall is not the client's flood)
   ["upload-cap", "server/upload-cap-test.ts", 1], // /upload's whole-body cap bites at UPLOAD_CAP, with a length or chunked (MUTATION-SAMPLE S2)
   ["large-image-note", "server/large-image-note-test.ts", 1], // an image past 4096 px is stored with a warning (never refused) in the door's answer and the agent's upload result; the 8192 refusal promises no fixed size
+  ["image-pixel-guard", "server/image-pixel-guard-test.ts", 1], // the image door's decode-bomb guard is IMAGE_MAX_PIXELS (total pixels from the header, default 8192², 0 = unlimited), refused with a remedy; sharp in optimize.ts takes the same limit and failOn warning
   ["clientlog", "server/clientlog-test.ts", 1], // the /clientlog tee's door and budget (server/clientlog.ts: rate, size, scrub, disk; no read path) and the client's side of it
   ["shape-render", "shared/shape-render-test.ts", 1], // #260 I515: the shape audit's render rows and the v1 importer's; ran only as an import before
   ["originof", "client/originof-test.ts", 1], // #260 I98: the ?orrery= guard (generate.js originOf) takes only an http(s) base, never markup or javascript:

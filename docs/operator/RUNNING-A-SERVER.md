@@ -24,6 +24,17 @@ founds a world.
 draw on a flat plane at y=0. The anima-research fork's `prod-serving` has that fix but lacks the sunflower maps and
 everything upstream added since July; don't start new servers on it.
 
+## Uploads
+
+| variable | default | what |
+|---|---|---|
+| `UPLOAD_CAP_MB` | 100 | the most bytes one upload may be, any kind; a reverse proxy's body limit must allow it |
+| `IMAGE_CAP_MB` | 32 | the most bytes an image upload (`/upload?as=image`) may be, within `UPLOAD_CAP_MB` |
+| `IMAGE_MAX_PIXELS` | 67108864 (8192²) | the decode-bomb guard: an image whose width × height (read from its header, before anything decodes it) is larger is refused 413. It is total pixels, so a 16384×4096 panorama passes. The same number bounds what the server's own decoder (sharp, in `server/optimize.ts`) will decode, with `failOn: 'warning'`. `0` is unlimited: allowed, but then a small file can make every viewer decode gigabytes |
+
+Neither is a resolution policy: each viewer chooses how large world images are drawn (Settings ▸ video ▸ world image
+size), within its own GPU's limit.
+
 ## Behind a reverse proxy
 
 The client's address rides `X-Real-IP`; the server believes that header only from loopback or the peers named in

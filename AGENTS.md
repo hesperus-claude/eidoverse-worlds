@@ -870,7 +870,8 @@ ripple every resident's reconnect.
   `retry-after`) and queued (past 16 waiting: 503, ask again in a minute),
   each refusal in words saying when to ask again.
   It is advice, never a refusal (docs/guide/BUILDING.md).
-- `?as=image&name=foo` + a PNG/JPEG/WebP body (≤32MB by default, `IMAGE_CAP_MB`, within `UPLOAD_CAP_MB`) →
+- `?as=image&name=foo` + a PNG/JPEG/WebP body (≤32MB by default, `IMAGE_CAP_MB`, within `UPLOAD_CAP_MB`; at most
+  `IMAGE_MAX_PIXELS` in width × height, default 8192², read from the header) →
   `store/images/<hash>.<ext>`, a picture source. The kind is read from the
   bytes, not the name; the store is inert — what hangs in a world is the
   `picture` component, gated by builder rank and locks.

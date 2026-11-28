@@ -17,7 +17,7 @@
 // idempotent, the /library route serves it back byte-identical with the right
 // content-type and the store's immutable cache policy, the picture allow-list
 // admits the path it returns, the manifest records who, an image's pixel size
-// is read from its header and capped at 8192 on a side, and the door is
+// is read from its header and guarded at IMAGE_MAX_PIXELS in total (default 8192²), and the door is
 // token-gated and byte-capped like the model door (its rate limit, 30 a
 // minute, is test/server/upload-rate-test.ts's: the twelve uploads here stay under it).
 import { allowedPictureSrc } from "../../shared/picture.js";
@@ -49,7 +49,7 @@ const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 const JPG = new Uint8Array(readFileSync(new URL("../fixtures/dims-1024x512.jpg", import.meta.url)));
 const vp8 = (w: number, h: number) => new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x20, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20, 0x14, 0x00, 0x00, 0x00,
   0x00, 0x00, 0x00, 0x9d, 0x01, 0x2a, w & 0xff, (w >> 8) & 0x3f, h & 0xff, (h >> 8) & 0x3f, ...new Array(10).fill(0)]);
-// the WebP that lands is at the pixel cap, 8192 on each side, so landing pins the cap from below too
+// the WebP that lands is at the pixel guard, 8192² pixels, so landing pins the guard from below too
 const WEBP = vp8(8192, 8192), WEBP0 = vp8(0, 0);
 // a JPEG whose header gives no size: SOI, JFIF, EOI, and no frame header
 const JPG_NO_SIZE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]);
@@ -90,7 +90,7 @@ check("a JPEG lands as .jpg", r.status === 200 && /\.jpg$/.test(r.json?.path ?? 
 
 r = await post(WEBP, { as: "image", name: "photo.webp" });
 check("a WebP lands as .webp", r.status === 200 && /\.webp$/.test(r.json?.path ?? ""), r.text);
-check("…at 8192 px on each side: the pixel cap is a size that lands", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
+check("…at 8192² pixels: the pixel guard is a size that lands", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
 const webpPath: string = r.json?.path ?? "store/images/none.webp";
 
 r = await post(PNG, { as: "image" }, null);
@@ -127,15 +127,15 @@ if (MANIFEST_DIR) {
 } else console.log("  (OPT_DIR not set — manifest check skipped)");
 
 // ---- the caps -----------------------------------------------------------------
-// the byte cap; the pixel cap on each side, one past 8192 px refused; and a zero
+// the byte cap; the pixel guard in total, one row past 8192² refused (a long strip lands); and a zero
 // side, which is no size at all
 const big = new Uint8Array(32 * 1_000_000 + 1); big.set(PNG.subarray(0, 8));
 r = await post(big, { as: "image" });
 check("over the image cap: 413, before any sniffing", r.status === 413 && /^image too large/.test(r.text), `${r.status} ${r.text.slice(0, 80)}`);
-r = await post(pngSized(1, 8193), { as: "image", name: "tall.png" });
-check("a PNG 8193 px tall: 413", r.status === 413 && /8193/.test(r.text), `${r.status} ${r.text.slice(0, 120)}`);
-r = await post(pngSized(8193, 1), { as: "image", name: "wide.png" });
-check("a PNG 8193 px wide: 413", r.status === 413 && /8193/.test(r.text), `${r.status} ${r.text.slice(0, 120)}`);
+r = await post(pngSized(8192, 8193), { as: "image", name: "tall.png" });
+check("a PNG 8192×8193: 413, past the pixel guard", r.status === 413 && /8192×8193/.test(r.text) && /IMAGE_MAX_PIXELS/.test(r.text), `${r.status} ${r.text.slice(0, 120)}`);
+r = await post(pngSized(16384, 1), { as: "image", name: "wide.png" });
+check("a PNG 16384×1 strip: stored (the guard is total pixels, not a side)", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
 r = await post(WEBP0, { as: "image", name: "blank.webp" });
 check("a WebP whose header says 0×0 is an unknown size: refused 415, not landed", r.status === 415 && /pixel size/.test(r.text), `${r.status} ${r.text.slice(0, 120)}`);
 

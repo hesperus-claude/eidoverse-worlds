@@ -23,6 +23,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename, dirname } from "node:path";
 import { sha256Bytes } from "../shared/protocol/hash.js";
+import { IMAGE_MAX_PIXELS } from "./limits.ts";
 
 // ---- ONE libvips per process ------------------------------------------------
 // Never import "sharp" by bare specifier here: a second libvips in-process corrupts encoder output into bytes that
@@ -47,6 +48,11 @@ export async function pickSharp(
 
 let sharpP: Promise<{ sharp: any; from: string }> | null = null;
 /** Exported for test/server/one-libvips-test.ts: `from` is the copy gltf-transform's own ndarray-pixels resolves, nested or the root's. */
+/** sharp's input options for every decode here: the image door's pixel guard (IMAGE_MAX_PIXELS; 0 = sharp's `false`, no
+ *  limit) and failOn 'warning', sharp's advice for untrusted input. Uploaded models carry their own textures. */
+export const sharpInput = () => ({ limitInputPixels: IMAGE_MAX_PIXELS || false, failOn: "warning" as const });
+/** sharp with sharpInput() on every call, for gltf-transform's textureCompress (it passes its own limitInputPixels). */
+export const guardedSharp = (sharp: any) => Object.assign((input: any, o: any = {}) => sharp(input, { ...o, ...sharpInput() }), sharp);
 export function getSharp(): Promise<{ sharp: any; from: string }> {
   sharpP ??= pickSharp(resolveNestedSharp, (s) => import(s));
   return sharpP;
@@ -80,7 +86,7 @@ export async function optimizeGlb(bytes: Uint8Array): Promise<Uint8Array> {
     // getSharp, never a bare import: the encoder must be the same libvips gltf-transform decodes with
     const { sharp } = await getSharp();
     transforms.push(textureCompress({
-      encoder: sharp,
+      encoder: guardedSharp(sharp),
       targetFormat: "webp",
       resize: [1024, 1024],
     }));
@@ -177,7 +183,7 @@ async function ktx2CompressTextures(doc: Document, encoder: string, caps?: Map<T
         await Bun.write(inPath, image);
       } else if (sharp) {
         try {
-          let s = sharp(Buffer.from(image));
+          let s = sharp(Buffer.from(image), sharpInput());
           const meta = await s.metadata();
           const w = meta.width ?? 0, h = meta.height ?? 0;
           if (sharpResize) s = s.resize(resize![0], resize![1], { fit: "fill" });   // capTexels keeps aspect, 4-aligned
@@ -789,7 +795,7 @@ export async function transcodeVrmKtx2(bytes: Uint8Array, encoder: string):
         // best-effort: a sharp failure skips the TEXTURE, never the file. Unlike --ktx2 (all or nothing),
         // this arm ships a partial result
         try {
-          let s = sharp(Buffer.from(src));
+          let s = sharp(Buffer.from(src), sharpInput());
           const meta = await s.metadata();
           const w = meta.width ?? 0, h = meta.height ?? 0;
           if (w && h && (w % 4 || h % 4))

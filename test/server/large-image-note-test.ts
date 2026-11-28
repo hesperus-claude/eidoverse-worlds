@@ -1,6 +1,6 @@
-// large-image-note-test — an image past 4096 px on its long side is stored with a warning, never refused (the 8192 cap
-// stays the only edge): shared/picture.js largeImageNote, in POST /upload?as=image's answer (server/upload.ts) and in the
-// agent's upload result (mcpl/tools.ts UPLOAD_KINDS.image). The refusal past 8192 no longer promises a fixed 2048.
+// large-image-note-test — an image past 4096 px on its long side is stored with a warning, never refused (the pixel guard,
+// IMAGE_MAX_PIXELS, is the only edge): shared/picture.js largeImageNote, in POST /upload?as=image's answer (server/upload.ts) and in the
+// agent's upload result (mcpl/tools.ts UPLOAD_KINDS.image). The pixel guard's refusal is image-pixel-guard-test's.
 // The door runs in a child with a scratch OPT_DIR (config is read at import); the agent's upload reaches it through a
 // fetch routed to handleUpload, so both answers are the real code's.
 //   BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test/server/large-image-note-test.ts
@@ -31,7 +31,7 @@ const src = `
   const door = async (body) => { const u = new URL("http://127.0.0.1/upload?as=image&name=art"); const r = await handleUpload(new Request(u, { method: "POST", body }), u, { requestIP: () => ({ address: "127.0.0.1" }) }); return { status: r.status, text: await r.text() }; };
   globalThis.fetch = async (url, init) => { const u = new URL(String(url)); return handleUpload(new Request(u, init), u, { requestIP: () => ({ address: "127.0.0.1" }) }); };
   const agent = async (body) => (await handleTool({ agent: { httpBase: "http://127.0.0.1", readHeaders: {} } }, "upload", { data: Buffer.from(body).toString("base64"), as: "image" })).content[0].text;
-  console.log(JSON.stringify({ at4096: await door(png(4096, 4096)), at8192: await door(png(8192, 64)), over: await door(png(8193, 64)),
+  console.log(JSON.stringify({ at4096: await door(png(4096, 4096)), at8192: await door(png(8192, 64)), 
     agent4096: await agent(png(4096, 32)), agent8192: await agent(png(64, 8192)) }));`;
 const p = spawnSync(process.execPath, ["-e", src], { env: { ...process.env, OPT_DIR: OPT, SKIP_OPT_SWEEP: "1", JOIN_TOKEN: "", BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, encoding: "utf8" });
 let s: any = null; try { s = JSON.parse(p.stdout.trim().split("\n").at(-1) ?? ""); } catch { /* shown below */ }
@@ -42,8 +42,7 @@ else {
   const a = j(s.at4096), b = j(s.at8192);
   check("a 4096² upload is stored with its size and no note", s.at4096.status === 200 && a?.w === 4096 && a?.h === 4096 && !("note" in a), s.at4096.text);
   check("an 8192×64 upload is stored (200), with the note", s.at8192.status === 200 && typeof b?.path === "string" && !!b?.note && b.note === largeImageNote(8192, 64), s.at8192.text);
-  check("past 8192 is still refused 413, and no longer promises a fixed 2048", s.over.status === 413 && !/2048/.test(s.over.text) && /smaller, depending on their settings/.test(s.over.text), `${s.over.status} ${s.over.text}`);
-  check("the agent's upload result for a 4096 image carries no note", /^stored as store\/images\//.test(s.agent4096) && !/very large/.test(s.agent4096), s.agent4096);
+  check("the agent's upload result for a 4096 image carries no note", /^stored as store\/images\//.test(s.agent4096) && !/on its long side/.test(s.agent4096), s.agent4096);
   check("the agent's upload result for an 8192 image carries the note", /^stored as store\/images\//.test(s.agent8192) && !!largeImageNote(64, 8192) && s.agent8192.includes(largeImageNote(64, 8192)!), s.agent8192);
 }
 S.done();

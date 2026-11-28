@@ -12,6 +12,11 @@ export function envNumber(name: string, fallback: number, ok: (n: number) => boo
   return fallback;
 }
 const env = (k: string, d: number) => envNumber(k, d, (n) => Number.isInteger(n) && n >= 0);   // every limit here is a count
+/** The image decode-bomb guard: an image's width × height, read from its HEADER before anything decodes it, may not pass
+ *  this. 8192² by default, so a 16384×4096 panorama passes. 0 = unlimited (allowed, never the default). Here, not in
+ *  config.ts, because server/optimize.ts (which must not run config's boot side effect) gives the same number to sharp.
+ *  docs/operator/RUNNING-A-SERVER.md */
+export const IMAGE_MAX_PIXELS = envNumber("IMAGE_MAX_PIXELS", 67_108_864, (n) => Number.isInteger(n) && n >= 0);
 /** A world's name at the serving doors (the sequencer, the agent door, the routes): letters, digits, - and _, at most 64. Founding (worldlog.ts FOUND_NAME) and the world CLI (oldworlds.ts NAME) are stricter. */
 export const WORLD_NAME_RE = /^[a-z0-9_-]{1,64}$/i;
 

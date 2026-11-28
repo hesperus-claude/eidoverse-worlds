@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdir
 import { addressOf } from "./peer.ts";
 import { bearerOf } from "./access.ts";
 import { join, basename, dirname, relative } from "node:path";
-import { JOIN_TOKEN, UPLOAD_CAP, IMAGE_CAP, ROOT, OPT_DIR, PATCH_DIR, STORE_MIN, LIBRARY_DIR, SKIP_OPT_SWEEP, OPT_MEM_BUDGET_MB, OPT_COST_FACTOR, optChildTimeoutMs } from "./config.ts";
+import { JOIN_TOKEN, UPLOAD_CAP, IMAGE_CAP, IMAGE_MAX_PIXELS, ROOT, OPT_DIR, PATCH_DIR, STORE_MIN, LIBRARY_DIR, SKIP_OPT_SWEEP, OPT_MEM_BUDGET_MB, OPT_COST_FACTOR, optChildTimeoutMs } from "./config.ts";
 import { isStoreOriginal, ktx2VariantPath, lodVariantPath, storeShadowsMissing, verdictStands, freshOver, diskIdentity, sourceSidecar, recordedSource, sameIdentity, verdictMarker, readVerdict, KTX2_RECIPE, LOD_RECIPE } from "./store-variants.ts";
 import { agentTokens, aid1JoinIdentity, sessionOfRequest } from "./auth.ts";
 import { worlds } from "./world.ts";
@@ -348,15 +348,22 @@ export function sniffImage(b: Uint8Array): "png" | "jpg" | "webp" | null {
   return null;
 }
 
-/** The most pixels an uploaded image may have on a side. */
-export const MAX_IMAGE_PX = 8192;
-/** Why an upload's image is refused for its size: past MAX_IMAGE_PX on a side, or a size its header doesn't give: the cap
- *  holds only if every image's size is known. */
+/** The most pixels (width × height) an uploaded image may have: the decode-bomb guard, operator config (IMAGE_MAX_PIXELS,
+ *  server/limits.ts; 0 = unlimited). */
+export const MAX_IMAGE_PIXELS = IMAGE_MAX_PIXELS;
+const count = (n: number) => n.toLocaleString("en-US");
+/** Why an upload's image is refused for its size: past MAX_IMAGE_PIXELS in total, or (while the guard is on) a size its
+ *  header doesn't give: the guard holds only if every image's size is known. Read from the header; nothing is decoded. */
 export function imageSizeRefusal(b: Uint8Array, kind: "png" | "jpg" | "webp"): { status: number; why: string } | null {
+  if (!MAX_IMAGE_PIXELS) return null;
   const dims = imageDims(b, kind);
   // the remedy is one any uploader can take, human or agent
-  if (!dims) return { status: 415, why: `this ${kind === "jpg" ? "JPEG" : kind.toUpperCase()}'s header doesn't say its pixel size, so it can't be checked against the ${MAX_IMAGE_PX}-px cap; sending these bytes again won't change that. Upload a copy whose header gives its size: any encoder writes one (a PNG always has it), so re-encode it with whatever made it, or a library such as sharp or Pillow` };
-  if (Math.max(dims[0], dims[1]) > MAX_IMAGE_PX) return { status: 413, why: `image is ${dims[0]}×${dims[1]} px; at most ${MAX_IMAGE_PX} on a side (viewers may draw it smaller, depending on their settings)` };
+  if (!dims) return { status: 415, why: `this ${kind === "jpg" ? "JPEG" : kind.toUpperCase()}'s header doesn't say its pixel size, so it can't be checked against this server's pixel guard (${count(MAX_IMAGE_PIXELS)} pixels); sending these bytes again won't change that. Upload a copy whose header gives its size: any encoder writes one (a PNG always has it), so re-encode it with whatever made it, or a library such as sharp or Pillow` };
+  const px = dims[0] * dims[1];
+  if (px > MAX_IMAGE_PIXELS) {
+    const side = Math.floor(Math.sqrt(MAX_IMAGE_PIXELS));
+    return { status: 413, why: `image is ${dims[0]}×${dims[1]} px, ${count(px)} pixels; this server decodes at most ${count(MAX_IMAGE_PIXELS)} per image (IMAGE_MAX_PIXELS, a guard against images that exhaust a viewer's memory). Resize it so width × height is at most ${count(MAX_IMAGE_PIXELS)} (${side}×${side}, or a ${side * 2}×${Math.floor(side / 2)} panorama) and upload it again` };
+  }
   return null;
 }
 /** An image's pixel size from its header (PNG IHDR, JPEG SOFn, WebP VP8/VP8L/VP8X), or null when it can't be read. A zero
@@ -489,8 +496,9 @@ async function uploadBy(req: Request, url: URL, srv: UploadSrv): Promise<Respons
     }
     console.log(`[upload] image ${irel}${iname ? ` ("${iname}")` : ""} (${(body.length / 1e3).toFixed(0)}KB) by ${upBy}`);
     // a warning, never a refusal: the size cap above is the edge (shared/picture.js largeImageNote)
-    const idims = imageDims(body, kind)!, note = largeImageNote(idims[0], idims[1]);
-    return new Response(JSON.stringify({ path: irel, w: idims[0], h: idims[1], ...(note ? { note } : {}) }), { headers: { "content-type": "application/json" } });
+    // the size is known whenever the guard is on (imageSizeRefusal 415'd an unreadable one); with IMAGE_MAX_PIXELS=0 it may not be
+    const idims = imageDims(body, kind), note = idims ? largeImageNote(idims[0], idims[1]) : null;
+    return new Response(JSON.stringify({ path: irel, ...(idims ? { w: idims[0], h: idims[1] } : {}), ...(note ? { note } : {}) }), { headers: { "content-type": "application/json" } });
   }
   if (url.searchParams.get("as") === "heightmap") {
     // Terrain as an image (server/heightmap.ts): a grayscale PNG, decoded HERE once into the integer grid

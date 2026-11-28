@@ -265,12 +265,13 @@ const cases: Case[] = [
       return { q: sayLines(s, "poster")?.[0], p: sayLines(s, "tv")?.[0], b: sayLines(s, "bare")?.[0] }; },
     good: (o) => o.q === "a picture: «the hearth at dusk»" && o.p === "a picture: «static»" && o.b === "a picture (0123456789abcdef.png)" },
 
-  { id: "P6", what: "upload: an image's pixel size is read from its header (PNG, JPEG, WebP) so a 9000-px decompression bomb is refused before any viewer decodes it (cap 8192)", async run() {
+  { id: "P6", what: "upload: an image's pixel size is read from its header (PNG, JPEG, WebP), so a decompression bomb is refused before anything decodes it; the guard is total pixels, IMAGE_MAX_PIXELS (default 8192²: a 9000×10 strip passes, 9000×9000 does not)", async run() {
       const UP = await import(TREE + "server/upload.ts").catch(none); if (!UP.imageDims) return { none: true };
       const png = new Uint8Array(32); png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0); new DataView(png.buffer).setUint32(16, 9000); new DataView(png.buffer).setUint32(20, 10);
+      const bomb = png.slice(); new DataView(bomb.buffer).setUint32(20, 9000);
       const moon = new Uint8Array(fs.readFileSync(path.resolve(ENGINE, "test/fixtures/dims-1024x512.jpg")).buffer.slice(0));
-      return { png: UP.imageDims(png, "png"), moon: UP.imageDims(moon, "jpg"), cap: UP.MAX_IMAGE_PX, refused: UP.imageSizeRefusal?.(png, "png")?.status ?? null }; },
-    good: (o) => !o.none && JSON.stringify(o.png) === "[9000,10]" && JSON.stringify(o.moon) === "[1024,512]" && o.cap === 8192 && o.refused === 413 },
+      return { png: UP.imageDims(png, "png"), moon: UP.imageDims(moon, "jpg"), cap: UP.MAX_IMAGE_PIXELS, strip: UP.imageSizeRefusal?.(png, "png")?.status ?? null, refused: UP.imageSizeRefusal?.(bomb, "png")?.status ?? null }; },
+    good: (o) => !o.none && JSON.stringify(o.png) === "[9000,10]" && JSON.stringify(o.moon) === "[1024,512]" && o.cap === 8192 * 8192 && o.strip === null && o.refused === 413 },
   { id: "P6b", what: "upload (review of #260): a JPEG padded with fill bytes before its size is still measured, and an image whose size can't be read is refused", async run() {
       const UP = await import(TREE + "server/upload.ts").catch(none); if (!UP.imageSizeRefusal) return { none: true };
       const moon = new Uint8Array(fs.readFileSync(path.resolve(ENGINE, "test/fixtures/dims-1024x512.jpg")).buffer.slice(0));
