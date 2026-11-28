@@ -9,6 +9,7 @@ import { confirmCenter } from '../edit/confirmcenter.js';
 import { outOfMyView } from '../edit/myview.js';
 import { installRenderListTolerance, THREE, renderer, camera, scene, XR_BOOT, PREF_HEADSET_SEEN, xrPixelRatio, DESKTOP_FOV } from '../core.js';
 import { decideEntryFailure } from './xr_entry_policy.js';
+import { isStandaloneXR } from '../deviceclass.js';
 import { withXREyes } from './xrpass.js';
 import { installDualWarm } from './xrwarm.js';
 import { makeEntryEffects, handleEntryFailure } from './xr_entry_effects.js';
@@ -597,7 +598,7 @@ async function enterVR({ retryOf = null } = {}) {
     const onLine = `[xr] session on ${renderer.backend?.isWebGPUBackend ? 'WebGPU' : 'WebGL'} refspace=${floor ?? 'local'} features=${JSON.stringify(session.enabledFeatures ?? [])} xrctx=${JSON.stringify(globalThis.__xrCtx ?? 'default')}`;
     console.log(onLine); tee(onLine);
     // fixed foveation (Basis's split): 1 standalone, 0 on PC where the periphery blur shows; ?fov=0..1 overrides
-    { const standalone = /OculusBrowser|Quest|Pico|Wolvic|Android/i.test(navigator.userAgent) && !/Windows|Macintosh|Linux x86/i.test(navigator.userAgent);
+    { const standalone = isStandaloneXR();
       const fov = CONFIG.params.has('fov') ? THREE.MathUtils.clamp(+CONFIG.params.get('fov') || 0, 0, 1) : (standalone ? 1 : 0);
       try { renderer.xr.setFoveation(fov); tee(`[xr] foveation ${fov} (${standalone ? 'standalone' : 'pc'}${CONFIG.params.has('fov') ? ', ?fov' : ''})`); } catch { /* not all runtimes */ } }
     rig.position.set(myState.pos.x, myState.pos.y, myState.pos.z);

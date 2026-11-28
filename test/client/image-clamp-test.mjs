@@ -1,7 +1,8 @@
-// image-clamp-test — a world image reaches the GPU no larger than the cap on its long side, store file or link alike:
-// the upload refusal promises "viewers draw it at 2048" (server/upload.ts imageSizeRefusal). Drives the REAL
-// pictures.js imageTexture (picture and material both hang through it) and the REAL assets.js loadImageTexture cache,
-// with a scripted fetch and a createImageBitmap that reads its size from the bytes and honours resizeWidth/Height.
+// image-clamp-test — a world image reaches the GPU no larger than this viewer's cap on its long side, store file or link
+// alike (client/lib/imagefit.js: `ew-texture-max`, default 4096 on a desktop, 2048 on a phone or standalone headset,
+// 'full' = as uploaded). Drives the REAL pictures.js imageTexture (picture and material both hang through it), its
+// editor block's upload, and the REAL assets.js loadImageTexture cache, with a scripted fetch and a createImageBitmap
+// that reads its size from the bytes and honours resizeWidth/Height.
 //
 //   BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test/client/image-clamp-test.mjs
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -9,6 +10,7 @@ GlobalRegistrator.register();
 import { plugin } from 'bun';
 import { stubResolve } from '../harness/stub.ts';
 import { suite } from '../gate/suite.ts';
+import { tryUntil } from '../gate/wait.ts';
 const HERE = import.meta.dir; const here = (p) => `${HERE}/${p.replace(/^\.\//, '')}`;
 plugin({ name: 'image-clamp-stubs', setup(b) {
   stubResolve(b, /^(\.\.?\/)+(core|base)\.js$/, () => ({ path: here('../stubs/core-stub.mjs') }));
@@ -34,49 +36,103 @@ globalThis.Image = class { constructor() { this.width = 0; this.height = 0; }
   set src(u) { const m = /(\d+)x(\d+)\.png$/.exec(u); this.width = +m[1]; this.height = +m[2]; queueMicrotask(() => this.onload?.()); } };
 HTMLCanvasElement.prototype.getContext = function () { return { drawImage() {} }; };
 const files = new Map();
+let uploadAnswer = null;   // what POST /upload?as=image answers the editor block
 globalThis.fetch = async (url) => {
+  if (String(url).startsWith('/upload?')) return new Response(JSON.stringify(uploadAnswer), { status: 200, headers: { 'content-type': 'application/json' } });
   const p = String(url).replace(/^\/library\//, '');
   if (files.has(p)) return new Response(files.get(p), { status: 200, headers: { 'content-length': '8' } });
   return new Response(null, { status: 404 });
 };
 
 const { imageTexture } = await import('../../client/lib/realize/pictures.js');
+const fit = await import('../../client/lib/imagefit.js');
+// tolerant imports, so the red run on a build without the setting reads row by row instead of dying at import
+const dc = await import('../../client/lib/deviceclass.js').catch(() => ({ isStandaloneXR: () => null }));
+const stub = await import('../stubs/guard-label-stub.mjs');
 const S = suite('image-clamp');
 const check = (name, ok, note) => S.check(name, ok, note);
-const CAP = 2048;
-const long = (t) => Math.max(t.image.width, t.image.height);
+const size = (t) => `${t.image.width}×${t.image.height}`;
 const gpuMB = (t) => (t.image.width * t.image.height * 4 * 1.33) / 1e6;   // assets.js textureUploadBytes, mipmapped
-
-console.log('\n1. a store image past the cap is decoded down to it, aspect kept');
-files.set('eidoverse/uploads/wide.png', bytesOf(4096, 1024));
-const wide = await imageTexture('eidoverse/uploads/wide.png', true);
-check(`a 4096×1024 store image reaches the GPU at ${CAP} on its long side`, long(wide) === CAP, `${wide.image.width}×${wide.image.height}`);
-check('its aspect is kept (2048×512)', wide.image.width === 2048 && wide.image.height === 512, `${wide.image.width}×${wide.image.height}`);
-
-console.log('\n2. the upload cap\'s own worst case');
+// the viewer: a desktop unless a row says otherwise, nothing chosen
+const KEY = 'ew-texture-max';
+const viewer = ({ mobile = false, choice = null } = {}) => {
+  globalThis.__ewIsMobile = () => mobile;   // index.html's isMobile, decideLite's input
+  if (choice == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(choice));
+};
 files.set('eidoverse/uploads/huge.png', bytesOf(8192, 8192));
-const huge = await imageTexture('eidoverse/uploads/huge.png', false);   // material's call (glTF UVs: no flip)
-check('an 8192² store image is held to 2048²', huge.image.width === CAP && huge.image.height === CAP, `${huge.image.width}×${huge.image.height}, ${gpuMB(huge).toFixed(0)} MB`);
-check('it bills ~22 MB on the GPU, not ~357', gpuMB(huge) < 25, `${gpuMB(huge).toFixed(1)} MB`);
-const full = decodes.find((d) => d.from === 'bytes' && d.w === 8192);
-check('the full-size decode is closed once the small copy exists', full?.bmp.closed === true, full ? `closed: ${full.bmp.closed}` : 'no full decode seen');
-
-console.log('\n3. at or under the cap nothing is re-decoded');
+files.set('eidoverse/uploads/wide.png', bytesOf(8192, 2048));
 files.set('eidoverse/uploads/small.png', bytesOf(1024, 2048));
+
+console.log('\n1. the default comes from the device');
+viewer();
+check('a desktop with nothing chosen: 4096', fit.textureMax?.() === 4096, fit.textureMax?.());
+const desk = await imageTexture('eidoverse/uploads/huge.png', false);   // material's call (glTF UVs: no flip)
+check('an 8192² store image on a desktop reaches the GPU at 4096²', desk.image.width === 4096 && desk.image.height === 4096, `${size(desk)}, ${gpuMB(desk).toFixed(0)} MB`);
+const wideD = await imageTexture('eidoverse/uploads/wide.png', true);
+check('an 8192×2048 one keeps its aspect (4096×1024)', wideD.image.width === 4096 && wideD.image.height === 1024, size(wideD));
+const big = decodes.find((d) => d.from === 'bytes' && d.w === 8192 && d.h === 8192);
+check('the full-size decode is closed once the small copy exists', big?.bmp.closed === true, big ? `closed: ${big.bmp.closed}` : 'no full decode seen');
+viewer({ mobile: true });
+check('a phone with nothing chosen: 2048', fit.textureMax?.() === 2048, fit.textureMax?.());
+const phone = await imageTexture('eidoverse/uploads/huge.png', false);
+check('the same image on a phone is 2048², ~22 MB not ~357', phone.image.width === 2048 && phone.image.height === 2048 && gpuMB(phone) < 25, `${size(phone)}, ${gpuMB(phone).toFixed(1)} MB`);
+const QUEST = 'Mozilla/5.0 (Linux; Android 12; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/128 VR Safari/537.36';   // its default UA; the desktop-mode one (X11; Linux x86_64) reads as a PC to xr.js's test too
+const PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
+check('a standalone headset (Quest browser) defaults to 2048; a PC to 4096', fit.defaultTextureMax?.({ mobile: false, standalone: dc.isStandaloneXR(QUEST) }) === 2048 && fit.defaultTextureMax?.({ mobile: false, standalone: dc.isStandaloneXR(PC) }) === 4096);
+
+console.log('\n2. the viewer\'s choice wins, up to full');
+viewer({ choice: 'full' });
+const whole = await imageTexture('eidoverse/uploads/huge.png', false);
+check('"full" draws an 8192² store image at 8192²', whole.image.width === 8192 && whole.image.height === 8192, size(whole));
+viewer({ mobile: true, choice: 'full' });
+check('…on a phone too, when its viewer chose it', fit.textureMaxPx?.() === 0, fit.textureMaxPx?.());
+viewer({ choice: 1024 });
+const low = await imageTexture('eidoverse/uploads/huge.png', false);
+check('1024 on a desktop: 1024²', low.image.width === 1024, size(low));
+viewer({ choice: 'nonsense' });
+check('a stored value that isn\'t a choice falls back to the device default', fit.textureMax?.() === 4096, fit.textureMax?.());
+check('setTextureMax refuses what isn\'t a choice and stores what is', fit.setTextureMax?.('9000') === false && fit.setTextureMax?.('2048') === true && fit.textureMax?.() === 2048, localStorage.getItem(KEY));
+
+console.log('\n3. the cache keys on the cap');
+viewer();
+const again = await imageTexture('eidoverse/uploads/huge.png', false);
+check('a second ask at the same cap is the cached texture', again === desk);
+check('different caps are different textures (4096, 2048, full)', desk !== phone && desk !== whole && phone !== whole);
+const raw = await globalThis.loadImageTexture(globalThis.Deno.readFileSync('eidoverse/uploads/huge.png'), { srgb: true, flipY: false });
+check('an uncapped engine caller (vegetation, sprites) gets the full size: the "full" texture, never a clamped one', raw === whole && raw.image.width === 8192, size(raw));
+
+console.log('\n4. at or under the cap nothing is re-decoded');
 const n0 = decodes.length;
 const small = await imageTexture('eidoverse/uploads/small.png', true);
-check('a 1024×2048 store image keeps its size', small.image.width === 1024 && small.image.height === 2048, `${small.image.width}×${small.image.height}`);
+check('a 1024×2048 store image keeps its size', small.image.width === 1024 && small.image.height === 2048, size(small));
 check('with one decode, no resize pass', decodes.length - n0 === 1, decodes.slice(n0).map(({ from, w, h }) => `${from} ${w}×${h}`));
 
-console.log('\n4. a link obeys the same cap (its path predates this suite)');
+console.log('\n5. a link obeys the same cap');
 const link = await imageTexture('https://example.com/pics/6000x3000.png', true);
-check(`a 6000×3000 link is drawn at ${CAP}×1024`, link.image.width === CAP && link.image.height === 1024, `${link.image.width}×${link.image.height}`);
+check('a 6000×3000 link on a desktop is drawn at 4096×2048', link.image.width === 4096 && link.image.height === 2048, size(link));
+viewer({ mobile: true });
+const linkP = await imageTexture('https://example.com/pics/6000x3000.png', true);
+check('…and on a phone at 2048×1024', linkP.image.width === 2048 && linkP.image.height === 1024, size(linkP));
 
-console.log('\n5. the cache keys on the cap: an uncapped caller of the same bytes is not handed a clamped texture');
-const raw = await globalThis.loadImageTexture(globalThis.Deno.readFileSync('eidoverse/uploads/wide.png'), { srgb: true, flipY: true });
-check('loadImageTexture without a cap keeps the full size (engine textures: vegetation, sprites)', raw.image.width === 4096, `${raw.image.width}×${raw.image.height}`);
-check('and is a different texture from the capped one', raw !== wide);
-const again = await imageTexture('eidoverse/uploads/wide.png', true);
-check('a second capped ask is the cached texture', again === wide);
+console.log('\n6. the editor block shows the store\'s large-image warning beside the image field');
+const editor = stub.editors[0];
+const part = { isMesh: true, name: 'screenplane', material: {} };
+const model = { userData: {}, traverse(f) { f(this); f(part); } };
+stub.entities.set('wall', model); stub.comps.set('wall', {});
+const host = document.createElement('div'); document.body.appendChild(host);
+const upload = async (answer) => {
+  uploadAnswer = answer;
+  const r = editor({ id: 'wall', obj: model, bag: stub.bagOf('wall'), commit: () => {}, esc: (t) => t }); host.innerHTML = r.html; r.wire(host);
+  const inp = host.querySelector('[data-pe="file"]'); Object.defineProperty(inp, 'files', { value: [new File([new Uint8Array(8)], 'art.png')], configurable: true });
+  inp.dispatchEvent(new Event('change'));
+  await tryUntil('the upload line settles', () => !/uploading/.test(host.querySelector('[data-pe="msg"]').textContent) || null, { ms: 2000 });
+  const m = host.querySelector('[data-pe="msg"]'); return { text: m.textContent, warn: /warn/.test(m.style.color) };
+};
+const NOTE = "This image is very large (8192 px). It looks great up close, but some viewers' devices will draw it smaller, and it costs a lot of memory on phones and headsets.";
+let m = await upload({ path: 'store/images/aa.png', w: 4096, h: 4096 });
+check('no note from the store: the line is the plain "in the store" one', /in the store as aa\.png/.test(m.text) && !/very large/.test(m.text) && !m.warn, m);
+m = await upload({ path: 'store/images/bb.png', w: 8192, h: 8192, note: NOTE });
+check('a note from the store is shown beside the field, as a warning', m.text.includes(NOTE) && m.warn, m);
+check('…and the path is still filled in (a warning, not a refusal)', host.querySelector('[data-pe="src"]').value === 'store/images/bb.png');
 
 S.done();

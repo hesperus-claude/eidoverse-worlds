@@ -483,7 +483,7 @@ function fromBase64(s: unknown): Buffer | null {
 const UPLOAD_KINDS: Record<string, (j: any) => string | null> = {
   model: (j) => typeof j.path === "string" ? `stored as ${j.path}${j.catalog === false ? ", a one-off kept out of the catalog (upload it again with catalog: true to list it)" : j.catalog === true ? ", in the catalog" : ""}; create {model: "${j.path}"} places it` : null,
   avatar: (j) => typeof j.path === "string" && typeof j.name === "string" ? `stored as ${j.path}; set_avatar {avatar: "${j.name}"} wears it` : null,
-  image: (j) => typeof j.path === "string" ? `stored as ${j.path}; it is a picture's src: act {verb: "set", args: {id: "<a thing>", component: "picture", value: {src: "${j.path}"}}} hangs it there (a material component's texture takes it too)` : null,
+  image: (j) => typeof j.path === "string" ? `stored as ${j.path}; it is a picture's src: act {verb: "set", args: {id: "<a thing>", component: "picture", value: {src: "${j.path}"}}} hangs it there (a material component's texture takes it too)${typeof j.note === "string" ? `. ${j.note}` : ""}` : null,
   audio: (j) => typeof j.path === "string" ? `stored as ${j.path}; it is a sound's src: act {verb: "set", args: {id: "<a thing>", component: "sound", value: {src: "${j.path}"}}} plays it there` : null,
   heightmap: (j) => { if (typeof j.grid !== "string") return null;
     // the range the image carries, when it is one this world exported (GET /heightmap); else the caller's to say

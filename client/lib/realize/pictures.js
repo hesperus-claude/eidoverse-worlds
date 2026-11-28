@@ -17,7 +17,7 @@ import { normalizePicture, PICTURE_LIT, PICTURE_DESCRIPTION_MAX, PICTURE_STORE, 
 import { clientMayFetch } from '../../../shared/mediasrc.js';
 import { allowUntrusted, RIGHTS_WARNING } from '../mediaprefs.js';
 import { escapeHtml as esc } from '../ui/markup.js';
-import { fitBitmap, WORLD_IMAGE_MAX_PX } from '../imagefit.js';
+import { fitBitmap, textureMaxPx } from '../imagefit.js';
 
 // The quad: `width` metres wide, its height from the image's aspect, standing on the thing's origin and facing its
 // front (+Z), readable from behind too (a second plane turned π, so the back isn't mirrored). Until the image is
@@ -26,7 +26,7 @@ import { fitBitmap, WORLD_IMAGE_MAX_PX } from '../imagefit.js';
 // rescale isn't re-held).
 // The bytes (shared/mediasrc.js): a store file always; a trusted host's link always; any other link only if this
 // viewer turned on "allow untrusted links", else nothing is fetched (the quad shows its empty plate). A link is
-// fetched without a referrer or cross-origin credentials. Store file or link, its texture is at most WORLD_IMAGE_MAX_PX on its long side (imagefit.js).
+// fetched without a referrer or cross-origin credentials. Store file or link, its texture is at most this viewer's cap on its long side (imagefit.js).
 const QUAD_MAX_EXTENT = 50;
 const blocked = new Map();   // id → why this browser didn't fetch it (probes)
 export const _blocked = blocked;
@@ -38,7 +38,7 @@ async function linkTexture(url) {
   const img = new Image();
   img.crossOrigin = 'anonymous'; img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
   await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('the image did not load')); img.src = url; });
-  const bmp = await fitBitmap(await createImageBitmap(img), WORLD_IMAGE_MAX_PX);
+  const bmp = await fitBitmap(await createImageBitmap(img), textureMaxPx());
   const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close?.();
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.userData.owned = true; return tex;   // ours to free
@@ -74,7 +74,7 @@ const pending = new Map();
 export async function imageTexture(src, flipY) {
   if (/^https:/i.test(src)) { const t = await linkTexture(src); t.flipY = flipY; t.needsUpdate = true; return t; }
   await primeFiles([src]);
-  return globalThis.loadImageTexture(globalThis.Deno.readFileSync(src), { srgb: true, flipY, maxPx: WORLD_IMAGE_MAX_PX });
+  return globalThis.loadImageTexture(globalThis.Deno.readFileSync(src), { srgb: true, flipY, maxPx: textureMaxPx() });
 }
 
 function takeDown(id) {
@@ -191,15 +191,17 @@ export const _hung = hung;
 
 const PICTURE_ACCEPT = 'image/png,image/jpeg,image/webp';
 
-/** POST an image file through the store door; resolves to the library-relative path. */
+/** POST an image file through the store door; resolves to { path (library-relative), note (the store's large-image
+ *  warning, shared/picture.js largeImageNote, or null) }. */
 async function uploadPicture(file) {
   const q = new URLSearchParams({ as: 'image', name: file.name });
   const r = await fetch(`/upload?${q}`, { method: 'POST', body: file, headers: CONFIG.token ? { authorization: `Bearer ${CONFIG.token}` } : {} });   // the key rides a header, never the URL
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
-  const { path } = await r.json();
+  const { path, note } = await r.json();
   if (typeof path !== 'string' || !path.startsWith(PICTURE_STORE)) throw new Error(`upload answered with an unexpected path: ${path}`);
-  return path;
+  return { path, note: typeof note === 'string' ? note : null };
 }
+const warnLarge = (note) => { if (note) toast(`🖼 ${note}`, 'warn', 10000); };
 
 registerEditor(({ id, obj, bag, commit }) => {
   if (!obj || obj.userData?.empty) return null;   // an Empty draws nothing: no part to texture
@@ -240,9 +242,9 @@ registerEditor(({ id, obj, bag, commit }) => {
         if (!file) return;
         msg(`uploading ${file.name}…`);
         try {
-          const path = await uploadPicture(file);
+          const { path, note } = await uploadPicture(file);
           q('src').value = path;
-          msg(`in the store as ${path.split('/').pop()} — now hang it`);
+          msg(`in the store as ${path.split('/').pop()} — now hang it${note ? `. ${note}` : ''}`, !!note);
         } catch (err) { msg(`upload failed: ${err.message}`, true); toast(`picture upload failed — ${err.message}`, 'warn', 8000); }
         ev.target.value = '';
       });
@@ -282,14 +284,14 @@ export async function pickPicture() {
   flashHint(`🖼 ${RIGHTS_WARNING}`, 4000);
   const file = await pickFile(PICTURE_ACCEPT); if (!file) return null;
   flashHint(`uploading ${file.name}…`);
-  try { return await uploadPicture(file); } catch (err) { toast(`picture upload failed — ${err.message}`, 'warn', 8000); return null; }
+  try { const { path, note } = await uploadPicture(file); warnLarge(note); return path; } catch (err) { toast(`picture upload failed — ${err.message}`, 'warn', 8000); return null; }
 }
 async function uploadThenSet(id, key) {
   flashHint(`🖼 ${RIGHTS_WARNING}`, 4000);
   const file = await pickFile(PICTURE_ACCEPT); if (!file) return;
   flashHint(`uploading ${file.name}…`);
   try {
-    const path = await uploadPicture(file);
+    const { path, note } = await uploadPicture(file); warnLarge(note);
     const r = commitEdit(id, key, path);
     if (r.errors?.length) flashHint(`🖼 ${r.errors.join(' · ')}`, 6000);
     else flashHint(`🖼 hung ${path.split('/').pop()}`, 3000);
@@ -312,7 +314,7 @@ async function uploadThenFace(id) {
   const file = await pickFile(PICTURE_ACCEPT); if (!file) return;
   flashHint(`uploading ${file.name}…`);
   try {
-    const path = await uploadPicture(file);
+    const { path, note } = await uploadPicture(file); warnLarge(note);
     const r = await fm.addOnFace(id, 'picture', { src: path });
     if (r?.ok) flashHint(`🖼 hung ${path.split('/').pop()} on its front`, 3000);
   } catch (err) { toast(`picture upload failed — ${err.message}`, 'warn', 8000); }

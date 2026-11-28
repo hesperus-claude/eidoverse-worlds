@@ -16,6 +16,7 @@ import { readCappedBytes } from "./request-body.ts";
 import { checkFile } from "./buildcheck-queue.ts";
 import { envNumber } from "./limits.ts";
 import { sha256Bytes } from "../shared/protocol/hash.js";
+import { largeImageNote } from "../shared/picture.js";
 import { avatarDefs } from "./defs.ts";
 import { resolveLibFile } from "./libfile.ts";
 
@@ -355,7 +356,7 @@ export function imageSizeRefusal(b: Uint8Array, kind: "png" | "jpg" | "webp"): {
   const dims = imageDims(b, kind);
   // the remedy is one any uploader can take, human or agent
   if (!dims) return { status: 415, why: `this ${kind === "jpg" ? "JPEG" : kind.toUpperCase()}'s header doesn't say its pixel size, so it can't be checked against the ${MAX_IMAGE_PX}-px cap; sending these bytes again won't change that. Upload a copy whose header gives its size: any encoder writes one (a PNG always has it), so re-encode it with whatever made it, or a library such as sharp or Pillow` };
-  if (Math.max(dims[0], dims[1]) > MAX_IMAGE_PX) return { status: 413, why: `image is ${dims[0]}×${dims[1]} px; at most ${MAX_IMAGE_PX} on a side (viewers draw it at 2048)` };
+  if (Math.max(dims[0], dims[1]) > MAX_IMAGE_PX) return { status: 413, why: `image is ${dims[0]}×${dims[1]} px; at most ${MAX_IMAGE_PX} on a side (viewers may draw it smaller, depending on their settings)` };
   return null;
 }
 /** An image's pixel size from its header (PNG IHDR, JPEG SOFn, WebP VP8/VP8L/VP8X), or null when it can't be read. A zero
@@ -487,7 +488,9 @@ async function uploadBy(req: Request, url: URL, srv: UploadSrv): Promise<Respons
       atomicWrite(mp, JSON.stringify(man));
     }
     console.log(`[upload] image ${irel}${iname ? ` ("${iname}")` : ""} (${(body.length / 1e3).toFixed(0)}KB) by ${upBy}`);
-    return new Response(JSON.stringify({ path: irel }), { headers: { "content-type": "application/json" } });
+    // a warning, never a refusal: the size cap above is the edge (shared/picture.js largeImageNote)
+    const idims = imageDims(body, kind)!, note = largeImageNote(idims[0], idims[1]);
+    return new Response(JSON.stringify({ path: irel, w: idims[0], h: idims[1], ...(note ? { note } : {}) }), { headers: { "content-type": "application/json" } });
   }
   if (url.searchParams.get("as") === "heightmap") {
     // Terrain as an image (server/heightmap.ts): a grayscale PNG, decoded HERE once into the integer grid

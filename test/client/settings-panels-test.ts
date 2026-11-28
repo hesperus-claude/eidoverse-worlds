@@ -177,6 +177,14 @@ console.log('VIDEO — renderer select persists PREF_BACKEND and needs a reload'
   check('unchecking writes PREF_MSAA=0', localStorage.getItem(stub.PREF_MSAA) === '0', String(localStorage.getItem(stub.PREF_MSAA)));
   check('…and the row needs a reload', !!row(msaa).querySelector('button.reload'));
 
+  console.log('VIDEO — world image size (imagefit.js ew-texture-max: the viewer owns the cost)');
+  localStorage.removeItem('ew-texture-max');
+  const tex = sel('world image size');
+  check('the row offers 1024, 2048, 4096 and full, showing the device default (a desktop here: 4096)', !!tex && [...tex.options].map((o) => o.value).join() === '1024,2048,4096,full' && tex.value === '4096', tex && [...tex.options].map((o) => o.value).join() + ' @' + tex.value);
+  tex.value = 'full'; fire(tex, 'change');
+  check('choosing full stores it', localStorage.getItem('ew-texture-max') === 'full', String(localStorage.getItem('ew-texture-max')));
+  check('…and the hint says it applies to images loaded from now on', ui.el.hint.innerHTML.includes('world image size: full') && ui.el.hint.innerHTML.includes('from now on'), ui.el.hint.innerHTML);
+
   console.log('VIDEO — the same dials as a VR quad');
   const quad = xrPanels.get('settings');
   check('registered under the rail\'s settings id', !!quad && quad.title === 'settings · video');
@@ -186,6 +194,9 @@ console.log('VIDEO — renderer select persists PREF_BACKEND and needs a reload'
   check('…and asks the quad to repaint', emits(e2, 'xr:repaint') === 1);
   quad.dispatch('shadowres', '1024');
   check('quad dispatch(shadowres) is numeric', since(c2, 'setShadowRes')[0]?.[1] === 1024);
+  quad.dispatch('texmax', '2048');
+  check('quad dispatch(texmax) stores the world image size', localStorage.getItem('ew-texture-max') === '2048', String(localStorage.getItem('ew-texture-max')));
+  check('…and the quad\'s list marks it active', quad.fields().find((x: any) => x.label === 'world image size')?.rows.find((r: any) => r.active)?.id === '2048');
   const f = quad.fields();
   const scaleList = f.find((x: any) => x.label === 'render scale');
   check('the quad\'s scale list marks the current value active', scaleList?.rows.find((r: any) => r.active)?.id === '0.85', JSON.stringify(scaleList?.rows.map((r: any) => [r.id, r.active])));

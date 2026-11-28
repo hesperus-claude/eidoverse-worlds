@@ -35,7 +35,7 @@ export const SUITES: [string, string, number][] = [ // name, file, tail lines to
   ["library-decode", "server/library-decode-test.ts", 1], // /library/ percent-decoding: spaces resolve, a literal %xx file is found
   ["idle-stall", "server/idle-stall-test.ts", 1], // a download whose reader stalls past Bun's idle timeout still arrives whole
   ["fetchbytes", "client/fetchbytes-test.mjs", 1], // fetchBytes retries 5xx and network failures, never a 4xx, and evicts a failure
-  ["image-clamp", "client/image-clamp-test.mjs", 1], // a world image (store file or link) reaches the GPU at most 2048 px on its long side, the upload refusal's promise; the cache keys on the cap
+  ["image-clamp", "client/image-clamp-test.mjs", 1], // a world image (store file or link) reaches the GPU at most the viewer's ew-texture-max on its long side (4096 desktop, 2048 phone/headset, full); the cache keys on the cap; the editor shows the large-image note
   ["variant-status", "server/variant-status-test.ts", 1], // store-variants variantStatus/classifyVariant: every optimization's state for a model
   ["optimize-pump", "server/optimize-pump-test.ts", 1], // the optimizer pump with a fake child: estimate, defer, queue
   ["rebuild", "server/rebuild-test.ts", 1], // a Build card's rebuild: rebuildAsset reruns one object's KTX2 + LOD passes; POST /rebuild takes a sign-in, refuses a key in the URL, 4 per address per minute
@@ -106,6 +106,7 @@ export const SUITES: [string, string, number][] = [ // name, file, tail lines to
   ["seatlab-measure", "client/seatlab-measure-test.ts", 1], // tools/seatlab measureSeat reports the seat's pose and anchor from its station
   ["msgrate", "server/msgrate-test.ts", 1], // server/msgrate.ts: the message cap is a token bucket (a server stall is not the client's flood)
   ["upload-cap", "server/upload-cap-test.ts", 1], // /upload's whole-body cap bites at UPLOAD_CAP, with a length or chunked (MUTATION-SAMPLE S2)
+  ["large-image-note", "server/large-image-note-test.ts", 1], // an image past 4096 px is stored with a warning (never refused) in the door's answer and the agent's upload result; the 8192 refusal promises no fixed size
   ["clientlog", "server/clientlog-test.ts", 1], // the /clientlog tee's door and budget (server/clientlog.ts: rate, size, scrub, disk; no read path) and the client's side of it
   ["shape-render", "shared/shape-render-test.ts", 1], // #260 I515: the shape audit's render rows and the v1 importer's; ran only as an import before
   ["originof", "client/originof-test.ts", 1], // #260 I98: the ?orrery= guard (generate.js originOf) takes only an http(s) base, never markup or javascript:

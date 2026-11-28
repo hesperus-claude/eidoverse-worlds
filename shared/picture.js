@@ -18,6 +18,13 @@ export const PICTURE_STORE = 'store/images/';
 export const PICTURE_DIRS = Object.freeze([PICTURE_DIR, PICTURE_STORE]);
 const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
 export const PICTURE_DESCRIPTION_MAX = 200;
+/** Past this on its long side an image gets a warning (never a refusal: server/upload.ts MAX_IMAGE_PX is the edge). */
+export const LARGE_IMAGE_PX = 4096;
+/** The store's warning for a large image, in words a builder or an agent reads at upload; null when it isn't large. */
+export function largeImageNote(w, h) {
+  const long = Math.max(w, h);
+  return long > LARGE_IMAGE_PX ? `This image is very large (${long} px). It looks great up close, but some viewers' devices will draw it smaller, and it costs a lot of memory on phones and headsets.` : null;
+}
 export const PICTURE_MAX_WIDTH = 20;
 export const PICTURE_DEFAULTS = Object.freeze({ lit: 'scene', width: 1 });
 /** The description field's tooltip, in plain words. */

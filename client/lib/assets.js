@@ -691,7 +691,7 @@ const imageTexCache = new WeakMap(); // bytes object -> Map<opts key, Promise<Te
 // the full 12-byte KTX2 identifier, matched byte-for-byte so nothing else routes to the transcoder
 const KTX2_MAGIC = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 globalThis.loadImageTexture = async (bytes, opts = {}) => {
-  // only srgb, flipY and maxPx (a raster's long side, imagefit.js) alter the constructed texture; wrap/anisotropy are caller-side
+  // only srgb, flipY and maxPx (a raster's long side; 0/absent = none, imagefit.js) alter the constructed texture; wrap/anisotropy are caller-side
   const cacheable = typeof bytes === 'object' && bytes !== null;
   const key = `${opts.srgb ? 's' : 'l'}:${opts.flipY !== false ? 'f' : 'n'}:${opts.maxPx > 0 ? opts.maxPx : ''}`;
   if (cacheable) {

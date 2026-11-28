@@ -12,6 +12,7 @@ import { registerXRPanel } from '../xr/xrpanels.js';
 import { allowUntrusted, setAllowUntrusted, UNTRUSTED_WORDS } from '../mediaprefs.js';
 import { initConsentPanel } from './consentpanel.js';
 import { myShadowPref, setMyShadowPref } from '../render/materials.js';
+import { TEXTURE_MAX_CHOICES, textureMax, setTextureMax } from '../imagefit.js';
 
 // storage can throw (private mode, quota) — never let a preference read kill the panel
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -25,7 +26,7 @@ function selectRow(label, hint, options, value, onChange) {
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', `${label} — local only, never shared with the world`);
   for (const [v, text] of options) sel.appendChild(new Option(text, v));
-  sel.value = value;
+  sel.value = String(value);
   sel.onchange = () => onChange(sel.value, row);
   const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = label; nm.title = hint;
   const ctl = document.createElement('span'); ctl.className = 'ctl'; ctl.appendChild(sel);
@@ -70,6 +71,7 @@ function videoFields() {
     { t: 'check', k: 'shadows', label: 'shadows', value: shadowsOn() },
     ...(shadowsOn() ? [pick('shadowres', SHADOW_RES, shadowRes(), 'shadow resolution'), pick('casters', CASTER_CHOICES, getCasterCeiling(), 'shadow casters'),
       { t: 'check', k: 'myshadow', label: 'my body casts a real shadow', value: myShadowPref() }] : []),
+    pick('texmax', TEXTURE_MAX_CHOICES, textureMax(), 'world image size'),
     pick('particles', PARTICLE_TIERS, getParticleTier(), 'particles'),
     pick('foliage', FOLIAGE_MODES, getFoliageMode(), 'textured transparency'),
     pick('detail', Object.keys(AVATAR_DETAILS), getAvatarDetail(), 'avatar detail'),
@@ -85,6 +87,7 @@ function videoDispatch(k, v) {
   else if (k === 'shadowres') setShadowRes(+v);
   else if (k === 'casters') setCasterCeiling(+v);
   else if (k === 'myshadow') setMyShadowPref(!!v);
+  else if (k === 'texmax') setTextureMax(v);
   else if (k === 'particles') setParticleTier(v);
   else if (k === 'foliage') setFoliageMode(v);
   else if (k === 'detail') setAvatarDetail(v);
@@ -163,6 +166,11 @@ export function initVideoPanel() {
     body.appendChild(resRow);
     body.appendChild(castRow);
     body.appendChild(meRow);
+
+    body.appendChild(selectRow('world image size',
+      'The most pixels a picture or a material image in a world is drawn at, on its long side. Bigger is sharper up close and costs memory: a 4096 image takes about 90 MB of graphics memory, a full 8192 one about 360 MB. full draws every image at the size it was uploaded. The default is 4096 on a desktop, 2048 on a phone or headset. Applies to images loaded from now on; ones already shown keep their size until they load again.',
+      TEXTURE_MAX_CHOICES.map((v) => [v, v === 'full' ? 'full (as uploaded)' : `${v} px`]), textureMax(),
+      (v) => { setTextureMax(v); flashHint(`world image size: ${v === 'full' ? 'full' : `${v} px`} (images loaded from now on)`); }));
 
     body.appendChild(selectRow('particles',
       'How many sprites particle effects draw. auto lets the engine thin them under load and restore them after.',
