@@ -23,6 +23,8 @@ import { buildEmitter } from './particlefx.js';
 import { makeEmitterRegistry, retireEmitter } from './emitter_field.js';
 import { autoHooks as autos, ownHook } from '../render/autohooks.js';
 import { sendRequest } from '../net.js';
+import { textureMaxPx } from '../imagefit.js';
+import { PICTURE_STORE } from '../../../shared/picture.js';
 
 // ---- textures --------------------------------------------------------------
 // Sprite textures are cached per path and never disposed when an emitter retires: the cache owns them, the emitter
@@ -35,7 +37,8 @@ async function spriteTexture(path) {
     textureCache.set(path, (async () => {
       await primeFiles([path]);
       const bytes = globalThis.Deno.readFileSync(path);
-      return globalThis.loadImageTexture(bytes, { srgb: true });
+      // an uploaded sprite is a world image: the viewer's cap, through fitBitmap (imagefit.js); a curated one is the engine's
+      return globalThis.loadImageTexture(bytes, path.startsWith(PICTURE_STORE) ? { srgb: true, maxPx: textureMaxPx() } : { srgb: true });
     })().catch((e) => {
       // A missing sprite is not a missing emitter: the builder's procedural dot always works.
       console.warn(`[emitters] sprite ${path} unavailable — using the preset's own look`, e);

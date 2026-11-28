@@ -657,7 +657,7 @@ export function inspectSchema(ent, id, live = {}) {
       if (p.type === 'enum') return [{ t: 'enum', k, label: name, value: v ?? p.values[0], options: p.values.map((x) => ({ v: x, label: x })), hint }];
       if (p.type === 'bool') return [{ t: 'check', k, label: name, value: v === true, hint }];
       if (p.type === 'color') return [{ t: 'color', k, label: name, value: v ?? 0xffffff, hint }];
-      return [{ t: 'text', k, label: name, value: v ?? '', placeholder: p.type === 'texture' ? 'eidoverse/assets/particle_textures/….png' : '', hint }]; });
+      return [{ t: 'text', k, label: name, value: v ?? '', placeholder: p.type === 'texture' ? 'eidoverse/assets/particle_textures/….png or store/images/…' : '', hint }]; });
     const PA = (p, over) => rowOf('Particles', p, inst, over);
     groups.push({ group: 'particles', label: 'particles', types: ['particles'], fields: [
       PA('effect', { label: 'effect', options: effects.map((v) => ({ v, label: v.startsWith('sha256:') || v.startsWith('eido:') ? `${doc?.name ?? 'stored'} (${v.slice(0, 15)}…)` : v })), hint: 'an Essential, or a stored effect document (upload {effect})' }),

@@ -174,6 +174,17 @@ await tryRow('PT', async () => {
   check('PT4 …its params are still checked against fire\'s own', r.ok && code(W.call('set', { id: 'torch', component: 'particles', value: { effect: 'fire', params: { nope: 1 } } })) !== 'ok', r.refused);
   check('PT5 the first protocol\'s spelling is still refused at write', code(W.call('set', { id: 'torch', component: 'particles', value: { preset: 'fire' } })) !== 'ok');
   check('PT6 particles on @world is refused (on: thing)', code(W.call('set', { id: '@world', component: 'particles', value: { effect: 'fire' } })) === 'thing-only');
+  // PT8 (owner 11-28, research RESEARCH-upload-limits): a sprite may be the viewer's own upload, through the picture media check;
+  // limits stay on emitters, never on where the texture came from
+  const STORE_PNG = 'store/images/0123456789abcdef.png', CURATED = 'eidoverse/assets/particle_textures/circle_01.png';
+  const docWith = (texture: string) => ({ kind: 'particle-effect', v: 1, emitters: [{ spawn: { amount: 10, lifetime: 1 }, render: { texture } }] });
+  check('PT8 an effect document may name an uploaded image (store/images/…) as a sprite, as well as the curated folder', PE.effectProblem(docWith(STORE_PNG)) === null && PE.effectProblem(docWith(CURATED)) === null, [PE.effectProblem(docWith(STORE_PNG))]);
+  check('PT8 …and the door stores it', W.call('upload', { effect: docWith(STORE_PNG) }).ok === true, W.call('upload', { effect: docWith(STORE_PNG) }).refused);
+  r = W.call('set', { id: 'torch', component: 'particles', value: { effect: 'fire', params: { texture: STORE_PNG } } });
+  check('PT8 …an Essential\'s texture param takes one too', r.ok && W.state().entities.torch.c.particles.params?.texture === STORE_PNG, r.refused);
+  const bad = ['https://images.example.org/a.png', 'store/images/../x.png', 'store/images/a.gif', 'store/x.png', 'eidoverse/assets/models/a.png'];
+  check('PT8 …never a link, a path out of the store, another format or another folder (the picture rule)', bad.every((t) => PE.effectProblem(docWith(t)) !== null) && bad.every((t) => code(W.call('set', { id: 'torch', component: 'particles', value: { effect: 'fire', params: { texture: t } } })) !== 'ok'), bad.map((t) => PE.effectProblem(docWith(t))));
+  check('PT8 …and the refusal names both kinds', /particle_textures/.test(PE.effectProblem(docWith(bad[0])) ?? '') && /store\/images/.test(PE.effectProblem(docWith(bad[0])) ?? ''), PE.effectProblem(docWith(bad[0])));
   const { repairComps } = await repairMod();
   const R = repairComps({ particles: { effect: 'smoke', scale: 2 } }).c;
   check('PT7 repair: a stored Essential name stays its name; a stored document address is left alone', R.particles?.effect === 'smoke' && repairComps({ particles: { effect: 'smoke' } }).set.length === 0 && repairComps({ particles: { effect: `sha256:${'b'.repeat(64)}` } }).set.length === 0, R);

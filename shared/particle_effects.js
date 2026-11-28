@@ -20,7 +20,7 @@
 //     color?:   {base? 0xRRGGBB, alpha? 0..1, ramp? [[t, 0xRRGGBB, alpha], …] over life, initial? (a ramp, sampled once at
 //                birth), hue? [min, max] (turns)},
 //     drift?: {amount (m), rate? (rad/s)}, swirl?: {radius (m), rate? (rad/s)}, converge?: {amount 0..1}, flicker?: {amount 0..1, rate? (rad/s)},
-//     render?:  {texture? (eidoverse/assets/particle_textures/<name>.png; none: a soft dot), blend?: add | alpha,
+//     render?:  {texture? (eidoverse/assets/particle_textures/<name>.png, or an upload store/images/…; none: a soft dot), blend?: add | alpha,
 //                flipbook?: {h, v (frames across and down), speed? [min, max] (runs per life), offset? [min, max] 0..1, loop?}},
 //     name?:    a string (≤ 80)
 //   }
@@ -55,10 +55,15 @@
 // Every number is bounded (EFFECT_LIMITS): a document runs on every visitor's machine, so its cost is checked at the door.
 import { sha256 } from './protocol/hash.js';
 import { isNum, isObj } from './protocol/is.js';
+import { allowedPictureSrc, PICTURE_STORE } from './picture.js';
 
 export const EFFECT_KIND = 'particle-effect';
 export const TEXTURE_DIR = 'eidoverse/assets/particle_textures/';
 const TEXTURE_RE = /^eidoverse\/assets\/particle_textures\/[\w.-]+\.png$/;
+/** A sprite: the curated library's, or an image this world's store holds (an upload, by the picture media check,
+ *  shared/picture.js). Limits are the emitter's (EFFECT_LIMITS), never the texture's provenance. */
+export const spriteTextureOk = (v) => typeof v === 'string' && (TEXTURE_RE.test(v) || (v.startsWith(PICTURE_STORE) && allowedPictureSrc(v)));
+const SPRITE_WORDS = `a .png in ${TEXTURE_DIR} or an uploaded image (${PICTURE_STORE}…, upload {data, as: "image"} stores one)`;
 export const EFFECT_ADDRESS = /^(?:sha256:|eido:sha256\/)([0-9a-f]{64})$/;
 /** The blob name (sha256:<hex>) an effect address names, or null. */
 export const effectBlobName = (s) => { const m = typeof s === 'string' ? EFFECT_ADDRESS.exec(s) : null; return m ? `sha256:${m[1]}` : null; };
@@ -165,7 +170,7 @@ function checkEmitter(e, at) {
   if (e.swirl) { const x = between(e.swirl.radius, [0, L.swirl], 'swirl.radius') ?? between(e.swirl.rate, [-L.rate, L.rate], 'swirl.rate'); if (x) return x; if (e.swirl.radius === undefined) return `${at}.swirl needs radius`; }
   if (e.converge) { const x = between(e.converge.amount, [0, 1], 'converge.amount'); if (x) return x; if (e.converge.amount === undefined) return `${at}.converge needs amount`; }
   if (e.render) { const r = e.render;
-    if (r.texture !== undefined && !(typeof r.texture === 'string' && TEXTURE_RE.test(r.texture))) return `${at}.render.texture is a .png in ${TEXTURE_DIR}`;
+    if (r.texture !== undefined && !spriteTextureOk(r.texture)) return `${at}.render.texture is ${SPRITE_WORDS}`;
     if (r.blend !== undefined && !['add', 'alpha'].includes(r.blend)) return `${at}.render.blend is add | alpha`;
     if (r.flipbook !== undefined) { const f = r.flipbook;
       if (!isObj(f) || Object.keys(f).some((k) => !FLIPBOOK_FIELDS.includes(k))) return `${at}.render.flipbook is {h, v, speed?, offset?, loop?}`;
@@ -207,7 +212,7 @@ export function paramValueProblem(p, v) {
     case 'area': return (isNum(v) && inb(v)) || (isVec(v) && v.every(inb)) ? null : `a number or [x, y, z], each ${bounds}`;
     case 'vec3': return isVec(v) && v.every(inb) ? null : `[x, y, z], each ${bounds}`;
     case 'color': return Number.isInteger(v) && v >= 0 && v <= 0xffffff ? null : 'a colour 0xRRGGBB';
-    case 'texture': return typeof v === 'string' && TEXTURE_RE.test(v) ? null : `a .png in ${TEXTURE_DIR}`;
+    case 'texture': return spriteTextureOk(v) ? null : SPRITE_WORDS;
     case 'enum': return p.values.includes(v) ? null : `one of ${p.values.join(' | ')}`;
     case 'bool': return typeof v === 'boolean' ? null : 'true or false';
   }
@@ -385,6 +390,7 @@ function LEGACY_PARAMS() {
     speed: { type: 'number', min: 0.05, max: 8, help: 'how fast it runs (× its own clock)', to: [{ path: 'emitters.*.spawn.speedScale' }] },
     lifetime: { type: 'number', min: 0.05, max: 30, help: 'how long a particle lives (s)', to: [{ path: 'emitters.*.spawn.lifetime' }, { path: 'emitters.*.spawn.preprocess' }] },
     area: { type: 'area', min: 0, max: 8, help: 'the size of the space it fills (m; or [x, y, z])', to: [{ path: 'emitters.*.shape.extents', times: [1, 0.6, 1] }] },
+    // this help is part of every Essential's content address (PT2), so it stays as written; an upload is taken too (spriteTextureOk)
     texture: { type: 'texture', help: 'a sprite from the particle library', to: [{ path: 'emitters.*.render.texture' }] },
     quality: { type: 'enum', values: ['auto', 'high', 'med', 'low'], help: 'the most of it any viewer draws', to: [{ path: 'emitters.*.spawn.ratio', map: { auto: 1, high: 1, med: 0.5, low: 0.25 } }] },
   };

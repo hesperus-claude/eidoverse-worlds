@@ -34,11 +34,19 @@ const DOC = { kind: 'particle-effect', v: 1, name: 'hearth', reads: 'a hearth fi
   { spawn: { amount: 40, lifetime: 1 }, size: { base: 0.3 }, render: { blend: 'add' } },
   { spawn: { amount: 20, lifetime: 3 }, size: { base: 0.6 }, forces: { gravity: [0, 0.5, 0] }, render: { blend: 'alpha' } }] };
 const asked: string[] = [];
+// a stored document whose sprite is this world's own upload, and one using the curated folder
+const HEX_UP = 'cd'.repeat(32), HEX_LIB = 'ef'.repeat(32);
+const SPRITE_UP = 'store/images/0123456789abcdef.png', SPRITE_LIB = 'eidoverse/assets/particle_textures/circle_01.png';
+const spriteDoc = (texture: string) => ({ kind: 'particle-effect', v: 1, name: 'motes', emitters: [{ spawn: { amount: 10, lifetime: 1 }, render: { texture } }] });
 mock.module(`${base}core.js`, () => ({ THREE, scene }));
 mock.module(`${base}base.js`, () => ({ bus }));
 mock.module(`${base}world.js`, () => ({ entities, findPart: () => null }));
 mock.module(`${base}assets.js`, () => ({ primeFiles: async () => {} }));
-mock.module(`${base}net.js`, () => ({ sendRequest: async (verb: string, args: any) => { asked.push(`${verb}:${args?.name}`); return verb === 'effect' && args?.name === `sha256:${HEX}` ? { ok: true, effect: DOC } : { ok: false }; } }));
+// sprite bytes and the toolkit's loader: every loadImageTexture call is recorded with its options (the clamp rides maxPx)
+const texLoads: { path: string; opts: any }[] = [];
+(globalThis as any).Deno = { readFileSync: (p: string) => Object.assign(new Uint8Array(8), { _path: p }) };
+(globalThis as any).loadImageTexture = async (bytes: any, opts: any) => { texLoads.push({ path: bytes._path, opts }); return new THREE.Texture(); };
+mock.module(`${base}net.js`, () => ({ sendRequest: async (verb: string, args: any) => { asked.push(`${verb}:${args?.name}`); const docs: Record<string, unknown> = { [`sha256:${HEX}`]: DOC, [`sha256:${HEX_UP}`]: spriteDoc(SPRITE_UP), [`sha256:${HEX_LIB}`]: spriteDoc(SPRITE_LIB) }; return verb === 'effect' && docs[args?.name] ? { ok: true, effect: docs[args.name] } : { ok: false }; } }));
 // the GPU half: one mesh per emitter, counted, with a dispose the host must call
 const built: { name: string; seed: number; em: any; fx?: any }[] = [];
 let disposed = 0;
@@ -122,6 +130,20 @@ check('an emitter waits for its thing instead of burning at the world origin', !
 const lantern = new THREE.Group(); entities.set('lantern', lantern);
 emit('entity', { id: 'lantern', kind: 'spawn' }); await settle();
 check('...and attaches when it arrives', groups(lantern).length === 1);
+
+// ---- 4. a sprite that is the world's own upload --------------------------------
+console.log('\nsprites — an uploaded image, through the same clamp as a picture\n');
+const motes = new THREE.Group(); scene.add(motes); entities.set('motes', motes);
+await comp('motes', { effect: `sha256:${HEX_UP}` }); await settle();
+const up = texLoads.find((l) => l.path === SPRITE_UP);
+const { textureMaxPx } = await import('../../client/lib/imagefit.js');
+check('an uploaded sprite loads with the viewer\'s world-image cap (imagefit.js textureMaxPx, fitBitmap\'s maxPx)', !!up && up.opts?.maxPx === textureMaxPx() && up.opts.maxPx > 0, JSON.stringify(up ?? texLoads));
+check('...and the emitter builds with it', groups(motes).length === 1 && !!built.at(-1)?.em, groups(motes).length);
+const dust = new THREE.Group(); scene.add(dust); entities.set('dust', dust);
+await comp('dust', { effect: `sha256:${HEX_LIB}` }); await settle();
+const lib = texLoads.find((l) => l.path === SPRITE_LIB);
+check('a curated sprite loads as the engine\'s own, uncapped (as before)', !!lib && lib.opts?.maxPx === undefined, JSON.stringify(lib ?? texLoads));
+emit('entity', { id: 'motes', kind: 'remove' }); emit('entity', { id: 'dust', kind: 'remove' });
 
 clearEmitters();
 check('world teardown takes every emitter and every hook back', emitterCount() === 0
