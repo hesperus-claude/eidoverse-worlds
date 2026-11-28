@@ -1,8 +1,9 @@
 // lightrig — one owner for every runtime light. three r184 keys its pipeline cache by (light id, castShadow) in
-// scene order (docs/history/TEL0S_NOTES.md §12.1), so the light TOPOLOGY is born here and never changes: N point
-// slots and a small spot pool under one group, never added/removed/toggled; an idle slot is intensity 0. Everything
-// that wants a light (placed lights, emissive lamps, the weather's lightning) makes a REQUEST; slot churn is uniform
-// writes.
+// scene order (docs/history/TEL0S_NOTES.md §12.1), so the light TOPOLOGY is born here: N point slots and a small spot
+// pool under one group, never added or removed; an idle slot is intensity 0. castShadow is fixed at birth on the point
+// slots; a spot slot is made casting-shaped once, when the world first declares a spot that casts (declareSpotCaster),
+// and never back. Everything that wants a light (placed lights, emissive lamps, the weather's lightning) makes a
+// REQUEST; slot churn is uniform writes.
 //
 // Assignment is deterministic in (requests, camera): keep/adopted → authored → inferred lamps, then whether a light
 // can reach the view at all, then what it can deliver there (intensity over the square of its distance, a light outside
@@ -35,7 +36,8 @@ const N_SLOTS = Number.isFinite(_slotsParam) ? Math.max(0, Math.min(16, Math.rou
 const rigGroup = new THREE.Group();
 rigGroup.name = 'lightrig';
 const slots = [];
-// The casting slots are 0..N_CAST-1 (N_CAST below), born casting (flipping castShadow on a live slot is a recompile).
+// The casting point slots are 0..N_CAST-1 (N_CAST below), born casting (flipping castShadow on a live slot recompiles
+// every lit material; the spot slots take that once, when the world asks: declareSpotCaster).
 // Requests that want shadows are assigned there (see assign), and a slot draws shadows only for a holder that asked
 // (applyShadowPref). SHADOW_SLOT is the first of them.
 const SHADOW_SLOT = 0;
@@ -105,20 +107,18 @@ for (let i = 0; i < N_SLOTS; i++) {
 // The spot pool: its own light type, so its own fixed pool (?spots=N, default 2), born after the point slots (scene order
 // is pipeline shape). Same ranking as the point pool (rankOf, against the frustum assign() just built). Up to N_SCAST
 // spots may cast: one dial (ew-lamp-shadows, "shadowed lamps") counts lamps of both kinds, and a spot is one map against
-// a cube's six (Godot shares one atlas between omni and spot). They are born casting-shaped only above the default dial
-// (SPOT_SHADOWS_BORN_ABOVE); at the default the first world spot that asks converts one slot, once (convertSpots).
-// ?spotshadows=0 (boot): no spot ever casts; ?spotshadows=1: born casting-shaped at any dial.
+// a cube's six (Godot shares one atlas between omni and spot). They are shaped by what the world holds, at any dial: none
+// is casting-shaped until the world declares a spot that casts (declareSpotCaster, on or off), then one slot per such
+// spot up to N_SCAST, once each (render-tiers LAB.md, "s7 spot slots, revised"). ?spotshadows=0 (boot): no spot ever
+// casts; ?spotshadows=1: born casting-shaped (the A/B).
 const _spotRaw = CONFIG.params.get('spots');   // null when absent: Number(null) is 0
 const _spotParam = _spotRaw == null || _spotRaw === '' ? NaN : Number(_spotRaw);
 const N_SPOT = Number.isFinite(_spotParam) && _spotParam >= 0 ? Math.min(8, Math.round(_spotParam)) : 2;
 const _spotShadowsParam = CONFIG.params.get('spotshadows');
 const N_SCAST = _spotShadowsParam === '0' ? 0 : Math.min(N_SPOT, N_SHADOWED);   // how many spots may cast at once
-// Off by default: a casting-shaped spot slot puts a shadow lookup in every lit material even while no spot casts.
-// Not yet measured on a loaded page: the 11-26 iGPU figure (~3 ms of a ~29 ms frame) was taken on pages still loading
-// and is void (render lab, 2026-11-27).
-// So spots are born casting-shaped only when the viewer's dial asks for more shadowed lamps than this.
-export const SPOT_SHADOWS_BORN_ABOVE = LAMP_SHADOWS_DEFAULT;
-const N_SCAST_BORN = _spotShadowsParam === '1' || (_spotShadowsParam !== '0' && N_SHADOWED > SPOT_SHADOWS_BORN_ABOVE) ? N_SCAST : 0;
+// Why not born casting-shaped: such a slot puts a shadow lookup in every lit material even while no spot casts (two
+// slots 1.4-1.9 ms a frame on the Intel UHD, MEASURE-2026-11-27-night.md:89), so a world with no casting spot pays nothing.
+const N_SCAST_BORN = _spotShadowsParam === '1' ? N_SCAST : 0;
 // a spot map is one 2D map: twice a cube face's side (a 90-degree cone then gets twice the face's texel density, for
 // two thirds of one cube's pixels)
 const SPOT_MAP = 2 * SHADOW_MAP;
@@ -140,23 +140,35 @@ function shapeSpotCaster(sl) {
   sl.shadow.bias = WORLD_DEPTH_BIAS;
   bornDrawn(sl);
 }
-// When each conversion happened (rigDebug().shadows.spotConversions): a probe can see the one recompile and when.
-const _spotConversions = [];
+// Each shaping after birth (rigDebug().shadows.spotShaped: slot, the spot that asked, when, the rig frame): frame 0 is
+// before the first frame; later, a probe can see the one recompile and when.
+const _spotShaped = [];
+const _spotAskers = new Set();   // keys of the spots the world has declared casting, on or off, this page
+let _rigFrames = 0;
 /** Make spot slots 0..need-1 casting-shaped, once each, never back. castShadow is in three's lights cache key
  *  (LightsNode.customCacheKey: light id + castShadow), so on the next render every lit render object's dynamic cache
- *  key changes and it is rebuilt: one recompile of the lit materials, synchronous at that render. Not pre-warmed: a
- *  compileAsync of the new shape leaves pipelines pending that the same render would then skip drawing. */
-function convertSpots(need) {
+ *  key changes and it is rebuilt: one recompile of the lit materials, synchronous at that render. At a world's arrival
+ *  that is before its models load (models.js declares a lamp before its load), so they compile once, already shaped;
+ *  during editing it is one hitch for the builder who added the spot. Not pre-warmed: a compileAsync of the new shape
+ *  leaves pipelines pending that the same render would then skip drawing. */
+function convertSpots(need, key) {
   while (_spotShape < Math.min(need, N_SCAST)) {
     const i = _spotShape++;
     shapeSpotCaster(spotSlots[i]);
-    _spotConversions.push({ slot: i, at: _rigNow });
-    tee(`[lightrig] spot slot ${i} is now casting-shaped (a world spot asked for shadows): lit materials recompile once`);
+    _spotShaped.push({ slot: i, key, at: _rigNow, frame: _rigFrames });
+    tee(`[lightrig] spot slot ${i} is now casting-shaped (${key} casts): lit materials recompile once`);
   }
 }
+/** The world holds a spot that asks for shadows, switched on or not (models.js, from light.shadows on a spot; a request
+ *  with spot and shadows declares itself). The first N_SCAST such spots each shape a spot slot, once. */
+export function declareSpotCaster(key) {
+  if (_spotAskers.has(key)) return;
+  _spotAskers.add(key);
+  convertSpots(_spotAskers.size, key);
+}
 scene.add(rigGroup);
-/** A casting-shaped slot's map is drawn at birth (a point slot at boot, a spot slot when it is shaped: born
- *  casting-shaped or converted), whoever holds it and whatever the gate says: it asks three for one draw (three draws
+/** A casting-shaped slot's map is drawn at birth (a point slot at boot, a spot slot when it is shaped: at boot
+ *  with ?spotshadows=1, else when the world declares a casting spot), whoever holds it and whatever the gate says: it asks three for one draw (three draws
  *  a map whose needsUpdate is set, at any shadow.intensity, and clears the flag only if that draw left the depth
  *  texture's version alone, so a first draw, which recreates the texture, is drawn again the next frame). Why: three
  *  r186 destroys and recreates a shadow map's depth texture at the map's FIRST render (Textures.updateRenderTarget),
@@ -395,6 +407,7 @@ export function requestLight(key, spec) {
   const r = requests.get(key);
   r.rankIntensity = r.intensity;   // see rankOf
   assignDirty = true;
+  if (r.spot && r.shadows) declareSpotCaster(key);
 }
 /** Patch a live request. Only keys that can change the ordering dirty assignment: a breathing lamp patches
  *  intensity 60 times a second. */
@@ -406,6 +419,7 @@ export function updateRequest(key, patch) {
   if ('obj' in patch || 'offset' in patch) delete r._joint;   // skinnedPosOf re-derives the dominant joint
   // a re-placed request (models.js re-syncs the whole spec) ranks by its new intensity; a breath alone does not re-rank
   if (ORDERING_KEYS.some((k) => k in patch)) { r.rankIntensity = r.intensity; assignDirty = true; }
+  if (r.spot && r.shadows) declareSpotCaster(key);
 }
 export function releaseLight(key) {
   if (requests.delete(key)) assignDirty = true;
@@ -638,7 +652,6 @@ function assign(now) {
   // the chosen askers (castingChoice, one dial over both kinds) take the casting slots before the general pass; the rest
   // light without casting (another caster would be a recompile). Winners are in rank order, so these are the best askers.
   const { points: wanting, spots: spotCasting } = castingChoice(winners, spotWin);
-  convertSpots(spotCasting.length);
   seatSpots(spotCasting, spotWin);
   const castHeld = new Set(wanting.filter((r) => r.slot >= 0 && r.slot < N_CAST).map((r) => r.slot));
   for (const wants of wanting) {
@@ -1170,6 +1183,7 @@ function handOver(i, want, dt) {
 /** Call once per frame. Reassigns when needed; writes every slot's uniforms. */
 export function updateRig(now) {
   _rigNow = now;
+  _rigFrames++;
   _cacheArmed = true;   // the shadow cache decides at this frame's first view render (scene.onBeforeRender)
   updateShadow();
   stepFades(now);   // before the pass: a fade begun this frame is drawn at its start amount first
@@ -1251,9 +1265,9 @@ export const rigDebug = () => ({
         tunedFor: _tunedFor[k]?.key ?? null,
         cache: cacheRow(k),
       })),
-      castingSpots: _spotShape,      // spot slots 0..castingSpots-1 are casting-shaped (born so above the default dial, or converted)
+      castingSpots: _spotShape,      // spot slots 0..castingSpots-1 are casting-shaped (shaped as the world declared casting spots)
       spotCapacity: N_SCAST,         // how many spots may cast (the same dial)
-      spotConversions: _spotConversions.map((x) => ({ ...x })),
+      spotShaped: _spotShaped.map((x) => ({ ...x })),
       // one row per casting spot slot, as the point rows
       spotSlots: spotSlots.slice(0, _spotShape).map((sl, s) => ({
         slot: s, holder: _spotShown[s]?.key ?? null, asked: _spotWants[s], drawing: castsNow(sl), map: sl.shadow.mapSize.x,
