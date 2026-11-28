@@ -76,9 +76,16 @@ viewer({ mobile: true });
 check('a phone with nothing chosen: 2048', fit.textureMax?.() === 2048, fit.textureMax?.());
 const phone = await imageTexture('eidoverse/uploads/huge.png', false);
 check('the same image on a phone is 2048², ~22 MB not ~357', phone.image.width === 2048 && phone.image.height === 2048 && gpuMB(phone) < 25, `${size(phone)}, ${gpuMB(phone).toFixed(1)} MB`);
-const QUEST = 'Mozilla/5.0 (Linux; Android 12; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/128 VR Safari/537.36';   // its default UA; the desktop-mode one (X11; Linux x86_64) reads as a PC to xr.js's test too
+// Quest Browser's DEFAULT UA is desktop mode (X11; Linux x86_64), as test/client/lite-choice-test.mjs knows; its mobile mode says Android
+const QUEST = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/128 VR Safari/537.36';
+const QUEST_MOBILE = 'Mozilla/5.0 (Linux; Android 12; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/128 VR Safari/537.36';
+const PICO = 'Mozilla/5.0 (Linux; Android 10; Pico Neo3 Link) AppleWebKit/537.36 Chrome/105 Mobile VR Safari/537.36';
 const PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
-check('a standalone headset (Quest browser) defaults to 2048; a PC to 4096', fit.defaultTextureMax?.({ mobile: false, standalone: dc.isStandaloneXR(QUEST) }) === 2048 && fit.defaultTextureMax?.({ mobile: false, standalone: dc.isStandaloneXR(PC) }) === 4096);
+const LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0';
+const dflt = (ua) => fit.defaultTextureMax?.({ mobile: false, standalone: dc.isStandaloneXR(ua) });
+check('a Quest on its default (desktop-mode) UA is a standalone headset: 2048', dflt(QUEST) === 2048, dflt(QUEST));
+check('…and on its mobile-mode UA, and a Pico: 2048', dflt(QUEST_MOBILE) === 2048 && dflt(PICO) === 2048);
+check('a Windows PC and a Linux desktop are not: 4096', dflt(PC) === 4096 && dflt(LINUX) === 4096, [dflt(PC), dflt(LINUX)]);
 
 console.log('\n2. the viewer\'s choice wins, up to full');
 viewer({ choice: 'full' });
