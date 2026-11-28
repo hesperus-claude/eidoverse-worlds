@@ -19,7 +19,7 @@ const S = suite("large-image-note"), { check } = S;
 console.log("1. the note itself");
 check("no note at 4096 on a side (the line is past it)", LARGE_IMAGE_PX === 4096 && largeImageNote(4096, 4096) === null && largeImageNote(4096, 100) === null);
 const n = largeImageNote(4097, 100);
-check("a note at 4097, naming the long side and saying viewers may draw it smaller", typeof n === "string" && /\(4097 px\)/.test(n) && /draw it smaller/.test(n) && /phones and headsets/.test(n), n);
+check("a note at 4097 says what viewers will see: the default sizes, and the setting that shows it whole", n === 'This image is 4097 px on its long side. Most viewers will see it at 4096 px (2048 on phones and headsets) unless they set "world image size" to full in their video settings.', n);
 
 console.log("2. the door and the agent's tool, end to end");
 const OPT = mkdtempSync(join(tmpdir(), "large-image-note-"));

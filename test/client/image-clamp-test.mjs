@@ -135,11 +135,25 @@ const upload = async (answer) => {
   await tryUntil('the upload line settles', () => !/uploading/.test(host.querySelector('[data-pe="msg"]').textContent) || null, { ms: 2000 });
   const m = host.querySelector('[data-pe="msg"]'); return { text: m.textContent, warn: /warn/.test(m.style.color) };
 };
-const NOTE = "This image is very large (8192 px). It looks great up close, but some viewers' devices will draw it smaller, and it costs a lot of memory on phones and headsets.";
+const NOTE = 'This image is 8192 px on its long side. Most viewers will see it at 4096 px (2048 on phones and headsets) unless they set "world image size" to full in their video settings.';
 let m = await upload({ path: 'store/images/aa.png', w: 4096, h: 4096 });
 check('no note from the store: the line is the plain "in the store" one', /in the store as aa\.png/.test(m.text) && !/very large/.test(m.text) && !m.warn, m);
 m = await upload({ path: 'store/images/bb.png', w: 8192, h: 8192, note: NOTE });
 check('a note from the store is shown beside the field, as a warning', m.text.includes(NOTE) && m.warn, m);
 check('…and the path is still filled in (a warning, not a refusal)', host.querySelector('[data-pe="src"]').value === 'store/images/bb.png');
+
+console.log('\n7. the build-mode pick (Create ▸ Picture) toasts the same warning');
+const { pickPicture } = await import('../../client/lib/realize/pictures.js');
+const realClick = HTMLInputElement.prototype.click;
+HTMLInputElement.prototype.click = function () {   // pickFile's hidden input: "choose" a file at once
+  if (this.type !== 'file') return realClick.call(this);
+  Object.defineProperty(this, 'files', { value: [new File([new Uint8Array(8)], 'art.png')], configurable: true }); queueMicrotask(() => this.onchange?.());
+};
+const pick = async (answer) => { uploadAnswer = answer; const t0 = stub.toasts.length; const path = await pickPicture(); return { path, toasts: stub.toasts.slice(t0) }; };
+let pk = await pick({ path: 'store/images/cc.png', w: 2048, h: 2048 });
+check('a pick with no note: the path, and no toast', pk.path === 'store/images/cc.png' && pk.toasts.length === 0, pk);
+pk = await pick({ path: 'store/images/dd.png', w: 8192, h: 8192, note: NOTE });
+check('a pick with the store\'s note: the path, and a warning toast carrying the note', pk.path === 'store/images/dd.png' && pk.toasts.some(([t, k]) => t.includes(NOTE) && k === 'warn'), pk);
+HTMLInputElement.prototype.click = realClick;
 
 S.done();

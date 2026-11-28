@@ -19,7 +19,8 @@ export const registerHandler = () => {};   // the build-mode gestures (upload); 
 export const commitEdit = () => ({ ok: true, errors: [] });
 // pictures.js: assets.js / ui.js — hang() primes the image; upload failures toast
 export const primeFiles = async () => {};
-export const toast = () => {};
+export const toasts = [];   // [text, kind] — image-clamp-test reads the build-mode upload's warning
+export const toast = (t, kind) => { toasts.push([String(t), kind]); };
 // scenegraph.js: net.js — the roster fetch behind the 📜 badges
 export const requestDebug = async () => ({ events: [] });
 // scenegraph.js: base.js

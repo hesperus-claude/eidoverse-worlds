@@ -28,7 +28,7 @@ export async function fitBitmap(bmp, maxPx) {
   if (!(maxPx > 0) || long <= maxPx) return bmp;
   const k = maxPx / long;
   const out = await createImageBitmap(bmp, {
-    resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'high',
+    resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'high', colorSpaceConversion: 'none',
   });
   bmp.close?.();
   return out;
