@@ -35,12 +35,12 @@
 // freeze and the streaks reset. whenCalm() is the storm-edge signal deferred extras wait on: 5 smooth seconds with no
 // loading work in flight.
 
-import { renderer, sun, BASE_PIXEL_RATIO } from '../core.js';
+import { renderer, BASE_PIXEL_RATIO } from '../core.js';
 import { CONFIG, bus } from '../base.js';
 import { busy as budgetBusy, setShare, budgetStats } from './framebudget.js';
 import { promoteTailPending, modelQuality } from '../realize/models.js';
 import { setSlotCap, getSlotCap, maxSlots, litCount,
-  setCasterBudget, getCasterBudget, getCasterCeiling, casterCount, shadowsOn, shadowRes } from './lightrig.js';
+  setCasterBudget, getCasterBudget, getCasterCeiling, casterCount } from './lightrig.js';
 import { setEmitterQuality, emitterQuality, emitterCount } from '../realize/emitters.js';
 import { setGrassDensity, getGrassDensity, hasGrass } from '../terrain.js';
 import { setLodBias } from '../player/remotes.js';
