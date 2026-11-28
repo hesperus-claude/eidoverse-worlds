@@ -17,6 +17,7 @@ import { normalizePicture, PICTURE_LIT, PICTURE_DESCRIPTION_MAX, PICTURE_STORE, 
 import { clientMayFetch } from '../../../shared/mediasrc.js';
 import { allowUntrusted, RIGHTS_WARNING } from '../mediaprefs.js';
 import { escapeHtml as esc } from '../ui/markup.js';
+import { fitBitmap, WORLD_IMAGE_MAX_PX } from '../imagefit.js';
 
 // The quad: `width` metres wide, its height from the image's aspect, standing on the thing's origin and facing its
 // front (+Z), readable from behind too (a second plane turned π, so the back isn't mirrored). Until the image is
@@ -25,9 +26,8 @@ import { escapeHtml as esc } from '../ui/markup.js';
 // rescale isn't re-held).
 // The bytes (shared/mediasrc.js): a store file always; a trusted host's link always; any other link only if this
 // viewer turned on "allow untrusted links", else nothing is fetched (the quad shows its empty plate). A link is
-// fetched without a referrer or cross-origin credentials; it decodes at full size, and its texture is drawn at most 2048 px on its long side.
+// fetched without a referrer or cross-origin credentials. Store file or link, its texture is at most WORLD_IMAGE_MAX_PX on its long side (imagefit.js).
 const QUAD_MAX_EXTENT = 50;
-const MAX_TEXTURE_PX = 2048;
 const blocked = new Map();   // id → why this browser didn't fetch it (probes)
 export const _blocked = blocked;
 export const _quadOf = (...a) => quadOf(...a);   // picture-note-test: the quad's dispose owns a link's texture
@@ -38,9 +38,8 @@ async function linkTexture(url) {
   const img = new Image();
   img.crossOrigin = 'anonymous'; img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
   await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('the image did not load')); img.src = url; });
-  const bmp = await createImageBitmap(img);
-  const k = Math.min(1, MAX_TEXTURE_PX / Math.max(bmp.width, bmp.height));
-  const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+  const bmp = await fitBitmap(await createImageBitmap(img), WORLD_IMAGE_MAX_PX);
+  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close?.();
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.userData.owned = true; return tex;   // ours to free
 }
@@ -75,7 +74,7 @@ const pending = new Map();
 export async function imageTexture(src, flipY) {
   if (/^https:/i.test(src)) { const t = await linkTexture(src); t.flipY = flipY; t.needsUpdate = true; return t; }
   await primeFiles([src]);
-  return globalThis.loadImageTexture(globalThis.Deno.readFileSync(src), { srgb: true, flipY });
+  return globalThis.loadImageTexture(globalThis.Deno.readFileSync(src), { srgb: true, flipY, maxPx: WORLD_IMAGE_MAX_PX });
 }
 
 function takeDown(id) {

@@ -29,6 +29,7 @@ import { prepareObject } from './render/materials.js';
 import { registerFoliage } from './vegetation/foliage.js';
 import { markDrawBatchSource } from './render/draw_batches.js';
 import { libRelOf, modelWord } from '../../shared/eido.js';
+import { fitBitmap } from './imagefit.js';
 
 // ---- loading tray -----------------------------------------------------------
 // every in-flight asset (downloads with bytes, builds as spinners); ui.js renders it, this owns the data
@@ -690,9 +691,9 @@ const imageTexCache = new WeakMap(); // bytes object -> Map<opts key, Promise<Te
 // the full 12-byte KTX2 identifier, matched byte-for-byte so nothing else routes to the transcoder
 const KTX2_MAGIC = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 globalThis.loadImageTexture = async (bytes, opts = {}) => {
-  // only srgb + flipY alter the constructed texture; wrap/anisotropy are caller-side and agree per URL
+  // only srgb, flipY and maxPx (a raster's long side, imagefit.js) alter the constructed texture; wrap/anisotropy are caller-side
   const cacheable = typeof bytes === 'object' && bytes !== null;
-  const key = `${opts.srgb ? 's' : 'l'}:${opts.flipY !== false ? 'f' : 'n'}`;
+  const key = `${opts.srgb ? 's' : 'l'}:${opts.flipY !== false ? 'f' : 'n'}:${opts.maxPx > 0 ? opts.maxPx : ''}`;
   if (cacheable) {
     const hit = imageTexCache.get(bytes)?.get(key);
     if (hit) return hit;
@@ -717,10 +718,10 @@ globalThis.loadImageTexture = async (bytes, opts = {}) => {
     }
     // the toolkit's contract (render_scene.mjs loadImageTexture): the flip is baked into the pixels and tex.flipY
     // stays false; { flipY: false } skips it for glTF images. Must match, or authored-UV textures arrive mirrored.
-    const bitmap = await createImageBitmap(new Blob([u8]), {
+    const bitmap = await fitBitmap(await createImageBitmap(new Blob([u8]), {
       colorSpaceConversion: 'none',
       imageOrientation: opts.flipY !== false ? 'flipY' : 'none',
-    });
+    }), opts.maxPx);
     const tex = new THREE.Texture(bitmap);
     tex.colorSpace = opts.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
