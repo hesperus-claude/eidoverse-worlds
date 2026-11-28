@@ -16,7 +16,7 @@
 //   grass      the meadow thins (instanced count, no rebuild)
 //   lod        far placed objects fetch their reduced tier sooner (lod_policy.js shed; swaps on the residency sweep)
 //   pixels     render scale, −0.25 steps to 0.7
-//   detail     LOD bias 2 (far bodies at half rate) + shadow map 1024
+//   detail     LOD bias 2 (far bodies at half rate); the sun's shadow map is left alone (see the lever)
 //
 // Pacing: a shed needs 3 consecutive slow seconds (<26 fps) and resets the counter, one lever per window, so a hitch
 // cannot cascade the ladder. A restore needs 5 consecutive smooth seconds (>52 fps). The band between counts toward
