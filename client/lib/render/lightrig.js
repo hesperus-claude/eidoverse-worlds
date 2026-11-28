@@ -81,7 +81,34 @@ export function setLampShadowCount(n) {
   if (!LAMP_SHADOW_CHOICES.includes(+n)) return;
   try { localStorage.setItem(LAMP_SHADOWS_KEY, String(+n)); } catch { /* private window */ }
 }
-const N_SHADOWED = lampShadowCount();   // how many lamps may cast at once, of either kind (castingChoice)
+// the spot pool's size and its A/B switch (the pool itself is below): the dial's fit counts its maps
+const _spotRaw = CONFIG.params.get('spots');   // null when absent: Number(null) is 0
+const _spotParam = _spotRaw == null || _spotRaw === '' ? NaN : Number(_spotRaw);
+const N_SPOT = Number.isFinite(_spotParam) && _spotParam >= 0 ? Math.min(8, Math.round(_spotParam)) : 2;
+const _spotShadowsParam = CONFIG.params.get('spotshadows');
+// Every casting light's map is a sampler in every lit material, so the dial is capped at what this context can bind
+// beside the sun, the environment, the cloud noise and a fully mapped glTF material (COLD-READ-material-design-2026-11-28.md §3).
+const MATERIAL_SAMPLERS = 5;   // glTF's baseColor, normal, metallicRoughness, occlusion, emissive
+const FIXED_SAMPLERS = 2 + Math.max(1, Math.min(4, Math.max(0, +CONFIG.params.get('csm') || 0)));   // environment, cloud noise, the sun (one map a cascade)
+/** Fragment texture units this context offers (WebGL 2: MAX_TEXTURE_IMAGE_UNITS; WebGPU: the device's per-stage limits);
+ *  16, both APIs' minimum, when unreadable. ?texunits=N overrides it (a lab A/B: a larger N lets the dial overflow). */
+function readTextureUnits() {
+  const o = Number(CONFIG.params.get('texunits'));
+  if (Number.isFinite(o) && o > 0) return Math.round(o);
+  try {
+    const b = renderer.backend;
+    if (b?.isWebGLBackend && b.gl) { const n = b.gl.getParameter(b.gl.MAX_TEXTURE_IMAGE_UNITS); if (n > 0) return n; }
+    const l = b?.device?.limits;
+    if (l?.maxSampledTexturesPerShaderStage > 0) return Math.min(l.maxSampledTexturesPerShaderStage, l.maxSamplersPerShaderStage ?? Infinity);
+  } catch { /* a lost or stubbed context: the minimum */ }
+  return 16;
+}
+const TEXTURE_UNITS = readTextureUnits();
+const samplersAt = (c) => Math.min(N_SLOTS, c) + (_spotShadowsParam === '0' ? 0 : Math.min(N_SPOT, c)) + FIXED_SAMPLERS + MATERIAL_SAMPLERS;
+/** The largest dial choice whose shadow maps fit this context beside the worst-case material (the first choice at least). */
+export const lampShadowFit = () => LAMP_SHADOW_CHOICES.filter((c, i) => i === 0 || samplersAt(c) <= TEXTURE_UNITS).at(-1);
+const N_SHADOWED = Math.min(lampShadowCount(), lampShadowFit());   // how many lamps may cast at once, of either kind (castingChoice)
+if (N_SHADOWED < lampShadowCount()) tee(`[lightrig] shadowed lamps ${lampShadowCount()} capped at ${N_SHADOWED}: ${TEXTURE_UNITS} texture units here`);
 const N_CAST = Math.min(N_SLOTS, N_SHADOWED);
 let _prefShadows = stored(SH_KEY) !== 'off';   // `let`: setShadows() flips it, and shadowsOn() must follow
 for (let i = 0; i < N_SLOTS; i++) {
@@ -111,10 +138,6 @@ for (let i = 0; i < N_SLOTS; i++) {
 // is casting-shaped until the world declares a spot that casts (declareSpotCaster, on or off), then one slot per such
 // spot up to N_SCAST, once each (render-tiers LAB.md, "s7 spot slots, revised"). ?spotshadows=0 (boot): no spot ever
 // casts; ?spotshadows=1: born casting-shaped (the A/B).
-const _spotRaw = CONFIG.params.get('spots');   // null when absent: Number(null) is 0
-const _spotParam = _spotRaw == null || _spotRaw === '' ? NaN : Number(_spotRaw);
-const N_SPOT = Number.isFinite(_spotParam) && _spotParam >= 0 ? Math.min(8, Math.round(_spotParam)) : 2;
-const _spotShadowsParam = CONFIG.params.get('spotshadows');
 const N_SCAST = _spotShadowsParam === '0' ? 0 : Math.min(N_SPOT, N_SHADOWED);   // how many spots may cast at once
 // Why not born casting-shaped: such a slot puts a shadow lookup in every lit material even while no spot casts (two
 // slots 1.4-1.9 ms a frame on the Intel UHD, MEASURE-2026-11-27-night.md:89), so a world with no casting spot pays nothing.
@@ -1256,7 +1279,8 @@ export const rigDebug = () => ({
     return {
       pref: shadowsOn(), map: renderer.shadowMap.enabled, sun: sun.castShadow, sunCasting: castsNow(sun),
       castingSlot: SHADOW_SLOT,      // the first casting slot
-      castingSlots: N_CAST,          // slots 0..castingSlots-1 are born casting (ew-lamp-shadows)
+      castingSlots: N_CAST,          // slots 0..castingSlots-1 are born casting (ew-lamp-shadows, capped by lampShadowFit)
+      textureUnits: TEXTURE_UNITS, lampShadowFit: lampShadowFit(), lampShadowsAsked: lampShadowCount(),
       slotIsCaster: slots.slice(0, N_CAST).some(castsNow),   // does any casting slot draw (with one: that slot)
       // one row per casting slot: who holds it, whether it asked, whether it draws, and the tuning it draws with
       slots: holder.map((r, k) => ({
