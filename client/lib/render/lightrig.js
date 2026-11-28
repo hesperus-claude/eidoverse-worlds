@@ -1248,18 +1248,13 @@ export function updateRig(now) {
   }
 }
 
-// ---- governor compatibility: the lights lever maps onto the slot cap -----------
+// ---- how many lamps hold a slot right now (a reader; the governor's 'lights' rung no longer sheds: governor.js) ----
 
 export const litCount = () => {
   let n = 0;
   for (const r of requests.values()) if (r.slot >= 0) n++;
   return n;
 };
-export function shedALight() {
-  if (slotCap === 0 || litCount() === 0) return false;
-  setSlotCap(slotCap - 1);
-  return true;
-}
 
 // the cache: redraws handed to three (all time / the last second), draws three confirmed, frames deferred by the budget
 // (all time / the last second) or waiting outside the view, and why it last went dirty
