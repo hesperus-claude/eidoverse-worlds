@@ -3,7 +3,8 @@
 //
 //   1. Never mutate the node's material: glTF materials are shared across primitives and instances, so painting one
 //      screen by writing `map` paints every screen. Clone, texture the clone, restore the original on removal.
-//   2. Never dispose the texture: the asset cache owns it (pictures.js imageTexture); the clone is ours to dispose.
+//   2. Never dispose a store file's texture: the asset cache owns it (pictures.js imageTexture); the clone is ours to dispose,
+//      and so is a link's texture (userData.owned, pictures.js linkTexture): release() frees both.
 //   3. A load installs only under the intent revision it was issued for (a new bag, a removal, the entity leaving or
 //      re-realized, a world reset each bump it): the picture host's rule, pictures.js.
 
@@ -30,10 +31,13 @@ function meshesOf(node) {
   return out;
 }
 
+const freeOwned = (tex) => { if (tex?.userData?.owned) tex.dispose(); };   // a link's texture is ours; a store file's is the cache's
+function release(h) { for (const [, , clone] of h.on) clone.dispose(); freeOwned(h.tex); }
 function takeOff(id) {
   const h = worn.get(id); if (!h) return;
   worn.delete(id);
-  for (const [mesh, original, clone] of h.on) { if (mesh.material === clone) mesh.material = original; clone.dispose(); }
+  for (const [mesh, original, clone] of h.on) if (mesh.material === clone) mesh.material = original;
+  release(h);
 }
 
 async function wear(id, m, rev) {
@@ -45,7 +49,7 @@ async function wear(id, m, rev) {
   let tex;
   try { tex = await imageTexture(m.texture, false); }   // glTF UVs: no vertical flip
   catch (e) { console.warn(`[material] ${id}: ${m.texture} could not be loaded: nothing worn`, e); return; }
-  if (!current(id, rev) || entities.get(id) !== root) return;
+  if (!current(id, rev) || entities.get(id) !== root) { freeOwned(tex); return; }
   takeOff(id);   // a replace: `original` is always the model's own material, never an earlier clone
   const on = meshes.map((mesh) => {
     const original = mesh.material, clone = original.clone();
@@ -56,7 +60,7 @@ async function wear(id, m, rev) {
     clone.needsUpdate = true; mesh.material = clone;
     return [mesh, original, clone];
   });
-  worn.set(id, { material: m, on });
+  worn.set(id, { material: m, on, tex });
   pending.delete(id);
 }
 
@@ -73,7 +77,7 @@ bus.on('entity', ({ id, kind }) => {
   if (kind !== 'remove' && kind !== 'demote' && kind !== 'spawn') return;
   // the subtree left (or was replaced) wearing our clones: forget them, and a load in flight for it is stale
   const rev = bump(id), h = worn.get(id);
-  if (h) { worn.delete(id); for (const [, , clone] of h.on) clone.dispose(); pending.set(id, h.material); }
+  if (h) { worn.delete(id); release(h); pending.set(id, h.material); }
   if (kind === 'remove') pending.delete(id);
   else if (kind === 'spawn' && pending.has(id)) void wear(id, pending.get(id), rev);
 });
