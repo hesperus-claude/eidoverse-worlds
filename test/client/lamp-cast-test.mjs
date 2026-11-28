@@ -30,7 +30,13 @@ const CASES = {
   n1: { stored: '1', n: 1 },
   n2: { stored: '2', n: 2 },
   n4: { stored: '4', n: 4 },
-  n8: { stored: '8', n: 8 },         // every one of the 8 default slots
+  n8: { stored: '8', n: 8, units: 32 },   // every one of the 8 default slots, on a context that binds them all
+  // the dial's fit: each casting map is a sampler in every lit material, beside the sun, the environment, the cloud noise
+  // and a fully mapped glTF material (5): at 16 units 8 cubes + 2 spots + 3 + 5 = 18 overflow, 4 + 2 + 3 + 5 = 14 fit
+  n8at16: { stored: '8', n: 4, units: 16 },
+  n8unread: { stored: '8', n: 4 },                        // the context's limit unreadable: 16, both APIs' minimum
+  n8override: { stored: '8', n: 8, url: '?texunits=64' },   // the lab's override lets it overflow on purpose
+  n8nospot: { stored: '8', n: 8, units: 16, url: '?spotshadows=0' },   // no spot can cast: 8 + 0 + 3 + 5 = 16 fits
   spot1: { stored: null, n: 1, spots: true },   // spots: one dial over both kinds, at today's default
   spot2: { stored: '2', n: 2, spots: true },
   spot1on: { stored: null, n: 1, spots: 'on', url: '?spotshadows=1' },    // the A/B override: born casting-shaped at the default
@@ -51,7 +57,9 @@ if (CASE) {
   if (C.url) globalThis.happyDOM?.setURL?.(`http://localhost/${C.url}`);   // before the stub reads CONFIG.params
   localStorage.removeItem('ew-shadows');   // the viewer's switch: absent = on
   if (C.stored == null) localStorage.removeItem('ew-lamp-shadows'); else localStorage.setItem('ew-lamp-shadows', C.stored);
-  const { THREE, camera } = await import('../stubs/core-stub.mjs');
+  const { THREE, camera, renderer } = await import('../stubs/core-stub.mjs');
+  // the context's fragment texture units, as WebGL 2 reports them (MAX_TEXTURE_IMAGE_UNITS = 0x8872); absent: unreadable
+  if (C.units) renderer.backend = { isWebGLBackend: true, gl: { MAX_TEXTURE_IMAGE_UNITS: 0x8872, getParameter: (k) => (k === 0x8872 ? C.units : 0) } };
   const rig = await import('../../client/lib/render/lightrig.js');
   const rows = [];
   const check = (name, ok, note = '') => rows.push([name, Boolean(ok), typeof note === 'string' ? note : JSON.stringify(note)]);
@@ -89,7 +97,12 @@ if (CASE) {
   check(`born drawn: each of the ${N} casting slot(s) asks three for one draw at birth, before any light`, bornAsk.length === N && bornAsk.every(Boolean), bornAsk.join(','));
   check(`rigDebug().shadows.castingSlots is ${N}`, d().shadows.castingSlots === N, d().shadows.castingSlots);
   check(`one row per casting slot in rigDebug().shadows.slots`, castRows().length === N, castRows().length);
-  check('lampShadowCount() reads the stored choice back', rig.lampShadowCount?.() === N, rig.lampShadowCount?.());
+  check('lampShadowCount() reads the stored choice back', rig.lampShadowCount?.() === (+C.stored || 1) || (C.stored === '3' && rig.lampShadowCount?.() === 1), rig.lampShadowCount?.());
+  if (C.stored === '8') {
+    const units = C.url?.includes('texunits=64') ? 64 : C.units ?? 16;
+    check(`F1 dial 8 asked, ${units} texture units${C.url ? ` (${C.url})` : ''}: ${N} casting point slot(s), what fits beside the sun, the environment, the cloud noise and a fully mapped material`,
+      d().shadows.castingSlots === N && d().shadows.lampShadowFit === N && d().shadows.textureUnits === units && d().shadows.lampShadowsAsked === 8, { castingSlots: d().shadows.castingSlots, fit: d().shadows.lampShadowFit, units: d().shadows.textureUnits });
+  }
 
   if (C.spots) {
     // SPOT CASTERS: a spot is one map against a cube's six, so one dial ("shadowed lamps") counts both kinds and a spot
