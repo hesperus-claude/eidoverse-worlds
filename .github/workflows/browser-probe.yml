@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chrome_args: [""]   # EIDO_CHROME_ARGS experiments only; each OS's needed flags are in test/gate/chrome.ts
+        chrome_args: ["", " ", "  ", "   "]   # EIDO_CHROME_ARGS experiments only; each OS's needed flags are in test/gate/chrome.ts
     runs-on: windows-latest
     timeout-minutes: 20
     steps:

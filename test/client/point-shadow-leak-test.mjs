@@ -30,9 +30,6 @@ import { leanPointShadow } from './lib/render/pointshadow.js';
 const Q = new URLSearchParams(location.search), ARM = Q.get('arm'), DEPTH = Q.get('depth'), WEBGPU = Q.get('backend') === 'webgpu', LEAK = Q.get('leak') === '1', BIAS = -0.004, N = 8, ROUNDS = 4, W = 48;
 const nextTask = () => new Promise((go) => { const c = new MessageChannel(); c.port1.onmessage = () => go(); c.port2.postMessage(0); });   // a task boundary, not a timed wait
 async function collect() { for (let i = 0; i < 3; i++) { gc(); await nextTask(); } }   // a WeakRef holds through the job that made it
-// WebGPU: three pops an error scope per pipeline with no catch, so a scope still open when the next arm navigates away
-// rejects ("Instance dropped in popErrorScope", a page error). The page answers only once the GPU queue has drained.
-const settled = async (renderer, out) => { if (renderer.backend.isWebGPUBackend) await renderer.backend.device.queue.onSubmittedWorkDone(); return out; };
 async function run() {
   const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), forceWebGL: !WEBGPU, antialias: false,
     reversedDepthBuffer: DEPTH === 'reversed', logarithmicDepthBuffer: DEPTH === 'log' });
@@ -69,7 +66,7 @@ async function run() {
   // e: the bias moved after the materials were built (lightrig sets it once, but a filter that froze it would not show)
   light.shadow.bias = -0.05; pics.e = await shot(); light.shadow.bias = BIAS;
   const depth = { reversed: renderer.reversedDepthBuffer, log: renderer.logarithmicDepthBuffer, backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
-  if (!LEAK) return settled(renderer, { arm: ARM, depth, pics });
+  if (!LEAK) return { arm: ARM, depth, pics };
   // receiveShadow is in the render object's cache key: off then on rebuilds every receiver (what was measured in the loft)
   for (round = 1; round <= ROUNDS; round++) {
     for (const o of receivers) o.receiveShadow = false; renderer.render(scene, camera);
@@ -77,8 +74,8 @@ async function run() {
   }
   await collect();
   const stale = refs.filter((r) => r.round >= 1 && r.round < ROUNDS);
-  return settled(renderer, { arm: ARM, revision: THREE.REVISION, built: refs.length, alive: refs.filter((r) => r.w.deref()).length, stale: stale.length, staleAlive: stale.filter((r) => r.w.deref()).length,
-    heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), depth, pics });
+  return { arm: ARM, revision: THREE.REVISION, built: refs.length, alive: refs.filter((r) => r.w.deref()).length, stale: stale.length, staleAlive: stale.filter((r) => r.w.deref()).length,
+    heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), depth, pics };
 }
 window.__probe = run().catch((e) => ({ error: String(e && e.stack || e) }));
 </script></body></html>`;
@@ -119,6 +116,11 @@ else {
     check(`…and the same past a far plane that is not the light's range (the near/far range test shows)${at}`, same('d') <= 2, same('d'));
     check(`…and the same after the bias moves past the first render (a frozen bias shows)${at}`, same('e') <= 2 && diff(st.pics.a, st.pics.e) > 40, [same('e'), diff(st.pics.a, st.pics.e)]);
   }
-  check('no page errors', R.errors.length === 0, [R.errors.length, ...new Set(R.errors)].slice(0, 4));
+  // one exact text is not a page error, and only on WebGPU: headless Chrome takes the device away (on windows-latest
+  // about 0.4 s in, PR #380), and three's error scopes, popped with no catch, then reject with it. A real pipeline
+  // failure is three's own "Render pipeline creation failed" console error, and still counts.
+  const DROPPED = 'Error: OperationError: Instance dropped in popErrorScope';
+  const pageErrs = R.errors.filter((e) => !(BACKEND === 'webgpu' && e === DROPPED));
+  check('no page errors', pageErrs.length === 0, [pageErrs.length, ...new Set(pageErrs)].slice(0, 4));
 }
 S.done();
