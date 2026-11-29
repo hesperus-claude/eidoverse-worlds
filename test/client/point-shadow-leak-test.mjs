@@ -121,6 +121,7 @@ else {
   // failure is three's own "Render pipeline creation failed" console error, and still counts.
   const DROPPED = 'Error: OperationError: Instance dropped in popErrorScope';
   const pageErrs = R.errors.filter((e) => !(BACKEND === 'webgpu' && e === DROPPED));
+  if (pageErrs.length < R.errors.length) console.log(`  dropped ${R.errors.length - pageErrs.length} × "${DROPPED}" (WebGPU)`);
   check('no page errors', pageErrs.length === 0, [pageErrs.length, ...new Set(pageErrs)].slice(0, 4));
 }
 S.done();
