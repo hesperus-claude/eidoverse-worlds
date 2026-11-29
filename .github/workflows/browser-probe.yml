@@ -3,9 +3,9 @@ name: browser-probe
 # Runs on a push to the branch `browser-probe`; set what to probe here.
 on:
   push:
-    branches: [browser-probe]
+    branches: [browser-probe, browser-probe-psl]
 env:
-  PROBE_SUITE: scripts   # a suite name (bun test/gate/run.ts --manifest): it runs in the gate's own hermetic env
+  PROBE_SUITE: point-shadow-leak   # a suite name (bun test/gate/run.ts --manifest): it runs in the gate's own hermetic env
 jobs:
   probe:
     strategy:
