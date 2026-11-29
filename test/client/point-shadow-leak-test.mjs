@@ -30,7 +30,7 @@ import { leanPointShadow } from './lib/render/pointshadow.js';
 const Q = new URLSearchParams(location.search), ARM = Q.get('arm'), DEPTH = Q.get('depth'), WEBGPU = Q.get('backend') === 'webgpu', FRESH = Q.get('fresh') === 'c', LEAK = Q.get('leak') === '1', BIAS = -0.004, N = 8, ROUNDS = 4, W = 48;
 const nextTask = () => new Promise((go) => { const c = new MessageChannel(); c.port1.onmessage = () => go(); c.port2.postMessage(0); });   // a task boundary, not a timed wait
 async function collect() { for (let i = 0; i < 3; i++) { gc(); await nextTask(); } }   // a WeakRef holds through the job that made it
-if (globalThis.GPUDevice) { const d0 = GPUDevice.prototype.destroy; GPUDevice.prototype.destroy = function () { console.error('PROBE destroy() called: ' + new Error().stack.split('\n').slice(1, 6).join(' | ')); return d0.call(this); }; }
+if (globalThis.GPUDevice) { const d0 = GPUDevice.prototype.destroy; GPUDevice.prototype.destroy = function () { console.error('PROBE destroy() called: ' + new Error().stack.split('\\n').slice(1, 6).join(' | ')); return d0.call(this); }; }
 async function run() {
   const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), forceWebGL: !WEBGPU, antialias: false,
     reversedDepthBuffer: DEPTH === 'reversed', logarithmicDepthBuffer: DEPTH === 'log' });
@@ -76,7 +76,7 @@ async function run() {
   // a frame between the flips, as a real scene rebuilds: eight back-to-back rebuild renders lost the WebGPU device on windows-latest
   phase = 'rounds';
   for (round = 1; round <= ROUNDS; round++) {
-    phase = `round ${round} off`; for (const o of receivers) o.receiveShadow = false; await nextFrame(); renderer.render(scene, camera); phase = `round ${round} on`;
+    phase = 'round ' + round + ' off'; for (const o of receivers) o.receiveShadow = false; await nextFrame(); renderer.render(scene, camera); phase = 'round ' + round + ' on';
     for (const o of receivers) o.receiveShadow = true; await nextFrame(); renderer.render(scene, camera);
   }
   phase = 'collect'; await collect();
