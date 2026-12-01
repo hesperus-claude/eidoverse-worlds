@@ -42,7 +42,7 @@
 //       moves that ancestor, which carries it, whichever was selected first, by a mesh drag or a gizmo turn (MM69–MM71); a click that
 //       doesn't travel still selects, or Shift-toggles, the pressed thing (MM72, MM73), and leaves a selection made before its release (MM81); the
 //       primary stays the pressed thing through such a press and drag, never the ancestor (MM74, MM75); a gizmo move does as its turn (MM76); the gizmo's lead is held
-//       from demotion (MM77); a mesh rotate led by the ancestor turns it (MM78), and Esc puts it back (MM79); someone's drag is drawn smoothly between its samples, to its end exactly, its size left alone when it carries none (MM82–MM84), and is only presence on a thing my gizmo drag holds (MM85)
+//       from demotion (MM77); a mesh rotate led by the ancestor turns it (MM78), and Esc puts it back (MM79); someone's drag is drawn smoothly between its samples, to its end exactly, its size left alone when it carries none (MM90–MM92), and is only presence on a thing my gizmo drag holds (MM93)
 // The writes go through the real edit code (structure_ui.js, build.js, scriptcard.js, edit/panels.js); gestures are
 // driven at their seams (a mousedown on the canvas, synthetic keydowns, the card's own buttons), as client-check does.
 // @ts-nocheck
@@ -1024,9 +1024,9 @@ try {
       const xs: number[] = fin?.xs ?? [], iA = xs.findIndex((x) => x > A + 1e-3), iB = xs.findIndex((x) => Math.abs(x - B) < 1e-6);
       const between = xs.filter((x) => x > A + 0.01 && x < B - 0.01).length, onward = iA >= 0 && iB > iA && xs.slice(iA, iB + 1).every((x, k, a) => !k || x >= a[k - 1] - 1e-9);
       const toEnd = xs.slice(iB).filter((x) => x < B - 0.01 && x > C + 0.01).length;
-      check("MM82 another person's sparse drag samples are drawn smoothly: frames strictly between two samples, never backwards, and on toward the end",
+      check("MM90 another person's sparse drag samples are drawn smoothly: frames strictly between two samples, never backwards, and on toward the end",
         gotA && gotB && between >= 2 && onward && toEnd >= 1, { gotA, gotB, between, onward, toEnd, n: xs.length, xs: xs.map((x) => +(x - T0[0]).toFixed(3)) });
-      check("MM83 …and once the sample that ends it is drawn, the thing stands exactly there and the claim is closed", closed && Math.abs(fin?.x - C) < 1e-6, { closed, x: fin?.x, C });
+      check("MM91 …and once the sample that ends it is drawn, the thing stands exactly there and the claim is closed", closed && Math.abs(fin?.x - C) < 1e-6, { closed, x: fin?.x, C });
       // a drag whose samples carry no size (the gizmo's, a group's followers') leaves the size alone: the release's new size lands
       // from the log while the drag is still drawn (its end comes after the request), and drawing the size the drag began with
       // would undo it (cold read of the first smoothing commit). The log's write is stood in for by setting the scale on the page
@@ -1037,7 +1037,7 @@ try {
       bob.send(JSON.stringify({ type: "drag", id: NODE.get("mm-tbl"), pos: [C, T0[1], T0[2]], yaw: 0, end: true }));
       const closed79 = await waitFor(`import('/lib/edit/build.js').then((m) => !m.claimsNow()['mm-tbl'])`, 4000);
       const S1 = await evalJson(`import('/lib/world.js').then((m) => m.entities.get('mm-tbl').scale.toArray())`);
-      check("MM84 …and a drag whose samples carry no size leaves a size the log set meanwhile where it is", opened && closed79 && near(S1, S0.map((v: number) => v * 1.5), 1e-6), { opened, closed79, S0, S1 });
+      check("MM92 …and a drag whose samples carry no size leaves a size the log set meanwhile where it is", opened && closed79 && near(S1, S0.map((v: number) => v * 1.5), 1e-6), { opened, closed79, S0, S1 });
       await page(`(await import('/lib/world.js')).entities.get('mm-tbl').scale.fromArray(${JSON.stringify(S0)}); return true;`);
       await page(`(await import('/lib/base.js')).bus.emit('pose-revert', { id: 'mm-tbl' }); return true;`);
       await onRecord("mm-tbl"); await frames(3); await settle(); }
@@ -1731,7 +1731,7 @@ try {
     // someone else's drag of the things my gizmo drag holds is presence only on my screen: bob drags the box (my lead) and the table
     // (its follower) while my handle is held, and every frame draws them where my hand put them, not where bob's samples say; his
     // claim boxes still show, and my release writes my pose. The gizmo reads its lead's pose back each frame, so a remote draw on
-    // it would become my drag (MM85)
+    // it would become my drag (MM93)
     { await page(`(await import('/lib/edit/build.js')).setTool('move'); (await import('/lib/edit/selection.js')).set(['mm-box', 'mm-tbl']); return true;`);
       const on = await waitFor(`globalThis.__gizmo?.().attached === 'mm-box'`);
       const B0 = pose("mm-box"), n0 = myActs().length;
@@ -1749,7 +1749,7 @@ try {
       const strayed = xs.filter((fr: number[][]) => !near(fr[0], mine[0], 1e-6) || !near(fr[1], mine[1], 1e-6)).length;
       await gizmoUp(); const wrote = await waitDisk(() => myActs().length === n0 + 1, 4000); await caughtUp();
       const P = pose("mm-box");
-      check("MM85 bob's drag of the box and table my gizmo drag holds doesn't move them on my screen: every frame where my hand put them, his claims shown, and the release writes my pose",
+      check("MM93 bob's drag of the box and table my gizmo drag holds doesn't move them on my screen: every frame where my hand put them, his claims shown, and the release writes my pose",
         on && claimed && closed && xs.length >= 12 && strayed === 0 && wrote && near(P, mine[0], 1e-4), { on, claimed, closed, frames: xs.length, strayed, wrote, P, mine: mine[0], first: xs.find((fr: number[][]) => !near(fr[0], mine[0], 1e-6)) });
       if (myActs().length === n0 + 1) { await undo(); await waitDisk(() => near(pose("mm-box"), B0)); }
       await page(`(await import('/lib/base.js')).bus.emit('pose-revert', { id: 'mm-tbl' }); return true;`);
