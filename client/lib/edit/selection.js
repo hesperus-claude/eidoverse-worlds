@@ -1,10 +1,12 @@
-// selection — the editor's ONE selection: `{ ids, kind }`, in the order added; the LAST is the PRIMARY. One 'selection' bus
+// selection — the editor's ONE selection: `{ ids, kind }`; the LAST is the PRIMARY. One 'selection' bus
 // event per change, none for a no-op. Headless: nothing here knows whether an id exists (callers check `entities`).
 //
 // THE PRIMARY IS THE ACTIVE THING, THE LAST ADDED (Maya's key object, Blender's active object, Unity's active GameObject,
 // Unreal's last selected; Rab, after #352). The gizmo anchors on it (multimove.js leadOf still picks what moves), the Inspector
 // shows it, every single-thing tool acts on it, and its box is drawn in its own colour. Every reader asks primary() or
-// primaryThing(); nothing reads the first. The rule lives in the order of `ids`, so the event's payload carries it too:
+// primaryThing(); nothing reads the first. The rule lives in the order of `ids`, so the event's payload carries it too. Only the
+// last place means anything: the rest is roughly the order added (a box select and a Shift-pick reorder it), so no tool may give
+// ids[0] a role (the reset button's is the primary):
 //   - an add goes last, so it is active; a Shift-click on a member that isn't active (pick) moves it last, as if added again
 //   - a box select (extend) adds before the primary: the active one stays
 //   - taking the primary out leaves the one added before it last: the active passes to the most recently added left
