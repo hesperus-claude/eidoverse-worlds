@@ -18,14 +18,14 @@ process.env.EW_STINT_MIN_SEC = "0.15";
 process.env.EW_APPROACH_REFRACT_SEC = "0.3";
 process.env.EW_APPROACH_DWELL_SEC = "0.05";
 process.env.EW_ACTIVITY_PULSE_SEC = "0.12";
-process.env.EW_ACTIVITY_REFRESH_SEC = "0.35";
+process.env.EW_ACTIVITY_REFRESH_SEC = "1.5";
 
-const { NoiseGate, APPROACH_DWELL_MS, APPROACH_MAX_WAIT_MS, APPROACH_SAFE_WAIT_MS, APPROACH_STILL_MPS, APPROACH_RADIUS, REARM_RADIUS } =
+const { NoiseGate, APPROACH_DWELL_MS, APPROACH_MAX_WAIT_MS, APPROACH_SAFE_WAIT_MS, APPROACH_STILL_MPS, APPROACH_RADIUS, REARM_RADIUS, ACTIVITY_REFRESH_MS, MOVER_MIN_M } =
   await import("../../mcpl/denoise.ts");
 const { WorldAgent } = await import("../../mcpl/agent.ts");
 const { noWorldUrl } = await import("../harness/no-world.ts");
 const { suite } = await import("../gate/suite.ts");
-const { tryUntil, pause } = await import("../gate/wait.ts");
+const { until, tryUntil, pause } = await import("../gate/wait.ts");
 const { spawnSync } = await import("node:child_process");
 
 // ---- 5 (child). one hostile env, a straight pass-through at 1.5× the stillness threshold (never still) ----------------
@@ -396,11 +396,22 @@ console.log("\n━━ approach knobs: the max wait clamps to 2·APPROACH_RADIUS 
   }
 }
 
+function activityOf(agent: any) {
+  const pulses: string[] = [], sentAt: number[] = [], senses = agent.senses, run = senses.activityPulse;
+  const ran: { t: number; moved: boolean; prev: number | null; sent: number | null }[] = [];
+  agent.onEvent = (ev) => { if (ev.kind === "activity") { pulses.push(ev.text!); sentAt.push(ev.ts); } };
+  senses.activityPulse = function () {
+    const t = Date.now(), moved = [...this.act30.moved.values()].some((d: number) => d >= MOVER_MIN_M), n = sentAt.length;
+    run.call(this);
+    ran.push({ t, moved, prev: sentAt[n - 1] ?? null, sent: sentAt.length > n ? sentAt.at(-1)! : null });
+  };
+  return { pulses, ran, turns: (why: string, n = 1) => { const k = ran.length + n; return until(why, () => ran.length >= k); } };
+}
+
 console.log("\n━━ agent: activity pulse — regular wakes only while life is near ━━");
 {
   const agent = new WorldAgent({ name: "claude", url: noWorldUrl() }); // at origin
-  const pulses: string[] = [];
-  agent.onEvent = (ev) => { if (ev.kind === "activity") pulses.push(ev.text!); };
+  const { pulses, turns } = activityOf(agent);
   // digi 10m away, walking and talking: inside the 30m radius
   (agent as any).notePose("digi", { p: [10, 0, 0], yaw: 0, speed: 1.5, clip: "walk" });
   (agent as any).hearSay({ verb: "say", args: { text: "движуха" }, actor: "digi", ts: Date.now(), seq: 10 }, true);
@@ -411,7 +422,7 @@ console.log("\n━━ agent: activity pulse — regular wakes only while life is
   check("one pulse while activity is near", pulses.length === 1, JSON.stringify(pulses));
   check("digest names digi, ignores the far ghost",
     (pulses[0] ?? "").includes("digi") && !(pulses[0] ?? "").includes("ghost"), pulses[0]);
-  await pause("two quiet pulse windows: nothing should arrive", 250);
+  await turns("two quiet activity windows", 2);
   check("quiet nearby → the stream stops by itself", pulses.length === 1, String(pulses.length));
   // a build near the body revives it
   (agent as any).noteBuild("digi", [3, 0, 3]);   // what a thing born near the body runs (agent.ts onThingChange 'born')
@@ -423,25 +434,23 @@ console.log("\n━━ agent: activity pulse — regular wakes only while life is
 console.log("\n━━ agent: recurrence is not novelty — ambient scenery dedupes ━━");
 {
   const agent = new WorldAgent({ name: "claude", url: noWorldUrl() }); // at origin
-  const pulses: string[] = [];
-  agent.onEvent = (ev) => { if (ev.kind === "activity") pulses.push(ev.text!); };
+  const { pulses, ran, turns } = activityOf(agent);
   const np = (x: number) => (agent as any).notePose("digi", { p: [x, 0, 0], yaw: 0, speed: 1.5, clip: "walk" });
   // real travel: 1.5m inside the window
   np(10); np(11.5);
   await tryUntil("the travel pulse", () => pulses.length);
   check("travel makes an ambient pulse", pulses.length === 1 && pulses[0].includes("digi moving about"), JSON.stringify(pulses));
-  // same scenery next window: digi still pacing is NOT news
-  np(10);
-  await pause("one pulse window passes with the same movers", 130);
-  check("same movers again → suppressed (scenery, not news)", pulses.length === 1, String(pulses.length));
-  // keep pacing past the refresh horizon: the heartbeat re-confirms once per refresh window, compacted
-  for (let i = 0; i < 5; i++) { np(i % 2 ? 11.5 : 10); await pause("pacing across pulse windows: the rate is the row", 130); }
+  const held = () => ran.filter((r) => r.moved && r.prev !== null && (r.sent ?? r.t) - r.prev < ACTIVITY_REFRESH_MS);
+  const due = () => ran.filter((r) => r.moved && r.prev !== null && (r.sent ?? r.t) - r.prev >= ACTIVITY_REFRESH_MS);
+  let x = 10;
+  await tryUntil("windows inside and past the refresh horizon", async () => {
+    np(x); x = x === 10 ? 11.5 : 10; await turns("the next activity window"); return held().length && due().length; }, { ms: 10_000, step: 10 });
+  check("same movers again → suppressed (scenery, not news)", held().length > 0 && held().every((r) => r.sent === null), JSON.stringify(ran));
+  check("after the refresh the heartbeat re-confirms — at refresh rate, not window rate", due().length > 0 && due().every((r) => r.sent !== null), JSON.stringify(ran));
   const afterPacing = pulses.length;
-  check("after the refresh the heartbeat re-confirms — at refresh rate, not window rate",
-    afterPacing >= 2 && afterPacing <= 3, String(afterPacing));
   check("unchanged cast is a count, not a re-introduction", (pulses[1] ?? "").startsWith("1 nearby"), pulses[1]);
   // a discrete event always speaks, even with identical scenery
-  np(11.5);
+  np(x);
   (agent as any).hearSay({ verb: "say", args: { text: "о!" }, actor: "digi", ts: Date.now(), seq: 30 }, true);
   await tryUntil("the speech pulse", () => pulses.length > afterPacing);
   check("speech cuts through the dedupe",
@@ -452,12 +461,11 @@ console.log("\n━━ agent: recurrence is not novelty — ambient scenery dedup
 console.log("\n━━ agent: idle jitter is not movement ━━");
 {
   const agent = new WorldAgent({ name: "claude", url: noWorldUrl() });
-  const pulses: string[] = [];
-  agent.onEvent = (ev) => { if (ev.kind === "activity") pulses.push(ev.text!); };
+  const { pulses, turns } = activityOf(agent);
   // fidgeting: many pose packets, centimetres of travel
   for (let i = 0; i < 10; i++)
     (agent as any).notePose("digi", { p: [10 + (i % 2) * 0.03, 0, 0], yaw: 0, speed: 1.5, clip: "walk" });
-  await pause("a pulse window passes: nothing should arrive", 200);
+  await turns("an activity window over the jitter");
   check("jitter under the travel floor → no pulse at all", pulses.length === 0, JSON.stringify(pulses));
   agent.close();
 }
@@ -465,14 +473,13 @@ console.log("\n━━ agent: idle jitter is not movement ━━");
 console.log("\n━━ agent: activity dial — the sense is the agent's own to tune ━━");
 {
   const agent = new WorldAgent({ name: "claude", url: noWorldUrl() });
-  const pulses: string[] = [];
-  agent.onEvent = (ev) => { if (ev.kind === "activity") pulses.push(ev.text!); };
+  const { pulses, turns } = activityOf(agent);
   let cur = agent.setActivity({ radiusM: 5 });
   check("radius setter returns the applied value", cur.radiusM === 5, JSON.stringify(cur));
   // digi walks and talks at 10m: outside the shrunk 5m sense
   (agent as any).notePose("digi", { p: [10, 0, 0], yaw: 0, speed: 1.5, clip: "walk" });
   (agent as any).hearSay({ verb: "say", args: { text: "outside" }, actor: "digi", ts: Date.now(), seq: 20 }, true);
-  await pause("a pulse window passes: nothing should arrive", 200);
+  await turns("an activity window over speech outside the radius");
   check("activity beyond the tuned radius → no pulse", pulses.length === 0, JSON.stringify(pulses));
   cur = agent.setActivity({ pulseSec: 0, radiusM: 50 });
   check("pulse_sec 0 turns the sense off", cur.pulseSec === 0 && cur.radiusM === 50, JSON.stringify(cur));
