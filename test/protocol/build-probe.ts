@@ -1005,6 +1005,30 @@ try {
       // the table where the log has it whatever bob's samples did, for the rows after this one (Winifred, review of 1ca0564a5, `14`)
       await page(`(await import('/lib/base.js')).bus.emit('pose-revert', { id: 'mm-tbl' }); return true;`);
       await onRecord("mm-tbl"); await frames(3); await settle(); }
+    // someone else's drag is drawn smoothly between its samples, not where each lands (Rab, #352: "it's choppy… And smooth drags."):
+    // bob's samples come sparse (a group's follower is heard at ~5 Hz), so between two of them the table is drawn strictly between
+    // them, never backwards; the sample that ends the drag is reached and drawn exactly, and only then is the claim closed. Each
+    // frame's x is read on the page (rAF); bob's second sample waits for page frames after the first, not for wall-clock time
+    { await page(`(await import('/lib/edit/selection.js')).set(['mm-box', 'mm-tbl']); return true;`); await frames(2);
+      const T0 = (await localOf(["mm-tbl"]))?.[0]; const A = T0[0] + 0.5, B = T0[0] + 1.5, C = T0[0] + 1.0;
+      await page(`const w = await import('/lib/world.js'); const xs = globalThis.__dragXs = []; globalThis.__dragRec = true;
+        const f = () => { if (!globalThis.__dragRec) return; xs.push(w.entities.get('mm-tbl').position.x); requestAnimationFrame(f); }; requestAnimationFrame(f); return true;`);
+      const at = (x: number) => waitFor(`import('/lib/world.js').then((m) => Math.abs(m.entities.get('mm-tbl').position.x - ${x}) < 1e-6)`, 4000);
+      bob.send(JSON.stringify({ type: "drag", id: NODE.get("mm-tbl"), pos: [A, T0[1], T0[2]], yaw: 0 }));
+      const gotA = await at(A); await frames(12);   // ~200 ms at 60 Hz: a follower's interval in a group of three
+      bob.send(JSON.stringify({ type: "drag", id: NODE.get("mm-tbl"), pos: [B, T0[1], T0[2]], yaw: 0 }));
+      const gotB = await at(B);
+      bob.send(JSON.stringify({ type: "drag", id: NODE.get("mm-tbl"), pos: [C, T0[1], T0[2]], yaw: 0, end: true }));
+      const closed = await waitFor(`import('/lib/edit/build.js').then((m) => !m.claimsNow()['mm-tbl'])`, 4000);
+      const fin = await page(`globalThis.__dragRec = false; const w = await import('/lib/world.js'); return { x: w.entities.get('mm-tbl').position.x, xs: globalThis.__dragXs };`);
+      const xs: number[] = fin?.xs ?? [], iA = xs.findIndex((x) => x > A + 1e-3), iB = xs.findIndex((x) => Math.abs(x - B) < 1e-6);
+      const between = xs.filter((x) => x > A + 0.01 && x < B - 0.01).length, onward = iA >= 0 && iB > iA && xs.slice(iA, iB + 1).every((x, k, a) => !k || x >= a[k - 1] - 1e-9);
+      const toEnd = xs.slice(iB).filter((x) => x < B - 0.01 && x > C + 0.01).length;
+      check("MM77 another person's sparse drag samples are drawn smoothly: frames strictly between two samples, never backwards, and on toward the end",
+        gotA && gotB && between >= 2 && onward && toEnd >= 1, { gotA, gotB, between, onward, toEnd, n: xs.length, xs: xs.map((x) => +(x - T0[0]).toFixed(3)) });
+      check("MM78 …and once the sample that ends it is drawn, the thing stands exactly there and the claim is closed", closed && Math.abs(fin?.x - C) < 1e-6, { closed, x: fin?.x, C });
+      await page(`(await import('/lib/base.js')).bus.emit('pose-revert', { id: 'mm-tbl' }); return true;`);
+      await onRecord("mm-tbl"); await frames(3); await settle(); }
     // a gizmo drag cancelled while the button is still down says so at once: the cancel's flash is not hidden under the drag's keys
     // until the release (bot #352, review of 400af0c51, `6`)
     { await page(`(await import('/lib/edit/build.js')).setTool('move'); (await import('/lib/edit/selection.js')).set(['mm-box', 'mm-tbl']); return true;`);
