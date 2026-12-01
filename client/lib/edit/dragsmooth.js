@@ -22,7 +22,6 @@ import { RELAY_MS } from './multimove.js';
 const BUF_MAX = 12;         // the bracket around the drawn moment at the longest delay (600 ms of a lead's 66 ms samples), and a burst
 const DRIFT_MS = 200;       // how quickly the drawn moment eases toward `now − delay` (a time constant: frame-rate independent)
 const tracks = new Map();   // id -> { buf: [{ t, pos, q, scale, end }], gap, at, last, sized }
-const _e = new THREE.Euler();
 
 /** A drag sample (the relay's {pos, yaw, q, scale, end}) as a whole pose: what it leaves out is the previous sample's, as when it
  *  was written straight onto the thing (a yaw alone turns about Y and keeps the rest). */
@@ -31,7 +30,7 @@ function poseOf(msg, prev, t) {
   const scale = Array.isArray(msg.scale) && msg.scale.length === 3 ? new THREE.Vector3(...msg.scale) : prev.scale.clone();
   let q;
   if (Array.isArray(msg.q) && msg.q.length === 4) q = new THREE.Quaternion(...msg.q);
-  else if (msg.yaw != null) { _e.setFromQuaternion(prev.q); _e.y = msg.yaw; q = new THREE.Quaternion().setFromEuler(_e); }
+  else if (msg.yaw != null) { const e = new THREE.Euler().setFromQuaternion(prev.q); e.y = msg.yaw; q = new THREE.Quaternion().setFromEuler(e); }
   else q = prev.q.clone();
   return { t, pos, q, scale, end: msg.end === true };
 }
@@ -55,6 +54,7 @@ export function noteDrag(id, obj, msg, now = performance.now()) {
  *  drag doesn't carry one); onDone(id) once a drag's last sample is drawn. Says whether anything was drawn. */
 export function stepDrags(draw, onDone, now = performance.now()) {
   let drew = false;
+  _p ??= new THREE.Vector3(); _q ??= new THREE.Quaternion(); _s ??= new THREE.Vector3();
   for (const [id, tr] of tracks) {
     const buf = tr.buf, newest = buf[buf.length - 1];
     const dt = Math.max(0, now - tr.last); tr.last = now;
@@ -73,7 +73,7 @@ export function stepDrags(draw, onDone, now = performance.now()) {
   }
   return drew;
 }
-const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+let _p, _q, _s;   // scratch, made on first use: nothing is built at import (build-gate-test loads build.js against a stubbed THREE)
 
 /** Forget a drag: with draw (its claim lapsed: the sender went quiet), the thing is drawn at the newest sample heard, where it
  *  stood before drags were drawn smoothly; without (a snapshot replaced the world), it is left alone. */
