@@ -42,7 +42,7 @@
 //       moves that ancestor, which carries it, whichever was selected first, by a mesh drag or a gizmo turn (MM69–MM71); a click that
 //       doesn't travel still selects, or Shift-toggles, the pressed thing (MM72, MM73), and leaves a selection made before its release (MM81); the
 //       primary stays the pressed thing through such a press and drag, never the ancestor (MM74, MM75); a gizmo move does as its turn (MM76); the gizmo's lead is held
-//       from demotion (MM77); a mesh rotate led by the ancestor turns it (MM78), and Esc puts it back (MM79); someone's drag is drawn smoothly between its samples, to its end exactly, its size left alone when it carries none (MM82–MM84)
+//       from demotion (MM77); a mesh rotate led by the ancestor turns it (MM78), and Esc puts it back (MM79); someone's drag is drawn smoothly between its samples, to its end exactly, its size left alone when it carries none (MM82–MM84), and is only presence on a thing my gizmo drag holds (MM85)
 // The writes go through the real edit code (structure_ui.js, build.js, scriptcard.js, edit/panels.js); gestures are
 // driven at their seams (a mousedown on the canvas, synthetic keydowns, the card's own buttons), as client-check does.
 // @ts-nocheck
@@ -1725,6 +1725,34 @@ try {
         on && live["mm-box"] > 0 && live["mm-tbl"] > 0, { on, live });
       await gizmoUp(); await waitDisk(() => myActs().length === n0 + 1, 4000); await caughtUp();
       if (myActs().length === n0 + 1) { await undo(); await waitDisk(() => near(pose("mm-box"), B0)); }
+      await onRecord("mm-box"); await onRecord("mm-tbl"); await frames(3);
+    }
+
+    // someone else's drag of the things my gizmo drag holds is presence only on my screen: bob drags the box (my lead) and the table
+    // (its follower) while my handle is held, and every frame draws them where my hand put them, not where bob's samples say; his
+    // claim boxes still show, and my release writes my pose. The gizmo reads its lead's pose back each frame, so a remote draw on
+    // it would become my drag (MM85)
+    { await page(`(await import('/lib/edit/build.js')).setTool('move'); (await import('/lib/edit/selection.js')).set(['mm-box', 'mm-tbl']); return true;`);
+      const on = await waitFor(`globalThis.__gizmo?.().attached === 'mm-box'`);
+      const B0 = pose("mm-box"), n0 = myActs().length;
+      await gizmoDrag("mm-box", 0.5); await frames(2); await caughtUp();
+      const mine = await localOf(["mm-box", "mm-tbl"]);
+      await page(`const w = await import('/lib/world.js'); const out = globalThis.__mineXs = []; globalThis.__mineRec = true;
+        const f = () => { if (!globalThis.__mineRec) return; out.push(['mm-box', 'mm-tbl'].map((n) => w.entities.get(n).position.toArray())); requestAnimationFrame(f); }; requestAnimationFrame(f); return true;`);
+      const bobAt = (p: number[], end = false) => ({ pos: [p[0] + 3, p[1], p[2]], yaw: 0, ...(end ? { end: true } : {}) });
+      for (const [n, p] of [["mm-box", mine[0]], ["mm-tbl", mine[1]]] as const) bob.send(JSON.stringify({ type: "drag", id: NODE.get(n), ...bobAt(p) }));
+      const claimed = await waitFor(`import('/lib/edit/build.js').then((m) => !!m.claimsNow()['mm-box'] && !!m.claimsNow()['mm-tbl'])`, 4000);
+      await frames(12);
+      for (const [n, p] of [["mm-box", mine[0]], ["mm-tbl", mine[1]]] as const) bob.send(JSON.stringify({ type: "drag", id: NODE.get(n), ...bobAt(p, true) }));
+      const closed = await waitFor(`import('/lib/edit/build.js').then((m) => !m.claimsNow()['mm-box'] && !m.claimsNow()['mm-tbl'])`, 4000);
+      const xs = await page(`globalThis.__mineRec = false; return globalThis.__mineXs;`) ?? [];
+      const strayed = xs.filter((fr: number[][]) => !near(fr[0], mine[0], 1e-6) || !near(fr[1], mine[1], 1e-6)).length;
+      await gizmoUp(); const wrote = await waitDisk(() => myActs().length === n0 + 1, 4000); await caughtUp();
+      const P = pose("mm-box");
+      check("MM85 bob's drag of the box and table my gizmo drag holds doesn't move them on my screen: every frame where my hand put them, his claims shown, and the release writes my pose",
+        on && claimed && closed && xs.length >= 12 && strayed === 0 && wrote && near(P, mine[0], 1e-4), { on, claimed, closed, frames: xs.length, strayed, wrote, P, mine: mine[0], first: xs.find((fr: number[][]) => !near(fr[0], mine[0], 1e-6)) });
+      if (myActs().length === n0 + 1) { await undo(); await waitDisk(() => near(pose("mm-box"), B0)); }
+      await page(`(await import('/lib/base.js')).bus.emit('pose-revert', { id: 'mm-tbl' }); return true;`);
       await onRecord("mm-box"); await onRecord("mm-tbl"); await frames(3);
     }
 

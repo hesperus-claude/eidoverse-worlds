@@ -8,7 +8,7 @@ import { entities, bagOf, onEditHold } from '../world.js';
 import { sendDrag } from '../net.js';
 import { registerSystem } from '../render/frameloop.js';
 import { sceneSelected } from '../scenegraph.js';
-import { getTool, getSpace, isBuilding, refreshOutline, setPointerVeto, setEscapeHook, onDragCancel } from './build.js';
+import { getTool, getSpace, isBuilding, refreshOutline, setPointerVeto, setEscapeHook, onDragCancel, setGizmoHeld } from './build.js';
 import * as Edits from './writes.js';
 import { reindexCollider } from '../colliders.js';
 import { engage, release } from './keyhints.js';
@@ -237,6 +237,7 @@ function cancelDrag() {
 export function initGizmo() {
   setEscapeHook(cancelDrag);
   onDragCancel(() => { if (!cancelled) cancelDrag(); });   // a deselect, an undo, a redo or a reset mid-drag (build.js endDrags)
+  setGizmoHeld(() => (start && attachedId ? MM.idsOf(attachedId, multi) : []));   // someone else's drag of these is presence only here, mine wins
   registerSystem('gizmo', sync, { every: 4 });   // selection/tool/lock changes are rare; a few frames' lag is invisible
   // a drag in hand is posed and relayed every frame, as the mesh drag is (updateBuild): TransformControls sends objectChange
   // only when the pointer moves, and a handle held still must keep its claims (the lead's and the followers' round-robin)

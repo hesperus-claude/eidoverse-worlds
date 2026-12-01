@@ -470,7 +470,7 @@ const claimBox = () => { const b = new THREE.Box3Helper(new THREE.Box3(), 0xe0a3
 function endClaim(id, draw = null) { Smooth.dropDrag(id, draw); const c = claims.get(id); if (!c) return; claims.delete(id); c.box.removeFromParent(); bus.emit('claims', claimsNow()); }
 /** Probe/Hierarchy surface: who is editing what right now, by id. */
 export const claimsNow = () => Object.fromEntries([...claims].map(([id, c]) => [id, c.by]));
-setInterval(() => { const now = performance.now(); let drew = false; for (const [id, c] of claims) if (now - c.at > CLAIM_MS) endClaim(id, (...a) => { drew = drawDrag(...a) || drew; }); if (drew) drawnDrags(); }, 250);
+setInterval(() => { const now = performance.now(); let drew = false; for (const [id, c] of claims) if (now - c.at > CLAIM_MS) endClaim(id, (...a) => { mine = mineNow(); drew = drawDrag(...a) || drew; }); if (drew) drawnDrags(); }, 250);
 bus.on('drag', (msg) => {
   const { id, by } = msg; const obj = entities.get(id);
   if (!obj) return;
@@ -480,9 +480,19 @@ bus.on('drag', (msg) => {
   let c = claims.get(id); if (!c) { c = { by, at: 0, box: claimBox() }; claims.set(id, c); c.box.box.setFromObject(obj); bus.emit('claims', claimsNow()); }
   c.at = performance.now(); c.by = by;
 });
-/** One thing someone else drags, drawn at a pose (scale null: the drag doesn't size it); its claim box goes with it. */
+// what my own live drag holds (the mesh drag's lead and followers once armed, the gizmo's: setGizmoHeld): someone else's samples
+// of it are presence only on my screen, my hand wins (the gizmo reads its lead's pose back each frame, so a draw there would
+// become my drag and my release would write their pose)
+let gizmoHeld = () => [];
+/** gizmo.js says which ids its drag in hand holds (it imports us, so it registers rather than being imported). */
+export function setGizmoHeld(fn) { gizmoHeld = fn; }
+const mineNow = () => new Set([...(dragging?.armed ? MM.idsOf(dragging.id, dragging.multi) : []), ...gizmoHeld()]);
+let mine = new Set();
+/** One thing someone else drags, drawn at a pose (scale null: the drag doesn't size it); its claim box goes with it. A thing my
+ *  own drag holds is left where my hand put it, its claim box still shown. */
 function drawDrag(id, pos, q, scale) {
   const obj = entities.get(id); if (!obj) return false;   // gone, or between objects: the next frame finds the new one
+  if (mine.has(id)) { claims.get(id)?.box.box.setFromObject(obj); return false; }
   obj.position.copy(pos); obj.quaternion.copy(q); if (scale) obj.scale.copy(scale);
   reindexCollider(id);
   // the world matrices first (as followSelection does), the things riding it too: their boxes are measured from them (Winifred,
@@ -494,7 +504,7 @@ function drawDrag(id, pos, q, scale) {
 /** Once per frame that drew any: a selected thing someone else drags keeps its box with it (panels.js), the ending sample too. */
 function drawnDrags() { refreshOutline(); bus.emit('selection-moved'); }
 /** Each frame (updateBuild): someone else's drags drawn at their moment (edit/dragsmooth.js). */
-function drawRemoteDrags() { if (Smooth.stepDrags(drawDrag, endClaim)) drawnDrags(); }
+function drawRemoteDrags() { mine = mineNow(); if (Smooth.stepDrags(drawDrag, endClaim)) drawnDrags(); }
 // a snapshot replaces the world: every drag in flight is forgotten with its claim
 bus.on('snapshot-adopted', () => { Smooth.dropAllDrags(); for (const id of [...claims.keys()]) endClaim(id); });
 
