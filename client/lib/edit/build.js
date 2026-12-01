@@ -27,6 +27,7 @@ import { clickable } from './selectmask.js';
 import { outOfMyView } from './myview.js';
 import * as Sel from './selection.js';
 import * as MM from './multimove.js';   // the rest of the selection follows a mesh drag (R, gym 10-17 21:40)
+import * as Smooth from './dragsmooth.js';   // someone else's drag drawn between its samples
 import { claimEscape } from '../ui/windows.js';
 import { isOwner } from '../../../shared/protocol/roles.js';
 import { currentTool as structureTool, setTool as setStructureTool } from './structure_ui.js';   // an armed building tool is Esc's first rung
@@ -368,6 +369,7 @@ function aimPoint(skipId = null) {
 
 export function updateBuild() {
   updateSocketDrag();
+  drawRemoteDrags();
   if (ghost) {
     const aim = aimPoint();
     if (aim) {
@@ -459,31 +461,40 @@ function relayDrag() {
   sendDrag(dragging.id, [p.x, p.y, p.z], new THREE.Euler().setFromQuaternion(q, 'YXZ').y, [q.x, q.y, q.z, q.w]);
 }
 
-// remote drags: applied transiently, no log involvement. A live drag is a CLAIM: while samples flow, `by` is editing
-// `id` (an amber box, and the Hierarchy says 'editing: <name>'); it lapses on the last sample (`end`) or CLAIM_MS of silence.
+// remote drags: drawn transiently, no log involvement, smoothly between their samples (edit/dragsmooth.js). A live drag is a
+// CLAIM: while samples flow, `by` is editing `id` (an amber box, and the Hierarchy says 'editing: <name>'); it lapses once the
+// last sample (`end`) is drawn, or after CLAIM_MS of silence.
 const CLAIM_MS = MM.CLAIM_MS;   // one number with the group cap (edit/multimove.js MAX_GROUP)
 const claims = new Map();   // id -> { by, at, box }
 const claimBox = () => { const b = new THREE.Box3Helper(new THREE.Box3(), 0xe0a33a); b.userData.noCamCollide = true; scene.add(b); return b; };
-function endClaim(id) { const c = claims.get(id); if (!c) return; claims.delete(id); c.box.removeFromParent(); bus.emit('claims', claimsNow()); }
+function endClaim(id) { Smooth.dropDrag(id); const c = claims.get(id); if (!c) return; claims.delete(id); c.box.removeFromParent(); bus.emit('claims', claimsNow()); }
 /** Probe/Hierarchy surface: who is editing what right now, by id. */
 export const claimsNow = () => Object.fromEntries([...claims].map(([id, c]) => [id, c.by]));
 setInterval(() => { const now = performance.now(); for (const [id, c] of claims) if (now - c.at > CLAIM_MS) endClaim(id); }, 250);
-bus.on('drag', ({ id, pos, yaw, q, scale, by, end }) => {
-  const obj = entities.get(id);
+bus.on('drag', (msg) => {
+  const { id, by } = msg; const obj = entities.get(id);
   if (!obj) return;
-  if (Array.isArray(pos) && pos.length === 3) obj.position.set(...pos);
-  if (Array.isArray(scale) && scale.length === 3) obj.scale.set(...scale);   // a scrubbed size, previewed live
-  if (Array.isArray(q) && q.length === 4) obj.quaternion.set(q[0], q[1], q[2], q[3]);   // the rotate gizmo's full turn
-  else if (yaw != null) obj.rotation.y = yaw;
-  reindexCollider(id);
-  // the world matrices first (as followSelection does), the things riding it too: their boxes are measured from them (Winifred,
-  // review of 1ca0564a5, `15`)
-  obj.updateWorldMatrix(true, true);
-  bus.emit('selection-moved');   // a selected thing someone else drags keeps its box with it (panels.js), the ending sample too
-  if (end) { endClaim(id); return; }
-  if (typeof by === 'string' && by) { let c = claims.get(id); if (!c) { c = { by, at: 0, box: claimBox() }; claims.set(id, c); c.at = performance.now(); bus.emit('claims', claimsNow()); } c.at = performance.now(); c.by = by; c.box.box.setFromObject(obj); }
+  Smooth.noteDrag(id, obj, msg);
+  if (msg.end || typeof by !== 'string' || !by) return;   // the end's claim closes when it is drawn (drawRemoteDrags)
+  let c = claims.get(id); if (!c) { c = { by, at: 0, box: claimBox() }; claims.set(id, c); c.box.box.setFromObject(obj); bus.emit('claims', claimsNow()); }
+  c.at = performance.now(); c.by = by;
 });
-bus.on('snapshot-adopted', () => { for (const id of [...claims.keys()]) endClaim(id); });
+/** Each frame (updateBuild): someone else's drags drawn at their moment; the claim box and the selection's boxes go with them. */
+function drawRemoteDrags() {
+  Smooth.stepDrags((id, pos, q, scale) => {
+    const obj = entities.get(id); if (!obj) return;   // gone, or between objects: the next frame finds the new one
+    obj.position.copy(pos); obj.quaternion.copy(q); obj.scale.copy(scale);
+    reindexCollider(id);
+    // the world matrices first (as followSelection does), the things riding it too: their boxes are measured from them (Winifred,
+    // review of 1ca0564a5, `15`)
+    obj.updateWorldMatrix(true, true);
+    claims.get(id)?.box.box.setFromObject(obj);
+    if (selected?.id === id) refreshOutline();
+    bus.emit('selection-moved');   // a selected thing someone else drags keeps its box with it (panels.js), the ending sample too
+  }, endClaim);
+}
+// a snapshot replaces the world: every drag in flight is forgotten with its claim
+bus.on('snapshot-adopted', () => { Smooth.dropAllDrags(); for (const id of [...claims.keys()]) endClaim(id); });
 
 // ============================================================ commits + undo
 
