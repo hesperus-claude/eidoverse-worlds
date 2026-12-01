@@ -24,7 +24,7 @@ import { backoff } from './backoff.js';
 import { state, onWorldChange } from '../state.js';
 import { treeRows, kindHint, ancestors } from '../../../shared/hierarchy.js';
 import { handleOf } from '../../../shared/thingref.js';
-import { refreshOutline, setRemoveHook, holdGhost, getTool as transformTool, setTool as setTransformTool } from './build.js';
+import { refreshOutline, setRemoveHook, holdGhost, getTool as transformTool, setTool as setTransformTool, SELECTED_COLOR } from './build.js';
 import { armSocketPlacement, socketArmed, cancelSocketArm } from './socketedit.js';
 import { defsRegistry } from '../defs.js';
 import { WORLD_ID, describeWorld, worldPick, worldChoice } from '../../../shared/worldentity.js';
@@ -160,9 +160,9 @@ try { Object.assign(hopts, JSON.parse(localStorage.getItem('ew.hierarchy.view') 
 const saveHopts = () => { try { localStorage.setItem('ew.hierarchy.view', JSON.stringify(hopts)); } catch { /* no storage */ } };
 
 // ---------------------------------------------------------------- multi-selection
-// One store (edit/selection.js), PRIMARY first. The inspector shows the channels all selected things share;
+// One store (edit/selection.js), the PRIMARY (the active thing) last. The inspector shows the channels all selected things share;
 // typing writes each, undone as one compound step.
-const outlines = new Map();    // id → BoxHelper for the non-primary ids (the primary keeps build.js's outline)
+const outlines = new Map();    // id → BoxHelper for the non-primary ids, in the selection's colour (the primary keeps build.js's outline, in the active one's)
 /** Find a painted field by its dispatch key (`ed:look.target`, `ch:pos.x`). */
 function fieldByKey(fields, action) { return (fields ?? []).find((f) => f.k === action); }
 /** Complete an armed ref pick: commit the target id into the waiting field.
@@ -178,7 +178,7 @@ function completeRefPick(targetId) {
   repaintAll();
   return true;
 }
-/** Every selected id, primary first, live things only. */
+/** Every selected id, primary last, live things only. */
 export function selection() {
   const s = Sel.selection();
   return s.kind === 'things' ? s.ids.filter((id) => entities.get(id)) : [];
@@ -192,24 +192,24 @@ const removable = () => { const s = Sel.selection(); return s.kind === 'things' 
 let hAnchor = null;
 function rangeSelect(id, add) {
   const rows = visibleRows.filter((r) => entities.get(r));
-  const from = [hAnchor, Sel.active()].find((a) => a != null && rows.includes(a) && Sel.isSelected(a));   // a stale anchor (since deselected) gives way
+  const from = [hAnchor, Sel.primary()].find((a) => a != null && rows.includes(a) && Sel.isSelected(a));   // a stale anchor (since deselected) gives way
   const i = rows.indexOf(from), j = rows.indexOf(id);
   if (i < 0 || j < 0) { sceneSelect(id); hAnchor = id; return true; }
-  const run = i <= j ? rows.slice(i, j + 1) : rows.slice(j, i + 1).reverse();   // the anchor first (the primary), the row clicked last
+  const run = i <= j ? rows.slice(i, j + 1) : rows.slice(j, i + 1).reverse();   // the anchor first, the row clicked last (the primary)
   Sel.set(add ? [...selection(), ...run.filter((r) => !Sel.isSelected(r))] : run, 'things', id);
   return true;
 }
 function extendSelection(id) {
   if (!entities.get(id)) return;
-  Sel.toggle(id);   // taking the primary out promotes the next and keeps the rest, in one event
+  Sel.toggle(id);   // an add is the primary; taking the primary out passes it to the one added before and keeps the rest, in one event
 }
 function syncOutlines() {
-  const extra = new Set(selection().slice(1));
+  const extra = new Set(selection().filter((id) => id !== Sel.primary()));
   for (const [id, h] of outlines) if (!extra.has(id)) { scene.remove(h); h.dispose?.(); outlines.delete(id); }
   for (const id of extra) {
     const obj = entities.get(id); if (!obj) continue;
     let h = outlines.get(id);
-    if (!h) { h = new THREE.BoxHelper(obj, 0x8fe8c8); h.material.transparent = true; h.material.opacity = 0.55; scene.add(h); outlines.set(id, h); }
+    if (!h) { h = new THREE.BoxHelper(obj, SELECTED_COLOR); h.material.transparent = true; h.material.opacity = 0.55; scene.add(h); outlines.set(id, h); }
     else h.setFromObject(obj);
   }
 }
@@ -501,7 +501,7 @@ function restPose(id, obj) {
 /** The multi-selection Inspector: channels EVERY selected thing has (the ACTIVE one's value, '—' where they differ),
  *  flags, remove. */
 function multiFields(ids) {
-  const act = ids.includes(Sel.active()) ? Sel.active() : ids[0];
+  const act = ids.includes(Sel.primary()) ? Sel.primary() : ids.at(-1);   // the primary; a switched-off one isn't in `ids`
   const order = [act, ...ids.filter((x) => x !== act)];   // the active one's values lead
   const schemas = order.map((id) => schemaFor(id));
   const chans = schemas.map((sc) => new Map(channels(sc).map((c) => [c.key, c])));
@@ -810,7 +810,7 @@ function inspectorDispatch(action, payload, field, opts = {}) {
   if (action.startsWith('selup:')) { sceneSelect(action.slice(6)); return; }
   if (action === 'henabled' && id && id !== WORLD_ID) { setEnabled(id, payload !== false); return; }
   if (action === 'myhide' && id && id !== WORLD_ID) { myHide(id); return; }
-  if (action === 'copyid' && id) { const cid = selection().includes(Sel.active()) ? Sel.active() : id;   // the name line's thing: the active one when several are selected
+  if (action === 'copyid' && id) { const cid = selection().includes(Sel.primary()) ? Sel.primary() : id;   // the name line's thing: the active one when several are selected
     try { void navigator.clipboard?.writeText(String(cid)); flashHint(`copied its id: ${cid}`); } catch { /* no clipboard: the tooltip shows it */ } return; }
   if (action === 'ed:grabbable.gripedit') { openGripEditor(id); return; }
   if (action === 'ed:home.sethere') { void Edits.setHomeHere([id]); return; }   // the Home card's button: where it is now (writes.js)
@@ -988,7 +988,7 @@ function removeMany(ids) {
   // a locked thing is asked about by the authority's refusal ("This is locked. Delete anyway?"), not filtered out here
   const go = ids.filter((id) => state.st.entities?.[id]);
   if (!go.length) return false;
-  Edits.del(go); if (selection().length > 1) Sel.set([selection()[0]]); return true;   // one request: delete, or a batch of them (one act)
+  Edits.del(go); if (selection().length > 1) Sel.set([Sel.primary()]); return true;   // one request: delete, or a batch of them (one act)
 }
 
 // ---------------------------------------------------------------- build
@@ -1313,8 +1313,8 @@ export function initEditPanels() {
   // a box drawn in the viewport (Shift-drag on bare space, build.js): ADD each to the selection (never toggles one off)
   bus.on('edit-select-add', (ids) => { const list = (ids ?? []).filter((id) => entities.get(id)); if (list.length) Sel.extend(list); });
   // an armed attach completes on a VIEWPORT pick too; the child is re-selected after, so the inspector shows what moved
-  bus.on('selection', ({ ids, kind }) => {
-    const id = kind === 'things' ? ids[0] ?? null : null;
+  bus.on('selection', () => {
+    const id = Sel.primaryThing();
     // a ref pick armed from the inspector: the world-clicked id is the target; the edited entity stays selected
     if (armingRef && id && id !== armingRef.id && !String(id).startsWith(OCC_ROW)) {
       const back = armingRef.id;
@@ -1349,7 +1349,7 @@ export function initEditPanels() {
     const sel = Sel.selection();   // not selection(): that keeps live things only, and a switched-off thing is still selected
     const ids = sel.kind === 'things' ? sel.ids.filter((id) => id !== WORLD_ID && state.st.entities[id]) : []; if (!ids.length) return;
     e.preventDefault();
-    const on = state.st.entities[ids[0]]?.disabled === true;
+    const on = state.st.entities[ids.at(-1)]?.disabled === true;   // the primary's, the last
     for (const id of ids) setEnabled(id, on);
   });
   // ↑/↓ walk the tree ONLY while it has focus (on the window they walk: controller.js); the frame listener stops them first
@@ -1395,6 +1395,6 @@ export const editPanelsDebug = () => ({
   hierarchy: hierarchyFields().length, hierFields: () => hierarchyFields(), consoleFields: () => consoleFields(), consoleEmpty: () => frames.get('console')?.frame.body.querySelector('.sp-empty')?.textContent ?? null, watch: (id) => watchScript(id), inspector: inspectorFields().length, inspFields: () => inspectorFields(),
   inspDo: (a, v, o) => inspectorDispatch(a, v, undefined, o), hierDo: (a, v) => hierarchyDispatch(a, v),
   build: buildFields().length, buildFields: () => buildFields(), buildVR: buildVRFields().length, buildVRFields: () => buildVRFields(), buildVRDo: (a, v) => buildVRDispatch(a, v), worldSel: worldSel(), selected: sceneSelected(), arming,
-  groups: sceneSelected() ? schemaFor(sceneSelected()).groups.map((g) => g.group) : [], behaviors: behaviors.length, rows: visibleRows, selection: selection(),
+  groups: sceneSelected() ? schemaFor(sceneSelected()).groups.map((g) => g.group) : [], behaviors: behaviors.length, rows: visibleRows, selection: selection(), outlines: [...outlines].map(([id, h]) => ({ id, color: h.material.color.getHex() })),
   watching, consoleLines: watchLog?.lines?.length ?? 0,
 });

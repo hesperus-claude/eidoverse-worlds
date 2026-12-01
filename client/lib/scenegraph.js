@@ -233,8 +233,8 @@ function paintScene(force = false) {
   });
 }
 
-/** The selected thing's id, or null (edit/selection.js). */
-export const sceneSelected = () => { const s = Sel.selection(); return s.kind === 'things' ? s.ids[0] ?? null : null; };
+/** The selected thing's id, or null: the primary, the active one (edit/selection.js). */
+export const sceneSelected = () => Sel.primaryThing();
 // while the build-mode frames are up they are the inspector: a selection must not also open the World panel
 let editUI = false;
 bus.on('build-mode', (on) => { editUI = !!on; });
@@ -249,11 +249,11 @@ export function sceneSelect(id) {
   if (id == null || (!entities.has(id) && !offIn(state.st.entities, id))) return;   // a switched-off thing is selectable: not realized, still there
   arming = null;
   editingComp = null;
-  if (!Sel.set([id])) followSelection(Sel.selection());   // already selected: still bring the row into view
+  if (!Sel.set([id])) followSelection();   // already selected: still bring the row into view
 }
 /** The panel follows the selection, whoever set it (a viewport pick, the Hierarchy, a command). */
-function followSelection({ ids, kind }) {
-  const id = kind === 'things' ? ids[0] ?? null : null;
+function followSelection() {
+  const id = Sel.primaryThing();
   if (!sceneApi) return;
   if (id == null || editUI) { if (sceneApi.isOpen) paintScene(true); return; }
   const reveal = () => {

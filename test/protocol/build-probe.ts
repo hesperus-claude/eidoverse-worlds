@@ -901,15 +901,16 @@ try {
         check("MM75 a mesh drag of the lamp led by its desk keeps the lamp the primary (the Inspector's) during the drag and after it, while the desk moves",
           !!at && mid === lamp && after === lamp && (seen ?? []).every((x) => x === lamp) && !near(pose("mm-desk"), D0) && near(pose("mm-lamp"), L0), { at, mid, after, seen, lamp, D0, D1: pose("mm-desk"), acts: actsSince(n0) });
         await putBack(n0, D0, L0); }
-      { // the gizmo's move with the ancestor selected (MM71 is its turn): the handles' thing moved 0.5 m along x, held past two syncs
-        await page(`(await import('/lib/edit/build.js')).setTool('move'); (await import('/lib/edit/selection.js')).set(['mm-lamp', 'mm-desk']); return true;`);
+      { // the gizmo's move with the ancestor selected (MM71 is its turn): the handles' thing moved 0.5 m along x, held past two syncs.
+        // The lamp added last, so it is the active one (the primary), and the handles go on the desk it rides (MM.leadOf)
+        await page(`(await import('/lib/edit/build.js')).setTool('move'); (await import('/lib/edit/selection.js')).set(['mm-desk', 'mm-lamp']); return true;`);
         const on = await waitFor(`globalThis.__gizmo?.().attached != null`); await frames(2);
         const D0 = pose("mm-desk"), L0 = pose("mm-lamp"), LW0 = await worldOf("mm-lamp"), n0 = myActs().length;
         await evalJson(`(() => { const c = globalThis.__gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
           return import('/lib/world.js').then((m) => { const o = m.entities.get(globalThis.__gizmo().attached); o.position.x += 0.5; o.updateMatrixWorld(true); c.dispatchEvent({ type: 'objectChange' }); return true; }); })()`);
         await frames(8); await gizmoUp(); await waitDisk(() => myActs().length > n0, 4000); await frames(3); await caughtUp(); await onRecord("mm-desk"); await onRecord("mm-lamp"); await frames(3);
         const LW1 = await worldOf("mm-lamp"), D1 = pose("mm-desk"), ids = wroteIds(n0), prim = await primary();
-        check("MM76 the lamp selected, then its desk: a gizmo move moves the desk 0.5 m, and the lamp rides it (its own pose on the desk unchanged, its world moved the same); the lamp stays the primary",
+        check("MM76 the desk selected, then its lamp (the lamp active): a gizmo move moves the desk 0.5 m, and the lamp rides it (its own pose on the desk unchanged, its world moved the same); the lamp stays the primary",
           on && !!D1 && Math.abs(D1[0] - D0[0] - 0.5) < 1e-3 && Math.abs(D1[2] - D0[2]) < 1e-3 && near(pose("mm-lamp"), L0) && near(sub(LW1.p, LW0.p), [0.5, 0, 0], 1e-3)
             && ids.includes(NODE.get("mm-desk")) && !ids.includes(NODE.get("mm-lamp")) && prim === NODE.get("mm-lamp"), { on, D0, D1, L0, L1: pose("mm-lamp"), lampWorld: sub(LW1.p, LW0.p), prim, acts: actsSince(n0) });
         await putBack(n0, D0, L0); }
@@ -947,6 +948,59 @@ try {
         check("MM79 Esc mid mesh drag of the lamp led by its desk: the desk moved, then goes back where the log has it, the lamp on it, and nothing is written",
           !!at && !near(mid, D0) && near(local[0], D0) && near(local[1], L0) && near(pose("mm-desk"), D0) && near(pose("mm-lamp"), L0) && myActs().length === n0, { at, mid, local, D0, L0, acts: actsSince(n0) });
         await putBack(n0, D0, L0); }
+    }
+    // ---- the ACTIVE thing is the LAST added (Maya's key object, Blender's active, Unity's, Unreal's; Rab, after #352): the gizmo,
+    // the Inspector and every single-thing tool act on it, and its box is drawn in its own colour. Things side by side on the
+    // floor, none riding another: the chair, the table and the platform
+    { const sel = () => evalJson(`import('/lib/edit/selection.js').then((m) => m.selection().ids)`);
+      const ids = (...n: string[]) => JSON.stringify(n.map((x) => NODE.get(x)));
+      // the viewport's press and release where it stands (no travel): a click, a Shift-click with `shift`
+      const click = (at: number[] | null, shift = false) => at ? evalJson(`import('/lib/core.js').then((m) => (m.canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, shiftKey: ${shift}, clientX: ${at[0]}, clientY: ${at[1]} })),
+        dispatchEvent(new MouseEvent('mouseup', { bubbles: true, shiftKey: ${shift}, clientX: ${at[0]}, clientY: ${at[1]} })), true))`) : Promise.resolve(false);
+      // what each surface takes for the active thing: the store's primary, the gizmo's handles, the Inspector (its id line and its x
+      // channel), the viewport's boxes (the active one's and the rest's, with their colours)
+      const seenActive = () => page(`const S = await import('/lib/edit/selection.js'), P = await import('/lib/edit/panels.js'), B = await import('/lib/edit/build.js');
+        const d = P.editPanelsDebug(), f = d.inspFields(), v = B.selectionView();
+        return { primary: S.primary(), gizmo: globalThis.__gizmo?.().attached ?? null, insp: /\\(([^)]+)\\)/.exec(f.find((x) => x.k === 'copyid')?.hint ?? '')?.[1] ?? null,
+          inspX: f.find((x) => x.k === 'ch:pos.x')?.value ?? null, box: v.id, boxColor: v.color ?? null, others: d.outlines ?? null };`);
+      const xOf = (n: string) => evalJson(`import('/lib/world.js').then((m) => m.entities.get('${n}').position.x)`);
+      const marked = (s: any, act: string, rest: string[]) => s?.box === NODE.get(act) && s.boxColor != null && Array.isArray(s.others)
+        && rest.every((n) => s.others.some((o: any) => o.id === NODE.get(n) && o.color !== s.boxColor)) && !s.others.some((o: any) => o.id === NODE.get(act));
+      const isActive = (s: any, act: string, x: number) => s?.primary === NODE.get(act) && s.gizmo === NODE.get(act) && s.insp === NODE.get(act) && Math.abs(Number(s.inspX) - x) < 0.01;
+      await page(`(await import('/lib/edit/build.js')).setTool('move'); (await import('/lib/edit/selection.js')).clear(); return true;`);
+      await frame("mm-floor", 4);
+      const atChair = await ownPress("mm-chair", null), atTbl = await ownPress("mm-tbl", null), atPlat = await ownPress("mm-plat", null);
+      check("AC (setup) the chair, the table and the platform each have a press point on screen", !!atChair && !!atTbl && !!atPlat, { atChair, atTbl, atPlat });
+      { await click(atChair); await waitFor(`import('/lib/edit/selection.js').then((m) => m.primary() === '${NODE.get("mm-chair")}')`, 3000);
+        await click(atTbl, true); await waitFor(`globalThis.__gizmo?.().attached === '${NODE.get("mm-tbl")}'`, 3000); await frames(3);
+        const s = await seenActive(), got = await sel(), x = await xOf("mm-tbl");
+        check("AC1 the chair clicked, then the table Shift-clicked: both selected, the TABLE active (the store's primary, the gizmo on it, the Inspector names it and shows its x)",
+          JSON.stringify(got) === ids("mm-chair", "mm-tbl") && isActive(s, "mm-tbl", x), { got, s, x });
+        check("AC1 …and the table's box is drawn in the active colour, the chair's in the selection's other colour", marked(s, "mm-tbl", ["mm-chair"]), s); }
+      { await page(`(await import('/lib/edit/selection.js')).set(${ids("mm-chair", "mm-tbl")}); return true;`); await frames(2);
+        await click(atChair, true); await waitFor(`import('/lib/edit/selection.js').then((m) => m.primary() === '${NODE.get("mm-chair")}')`, 3000); await frames(3);
+        const s = await seenActive(), got = await sel(), x = await xOf("mm-chair");
+        check("AC2 the chair and then the table selected: a Shift-click on the chair (not the active one) makes it active and takes nothing out",
+          got?.length === 2 && got.includes(NODE.get("mm-tbl")) && isActive(s, "mm-chair", x) && marked(s, "mm-chair", ["mm-tbl"]), { got, s, x }); }
+      { await page(`(await import('/lib/edit/selection.js')).set(${ids("mm-chair", "mm-plat", "mm-tbl")}); return true;`); await frames(2);
+        await click(atTbl, true); await waitFor(`import('/lib/edit/selection.js').then((m) => !m.isSelected('${NODE.get("mm-tbl")}'))`, 3000);
+        await waitFor(`globalThis.__gizmo?.().attached === '${NODE.get("mm-plat")}'`, 3000); await frames(3);
+        const s = await seenActive(), got = await sel(), x = await xOf("mm-plat");
+        check("AC3 the chair, the platform, then the table selected: a Shift-click on the table (the active one) takes it out, and the active passes to the platform, the one added before it",
+          JSON.stringify(got) === ids("mm-chair", "mm-plat") && isActive(s, "mm-plat", x), { got, s, x }); }
+      { await page(`(await import('/lib/edit/selection.js')).set(${ids("mm-chair", "mm-tbl")}); return true;`); await frames(2);
+        await click(atChair); await waitFor(`import('/lib/edit/selection.js').then((m) => m.selection().ids.length === 1)`, 3000); await frames(2);
+        const got = await sel();
+        await page(`(await import('/lib/edit/selection.js')).set(${ids("mm-chair", "mm-tbl")}); return true;`); await frames(2);
+        const C0 = pose("mm-chair"), T0 = pose("mm-tbl"), n0 = myActs().length;
+        const drag = atChair ? await gesture(atChair, [atChair[0] + 40, atChair[1] + 10]) : null;
+        await waitDisk(() => myActs().length > n0, 4000); await frames(3); await caughtUp();
+        const after = await sel(), C1 = pose("mm-chair"), T1 = pose("mm-tbl");
+        check("AC4 the chair and the table selected: a plain click on the chair that doesn't travel selects just the chair (decided on release); a press that travels drags both and keeps both, the chair active",
+          JSON.stringify(got) === ids("mm-chair") && sameMove(C0, C1, T0, T1) && after?.length === 2 && after.at(-1) === NODE.get("mm-chair"), { got, drag, C0, C1, T0, T1, after, acts: actsSince(n0) });
+        if (myActs().length > n0) { await undo(); await waitDisk(() => near(pose("mm-chair"), C0) && near(pose("mm-tbl"), T0)); }
+        await onRecord("mm-chair"); await onRecord("mm-tbl"); await frames(3); await settle(); }
+      await page(`(await import('/lib/edit/selection.js')).clear(); return true;`);
     }
     await frame("mm-tbl", 1.5);
     // a put-back of the lead's geometry alone between the press and the arm moved nothing, so it doesn't drop the press (the press-drop

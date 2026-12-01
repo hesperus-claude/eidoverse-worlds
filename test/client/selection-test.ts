@@ -1,7 +1,8 @@
 // selection-test — the ONE selection store (client/lib/edit/selection.js) and the listener that
 // depends on it. Headless: no three, no DOM.
 //
-// Pins (C6, PLAN-refactor-2026-10-12): set/extend/toggle/clear semantics; primary = first id;
+// Pins (C6, PLAN-refactor-2026-10-12): set/extend/toggle/clear semantics; primary = the LAST id (the active one: the last
+// added, Maya/Blender/Unity/Unreal; Rab, after #352);
 // exactly one 'selection' bus event per change and none for a no-op; the old `extending` flag's
 // contract ("un-primary promotes the next and the set survives") as "toggle(primary) emits once";
 // and structure_ui follows 'selection', not the retired 'sg:selected' (the mutation: emit
@@ -52,26 +53,26 @@ check('the returned selection is a copy', (() => { const s = Sel.selection(); s.
 
 Sel.set(['b', 'c', 'b', 'c']);
 check('set dedupes and keeps order', J(Sel.selection().ids) === J(['b', 'c']), J(Sel.selection().ids));
-check('primary = first id', Sel.primary() === 'b');
+check('primary = the LAST id (the active one, the last added)', Sel.primary() === 'c', String(Sel.primary()));
 check('one event', drain().length === 1);
 
 Sel.extend(['c', 'd', 'e']);
-check('extend adds the missing ids after the primary, never reorders', J(Sel.selection().ids) === J(['b', 'c', 'd', 'e']), J(Sel.selection().ids));
+check('extend (a box select) adds the missing ids BEFORE the primary, which stays the active one', J(Sel.selection().ids) === J(['b', 'd', 'e', 'c']) && Sel.primary() === 'c', J(Sel.selection().ids));
 check('extend emits once', drain().length === 1);
 Sel.extend(['c']);
 check('extend with nothing new emits nothing', drain().length === 0);
 Sel.extend('f');
-check('extend takes a single id too', J(Sel.selection().ids) === J(['b', 'c', 'd', 'e', 'f']) && drain().length === 1);
+check('extend takes a single id too', J(Sel.selection().ids) === J(['b', 'd', 'e', 'f', 'c']) && drain().length === 1, J(Sel.selection().ids));
 
 Sel.toggle('d');
-check('toggle removes a present non-primary', J(Sel.selection().ids) === J(['b', 'c', 'e', 'f']), J(Sel.selection().ids));
+check('toggle removes a present non-primary', J(Sel.selection().ids) === J(['b', 'e', 'f', 'c']) && Sel.primary() === 'c', J(Sel.selection().ids));
 check('toggle emits once', drain().length === 1);
 Sel.toggle('g');
-check('toggle adds an absent id at the end', J(Sel.selection().ids) === J(['b', 'c', 'e', 'f', 'g']) && drain().length === 1, J(Sel.selection().ids));
-Sel.toggle('b');
-check("toggle(primary) promotes the next id and KEEPS the rest (the old `extending` contract)", J(Sel.selection().ids) === J(['c', 'e', 'f', 'g']), J(Sel.selection().ids));
+check('toggle adds an absent id at the end: it is the primary (the active one)', J(Sel.selection().ids) === J(['b', 'e', 'f', 'c', 'g']) && Sel.primary() === 'g' && drain().length === 1, J(Sel.selection().ids));
+Sel.toggle('g');
+check("toggle(primary) takes it out and KEEPS the rest (the old `extending` contract)", J(Sel.selection().ids) === J(['b', 'e', 'f', 'c']), J(Sel.selection().ids));
 check('…in ONE event (the old path emitted sg:selected mid-promotion and relied on a flag to survive it)', drain().length === 1);
-check('primary moved', Sel.primary() === 'c');
+check('…and the primary passes to the one added before it', Sel.primary() === 'c', String(Sel.primary()));
 
 Sel.clear();
 check('clear → empty, kind null', J(Sel.selection()) === J({ ids: [], kind: null }));
@@ -81,7 +82,7 @@ check('toggle on empty selects it (primary)', Sel.primary() === 'h' && Sel.selec
 Sel.toggle('h');
 check('toggle the only id → empty', Sel.selection().ids.length === 0 && Sel.selection().kind === null && drain().length === 1);
 Sel.extend(['i', 'j']);
-check('extend on empty: first becomes primary', Sel.primary() === 'i' && J(Sel.selection().ids) === J(['i', 'j']) && drain().length === 1);
+check('extend on empty: the last becomes primary', Sel.primary() === 'j' && J(Sel.selection().ids) === J(['i', 'j']) && drain().length === 1, String(Sel.primary()));
 
 Sel.set(['@world'], 'world');
 check("set with a kind: {ids:['@world'], kind:'world'}", J(Sel.selection()) === J({ ids: ['@world'], kind: 'world' }), J(Sel.selection()));
@@ -93,30 +94,41 @@ check('set([]) clears (kind null), one event', J(Sel.selection()) === J({ ids: [
 Sel.set(['x'], 'things'); drain();
 check('isSelected', Sel.isSelected('x') && !Sel.isSelected('y'));
 
-// ---- the ACTIVE id (R, gym 10-17 20:39): the last one clicked, which the multi-selection Inspector names. It is NOT
-// the primary (the first, which the gizmo and every single-thing tool keep); it is only ever one of the ids.
-console.log('ACTIVE — the last one clicked');
-Sel.set(['a1']); drain();
-check('one selected: it is the active one', Sel.active() === 'a1');
-Sel.toggle('a2');
-check('a Ctrl-click adds it AND makes it active; the primary stays the first', Sel.active() === 'a2' && Sel.primary() === 'a1', J({ a: Sel.active(), p: Sel.primary() }));
-Sel.toggle('a3');
-check('…again: the newest is active', Sel.active() === 'a3' && J(Sel.selection().ids) === J(['a1', 'a2', 'a3']));
-Sel.toggle('a3');
-check('dropping the active one falls back to the primary (never an id no longer selected)', Sel.active() === 'a1' && !Sel.isSelected('a3'), String(Sel.active()));
-Sel.extend(['a4']);
-check('a box select (extend) leaves the active one alone', Sel.active() === 'a1', String(Sel.active()));
+// ---- the ACTIVE thing is the primary, the LAST added (Maya's key object, Blender's active, Unity's, Unreal's; Rab, after #352).
+// One rule in one place: the gizmo, the Inspector and every single-thing tool read primary(); nothing reads the first.
+console.log('ACTIVE — the last added');
+const pick = (id: string) => (Sel as any).pick?.(id);   // a Shift-click in the viewport (absent before this rule: the rows go red, not throw)
+Sel.set(['chair']); drain();
+pick('table');
+check("Rab's case: the chair, then a Shift-click on the table: both selected, the TABLE active", J(Sel.selection().ids) === J(['chair', 'table']) && Sel.primary() === 'table', J({ ids: Sel.selection().ids, p: Sel.primary() }));
+check('…one event', drain().length === 1);
+pick('chair');
+check('a Shift-click on a selected thing that is not the active one makes it active and takes nothing out', Sel.primary() === 'chair' && Sel.isSelected('table') && Sel.selection().ids.length === 2, J({ ids: Sel.selection().ids, p: Sel.primary() }));
+check('…one event', drain().length === 1);
+pick('chair');
+check('a Shift-click on the active one takes it out; the active passes to the one left', J(Sel.selection().ids) === J(['table']) && Sel.primary() === 'table', J(Sel.selection().ids));
+pick('table');
+check('…and on the only one, it empties the selection', Sel.selection().ids.length === 0 && Sel.selection().kind === null, J(Sel.selection()));
+Sel.set(['x', 'y', 'z']); drain();
+Sel.toggle('z');
+check('taking the active one out (a Ctrl-click) passes it to the most recently added one left', Sel.primary() === 'y' && J(Sel.selection().ids) === J(['x', 'y']), J(Sel.selection().ids));
+Sel.set(['x', 'y', 'z']); pick('x'); pick('x');
+check('…and one made active by a Shift-click counts as added then: taking it out passes the active to z, not back to y', Sel.primary() === 'z' && J(Sel.selection().ids) === J(['y', 'z']), J(Sel.selection().ids));
+Sel.set(['m', 'n']); Sel.extend(['o', 'p']);
+check('a box select (extend) leaves the active one alone', Sel.primary() === 'n' && Sel.selection().ids.length === 4, J(Sel.selection().ids));
 drain();
-Sel.set(['r1', 'r2', 'r3'], 'things', 'r3');
-check("set(list, kind, active): a Shift range names the row clicked as active, the anchor stays primary", Sel.active() === 'r3' && Sel.primary() === 'r1' && drain().length === 1, String(Sel.active()));
+Sel.set(['r1', 'r2', 'r3'], 'things', 'r1');
+check('set(list, kind, active): the named one goes last, as the active one (a Shift range: the row clicked)', Sel.primary() === 'r1' && J(Sel.selection().ids) === J(['r2', 'r3', 'r1']) && drain().length === 1, J(Sel.selection().ids));
 Sel.set(['r1', 'r2', 'r3'], 'things', 'r2');
-check('same ids, a new active one: a change (one event, so the Inspector repaints)', Sel.active() === 'r2' && drain().length === 1);
+check('same things, a new active one: a change (one event, so the Inspector repaints)', Sel.primary() === 'r2' && drain().length === 1);
 Sel.set(['r1', 'r2', 'r3'], 'things', 'r2');
 check('…and the same again is a no-op (no event)', drain().length === 0);
 Sel.set(['r1', 'r2'], 'things', 'zz');
-check('an active id that is not in the list is ignored (the primary stands in)', Sel.active() === 'r1');
+check('an active id that is not in the list is ignored (the last stands in)', Sel.primary() === 'r2');
+Sel.set(['w1', 'w2'], 'world');
+check('primaryThing: the primary when the selection is things, else null', Sel.primaryThing?.() === null && (Sel.set(['t1', 't2']), Sel.primaryThing?.() === 't2'));
 Sel.clear();
-check('empty: active null', Sel.active() === null);
+check('empty: primary null', Sel.primary() === null);
 drain();
 
 // ---- a listener's view: the payload is the state at emit time, and reading the store inside agrees
@@ -139,8 +151,8 @@ state.st.entities = {
 SU.initStructureUI();
 Sel.set(['b1']);
 check("set(['b1']) → structure_ui's building is b1", SU.structureSelection() === 'b1', String(SU.structureSelection()));
-Sel.set(['b2', 'b1']);
-check('the PRIMARY is the building (b2)', SU.structureSelection() === 'b2', String(SU.structureSelection()));
+Sel.set(['b1', 'b2']);
+check('the PRIMARY (the last added) is the building (b2)', SU.structureSelection() === 'b2', String(SU.structureSelection()));
 bus.emit('sg:selected', 'b1');
 check("MUTATION: 'sg:selected' alone moves nothing (structure_ui no longer listens to it)", SU.structureSelection() === 'b2', String(SU.structureSelection()));
 Sel.set(['@world'], 'world');

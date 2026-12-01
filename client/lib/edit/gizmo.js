@@ -75,14 +75,14 @@ const MODE = { move: 'translate', rotate: 'rotate', scale: 'scale', pivot: 'tran
 /** Can this thing take THIS gesture? A thing riding a part socket can't be dragged. A lock doesn't stop the drag: the
  *  release asks the authority, which asks a person who may lift it. */
 const editable = MM.takes;   // the gesture test the followers share (edit/multimove.js)
-/** The thing the handles go on under `tool`: the selection's first, or the topmost selected thing it rides, which is what
- *  moves (MM.leadOf: the chair selected with its table moves the table, and the chair rides it; Rab, #352). The pivot tool
- *  moves one thing's pivot: always the first's. */
+/** The thing the handles go on under `tool`: the selection's primary (the active thing, the last added: edit/selection.js),
+ *  or the topmost selected thing it rides, which is what moves (MM.leadOf: the chair selected with its table moves the table,
+ *  and the chair rides it; Rab, #352). The pivot tool moves one thing's pivot: always the primary's. */
 const target = (tool) => { const id = sceneSelected(); return id && MM.leadOf(id, tool); };
 
 function sync() {
   // a drag in flight keeps its handles even if a lock lands meanwhile: the release asks the authority. Leaving build mode, or
-  // a selection without its thing first or without one of its followers, cancels it as Esc does, as the mesh drag's does
+  // a selection that no longer leads to its thing or holds every one of its followers, cancels it as Esc does, as the mesh drag's does
   // (build.js followSelection; #352 review 8d7c6b9, points 2, 3)
   if (start) { if (!cancelled && (!isBuilding() || target(dragTool) !== attachedId || !MM.idsOf(attachedId, multi).every((x) => Sel.selection().ids?.includes(x)))) cancelDrag(); return; }
   const id = target(getTool());

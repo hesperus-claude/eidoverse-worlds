@@ -13,6 +13,7 @@ import { flashHint } from '../ui/ui.js';
 import { THREE, canvas, camera, scene } from '../core.js';
 import { bus, report } from '../base.js';
 import { state } from '../state.js';
+import * as Sel from './selection.js';
 import { planStructure, localizePoint, GRID_DEFAULTS } from '../../../shared/structure.js';
 import { setCutaway } from '../realize/structure.js';
 import {
@@ -33,7 +34,7 @@ let tool = null;
 let editing = null;          // entity id being edited
 let dragFrom = null;
 let dragOn = null;           // the building a room/erase drag started on: the stroke stays on it
-let selectedId = null;       // the editor's primary thing (edit/selection.js)
+let selectedId = null;       // the editor's primary thing, the active one (edit/selection.js)
 let ghost = null;
 
 /** Every structure entity in the world. */
@@ -283,7 +284,7 @@ export function initStructureUI() {
   window.addEventListener('mouseup', onUp);
   bus.on('world-reset', () => { editing = null; selectedId = null; clearGhost(); refreshGrid(); });
   // the selected building is the one the tools edit (and its lattice is the one drawn)
-  bus.on('selection', ({ ids, kind }) => { selectedId = kind === 'things' ? ids[0] ?? null : null; if (active) refreshGrid(); });
+  bus.on('selection', () => { selectedId = Sel.primaryThing(); if (active) refreshGrid(); });
   // the mode arrives and leaves with eidoverse's own build mode — B, or Esc
   bus.on('build-mode', (on) => setStructureMode(on));
   // a building appearing or changing under us moves the lattice with it

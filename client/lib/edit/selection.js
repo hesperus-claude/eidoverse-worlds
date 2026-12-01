@@ -1,5 +1,13 @@
-// selection — the editor's ONE selection: `{ ids, kind }`, PRIMARY first; one 'selection' bus event per change, none
-// for a no-op. Headless: nothing here knows whether an id exists (callers check `entities`).
+// selection — the editor's ONE selection: `{ ids, kind }`, in the order added; the LAST is the PRIMARY. One 'selection' bus
+// event per change, none for a no-op. Headless: nothing here knows whether an id exists (callers check `entities`).
+//
+// THE PRIMARY IS THE ACTIVE THING, THE LAST ADDED (Maya's key object, Blender's active object, Unity's active GameObject,
+// Unreal's last selected; Rab, after #352). The gizmo anchors on it (multimove.js leadOf still picks what moves), the Inspector
+// shows it, every single-thing tool acts on it, and its box is drawn in its own colour. Every reader asks primary() or
+// primaryThing(); nothing reads the first. The rule lives in the order of `ids`, so the event's payload carries it too:
+//   - an add goes last, so it is active; a Shift-click on a member that isn't active (pick) moves it last, as if added again
+//   - a box select (extend) adds before the primary: the active one stays
+//   - taking the primary out leaves the one added before it last: the active passes to the most recently added left
 //
 //   kind: 'things' (placed entities) | 'world' (the @world entity) | 'env:<key>' (the world with one environment
 //         card in focus) | null when empty
@@ -9,51 +17,55 @@ import { bus } from '../base.js';
 
 let ids = [];
 let kind = null;
-let act = null;   // the ACTIVE id: the last one clicked. null = the primary stands in
 let gen = 0;      // bumped on every change: a selection made later (when an async reply lands) checks it hasn't moved
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const dedupe = (list) => { const out = []; for (const id of list ?? []) if (id != null && !out.includes(id)) out.push(id); return out; };
+/** `list` with `a` moved last (the active one), when it is in it. */
+const last = (list, a) => (a != null && list.includes(a) ? [...list.filter((x) => x !== a), a] : list);
 
-function commit(next, k, a = act) {
+function commit(next, k) {
   const nk = next.length ? k : null;
-  const na = a != null && a !== next[0] && next.includes(a) ? a : null;   // the primary as active is the default: stored as null, so it is no change
-  if (nk === kind && same(next, ids) && na === act) return false;
-  ids = next; kind = nk; act = na; gen++;
+  if (nk === kind && same(next, ids)) return false;
+  ids = next; kind = nk; gen++;
   bus.emit('selection', selection());
   return true;
 }
 
-/** The selection, as a copy: `{ ids, kind }`. */
+/** The selection, as a copy: `{ ids, kind }`, the primary last. */
 export const selection = () => ({ ids: [...ids], kind });
-/** The first id, or null. */
-export const primary = () => ids[0] ?? null;
-/** The ACTIVE id: the last one clicked (a Ctrl-click's add, a Shift range's far end), which the multi-selection Inspector
- *  names (Unity's active object, Blender's active). Not the primary: every single-thing tool keeps the first, and the gizmo goes on the first or the topmost selected thing it
- *  rides (multimove.js leadOf).
- *  Always one of the ids; the primary when nothing clicked is still selected. */
-export const active = () => (act != null && ids.includes(act) ? act : ids[0] ?? null);
+/** The PRIMARY, the active thing: the last added, or null. */
+export const primary = () => ids.at(-1) ?? null;
+/** The primary when the selection is things (not the world, not an environment card), else null. */
+export const primaryThing = () => (kind === 'things' ? primary() : null);
 export const isSelected = (id) => ids.includes(id);
 export const isEmpty = () => ids.length === 0;
 
-/** Replace the selection. An empty list clears. `a` names the active id (a Shift range: the row clicked); omitted, the
- *  primary is. */
-export function set(list, k = 'things', a = null) { return commit(dedupe(Array.isArray(list) ? list : [list]), k, a); }
-/** Add what is missing, after the current ids (a box select: never takes one off). On an empty
- *  selection the first becomes the primary. */
+/** Replace the selection, in the list's order (its last is the primary). An empty list clears. `a`, if in the list, is moved
+ *  last to be the primary (a Shift range: the row clicked; a press on one of several: the thing pressed). */
+export function set(list, k = 'things', a = null) { return commit(last(dedupe(Array.isArray(list) ? list : [list]), a), k); }
+/** Add what is missing (a box select: never takes one off), before the primary, which stays the active one. On an empty
+ *  selection the last added becomes the primary. */
 export function extend(list, k = 'things') {
   const add = dedupe(Array.isArray(list) ? list : [list]).filter((id) => !ids.includes(id));
   if (!add.length) return false;
-  return commit(kind === k || kind === null ? [...ids, ...add] : add, k);
+  return commit(kind === k || kind === null ? [...ids.slice(0, -1), ...add, ...ids.slice(-1)] : add, k);
 }
-/** A Ctrl/Shift-click: add it if absent, take it out if present. Taking the primary out promotes the next id and
- *  keeps the rest, in one event. */
+/** A Ctrl-click: add it if absent (it becomes the primary), take it out if present (taking the primary out passes it to the
+ *  one added before), in one event. */
 export function toggle(id, k = 'things') {
   if (id == null) return false;
   if (kind !== null && kind !== k) return set([id], k);
-  return ids.includes(id) ? commit(ids.filter((x) => x !== id), k) : commit([...ids, id], k, id);   // an add is the one clicked: active
+  return commit(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id], k);
 }
-export function clear() { return commit([], null, null); }
+/** A Shift-click in the viewport (Blender, Unity): add it if absent; a member that isn't the primary becomes it (nothing taken
+ *  out); the primary itself is taken out, and the one added before it becomes the primary. */
+export function pick(id, k = 'things') {
+  if (id == null) return false;
+  if (kind !== null && kind !== k) return set([id], k);
+  return id === primary() ? toggle(id, k) : commit([...ids.filter((x) => x !== id), id], k);
+}
+export function clear() { return commit([], null); }
 
 /** A mark of the selection as it stands now. */
 export const mark = () => gen;

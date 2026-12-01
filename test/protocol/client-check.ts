@@ -609,7 +609,7 @@ try {
     const rowEl = (id: string) => `[...${hier}.querySelectorAll('.sp-tree-row')].find((r) => r.dataset.id === ${JSON.stringify(id)})`;
     const clickRow = (id: string, mods: any = {}) => evalJson(`(() => { const m = ${rowEl(id)}?.querySelector('.sp-item-main'); if (!m) return false; m.dispatchEvent(new MouseEvent('click', { bubbles: true, ${Object.entries(mods).map(([k, v]) => `${k}: ${v}`).join(", ")} })); return true; })()`);
     const selNow = () => evalJson(`import('/lib/edit/panels.js').then((m) => m.selection())`);
-    const activeNow = () => evalJson(`import('/lib/edit/selection.js').then((m) => m.active())`);
+    const activeNow = () => evalJson(`import('/lib/edit/selection.js').then((m) => m.primary())`);   // the active thing is the primary
     const rowsNow = () => evalJson(`(async () => { const W = await import('/lib/world.js'); return __editPanels().rows.filter((id) => !!W.entities.get(id)); })()`);
     const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
     // a Hierarchy or Inspector change paints on the next frame (panels.js repaintAll): `fresh` clears the probe hook's trace
