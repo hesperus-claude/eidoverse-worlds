@@ -620,12 +620,14 @@ try {
     return { claims: bd.claimsNow(), rows };`);
   check("CL1 while Zed's drag samples flow, clbox is claimed by Zed and the Hierarchy row says so", seen?.claims?.[N('clbox')] === 'Zed' && seen.rows > 0, seen);
   // the end is drawn a moment later (edit/dragsmooth.js: someone's drag is drawn a little behind its samples), and the claim
-  // goes then: waited for as a condition, never past the claim's own 1.5 s lapse (that is CL3's)
+  // goes then: waited for as a condition. A sample just before the end restarts the lapse's 1.5 s (CL3's), and the ceiling is
+  // well under it, so only the end can close the claim in time
   const ended = await page(`const b = await import('/lib/base.js'); const bd = await import('/lib/edit/build.js'); const t0 = performance.now();
+    b.bus.emit('drag', { id: 'clbox', pos: [${me[0]} + 1.6, 0, ${me[1]} + 1], yaw: 0, by: 'Zed' });
     b.bus.emit('drag', { id: 'clbox', pos: [${me[0]} + 1.6, 0, ${me[1]} + 1], yaw: 0, by: 'Zed', end: true });
-    while (bd.claimsNow()['clbox'] && performance.now() - t0 < 1200) await new Promise((r) => setTimeout(r, 16));   // polled: a condition, with the lapse as its ceiling
+    while (bd.claimsNow()['clbox'] && performance.now() - t0 < 900) await new Promise((r) => setTimeout(r, 16));   // polled: a condition, with the lapse as its ceiling
     return { claims: bd.claimsNow(), ms: Math.round(performance.now() - t0) };`);
-  check("CL2 the last sample (end) drops the claim once it is drawn, well before the claim would lapse", ended && !ended.claims?.[N('clbox')] && ended.ms < 1200, ended);
+  check("CL2 the last sample (end) drops the claim once it is drawn, well before the claim would lapse", ended && !ended.claims?.[N('clbox')] && ended.ms < 900, ended);
   const lapsed = await page(`const b = await import('/lib/base.js'); b.bus.emit('drag', { id: 'clbox', pos: [${me[0]} + 1.6, 0, ${me[1]} + 1], yaw: 0, by: 'Zed' }); await new Promise((r) => setTimeout(r, 2200));
     const bd = await import('/lib/edit/build.js'); return bd.claimsNow();`);
   check("CL3 …and silence drops it after 1.5 s", !lapsed?.[N('clbox')], lapsed);

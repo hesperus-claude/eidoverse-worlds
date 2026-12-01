@@ -467,32 +467,34 @@ function relayDrag() {
 const CLAIM_MS = MM.CLAIM_MS;   // one number with the group cap (edit/multimove.js MAX_GROUP)
 const claims = new Map();   // id -> { by, at, box }
 const claimBox = () => { const b = new THREE.Box3Helper(new THREE.Box3(), 0xe0a33a); b.userData.noCamCollide = true; scene.add(b); return b; };
-function endClaim(id) { Smooth.dropDrag(id); const c = claims.get(id); if (!c) return; claims.delete(id); c.box.removeFromParent(); bus.emit('claims', claimsNow()); }
+function endClaim(id, draw = null) { Smooth.dropDrag(id, draw); const c = claims.get(id); if (!c) return; claims.delete(id); c.box.removeFromParent(); bus.emit('claims', claimsNow()); }
 /** Probe/Hierarchy surface: who is editing what right now, by id. */
 export const claimsNow = () => Object.fromEntries([...claims].map(([id, c]) => [id, c.by]));
-setInterval(() => { const now = performance.now(); for (const [id, c] of claims) if (now - c.at > CLAIM_MS) endClaim(id); }, 250);
+setInterval(() => { const now = performance.now(); let drew = false; for (const [id, c] of claims) if (now - c.at > CLAIM_MS) endClaim(id, (...a) => { drew = drawDrag(...a) || drew; }); if (drew) drawnDrags(); }, 250);
 bus.on('drag', (msg) => {
   const { id, by } = msg; const obj = entities.get(id);
   if (!obj) return;
   Smooth.noteDrag(id, obj, msg);
-  if (msg.end || typeof by !== 'string' || !by) return;   // the end's claim closes when it is drawn (drawRemoteDrags)
+  if (msg.end) { const c = claims.get(id); if (c) c.at = performance.now(); return; }   // its claim closes when the end is drawn (drawRemoteDrags), not lapses first
+  if (typeof by !== 'string' || !by) return;
   let c = claims.get(id); if (!c) { c = { by, at: 0, box: claimBox() }; claims.set(id, c); c.box.box.setFromObject(obj); bus.emit('claims', claimsNow()); }
   c.at = performance.now(); c.by = by;
 });
-/** Each frame (updateBuild): someone else's drags drawn at their moment; the claim box and the selection's boxes go with them. */
-function drawRemoteDrags() {
-  Smooth.stepDrags((id, pos, q, scale) => {
-    const obj = entities.get(id); if (!obj) return;   // gone, or between objects: the next frame finds the new one
-    obj.position.copy(pos); obj.quaternion.copy(q); obj.scale.copy(scale);
-    reindexCollider(id);
-    // the world matrices first (as followSelection does), the things riding it too: their boxes are measured from them (Winifred,
-    // review of 1ca0564a5, `15`)
-    obj.updateWorldMatrix(true, true);
-    claims.get(id)?.box.box.setFromObject(obj);
-    if (selected?.id === id) refreshOutline();
-    bus.emit('selection-moved');   // a selected thing someone else drags keeps its box with it (panels.js), the ending sample too
-  }, endClaim);
+/** One thing someone else drags, drawn at a pose (scale null: the drag doesn't size it); its claim box goes with it. */
+function drawDrag(id, pos, q, scale) {
+  const obj = entities.get(id); if (!obj) return false;   // gone, or between objects: the next frame finds the new one
+  obj.position.copy(pos); obj.quaternion.copy(q); if (scale) obj.scale.copy(scale);
+  reindexCollider(id);
+  // the world matrices first (as followSelection does), the things riding it too: their boxes are measured from them (Winifred,
+  // review of 1ca0564a5, `15`)
+  obj.updateWorldMatrix(true, true);
+  claims.get(id)?.box.box.setFromObject(obj);
+  return true;
 }
+/** Once per frame that drew any: a selected thing someone else drags keeps its box with it (panels.js), the ending sample too. */
+function drawnDrags() { refreshOutline(); bus.emit('selection-moved'); }
+/** Each frame (updateBuild): someone else's drags drawn at their moment (edit/dragsmooth.js). */
+function drawRemoteDrags() { if (Smooth.stepDrags(drawDrag, endClaim)) drawnDrags(); }
 // a snapshot replaces the world: every drag in flight is forgotten with its claim
 bus.on('snapshot-adopted', () => { Smooth.dropAllDrags(); for (const id of [...claims.keys()]) endClaim(id); });
 

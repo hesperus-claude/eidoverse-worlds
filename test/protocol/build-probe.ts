@@ -1027,6 +1027,18 @@ try {
       check("MM77 another person's sparse drag samples are drawn smoothly: frames strictly between two samples, never backwards, and on toward the end",
         gotA && gotB && between >= 2 && onward && toEnd >= 1, { gotA, gotB, between, onward, toEnd, n: xs.length, xs: xs.map((x) => +(x - T0[0]).toFixed(3)) });
       check("MM78 …and once the sample that ends it is drawn, the thing stands exactly there and the claim is closed", closed && Math.abs(fin?.x - C) < 1e-6, { closed, x: fin?.x, C });
+      // a drag whose samples carry no size (the gizmo's, a group's followers') leaves the size alone: the release's new size lands
+      // from the log while the drag is still drawn (its end comes after the request), and drawing the size the drag began with
+      // would undo it (cold read of a9bed3988). The log's write is stood in for by setting the scale on the page
+      const S0 = await evalJson(`import('/lib/world.js').then((m) => m.entities.get('mm-tbl').scale.toArray())`);
+      bob.send(JSON.stringify({ type: "drag", id: NODE.get("mm-tbl"), pos: [B, T0[1], T0[2]], yaw: 0 }));
+      const opened = await waitFor(`import('/lib/edit/build.js').then((m) => !!m.claimsNow()['mm-tbl'])`, 4000);
+      await page(`(await import('/lib/world.js')).entities.get('mm-tbl').scale.multiplyScalar(1.5); return true;`);
+      bob.send(JSON.stringify({ type: "drag", id: NODE.get("mm-tbl"), pos: [C, T0[1], T0[2]], yaw: 0, end: true }));
+      const closed79 = await waitFor(`import('/lib/edit/build.js').then((m) => !m.claimsNow()['mm-tbl'])`, 4000);
+      const S1 = await evalJson(`import('/lib/world.js').then((m) => m.entities.get('mm-tbl').scale.toArray())`);
+      check("MM79 …and a drag whose samples carry no size leaves a size the log set meanwhile where it is", opened && closed79 && near(S1, S0.map((v: number) => v * 1.5), 1e-6), { opened, closed79, S0, S1 });
+      await page(`(await import('/lib/world.js')).entities.get('mm-tbl').scale.fromArray(${JSON.stringify(S0)}); return true;`);
       await page(`(await import('/lib/base.js')).bus.emit('pose-revert', { id: 'mm-tbl' }); return true;`);
       await onRecord("mm-tbl"); await frames(3); await settle(); }
     // a gizmo drag cancelled while the button is still down says so at once: the cancel's flash is not hidden under the drag's keys
