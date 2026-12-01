@@ -900,10 +900,10 @@ try {
           await waitFor(`import('/lib/net.js').then((m) => JSON.stringify(m.replica.st.entities['${lamp}']?.c?.transform?.pos) === ${JSON.stringify(JSON.stringify(theirs.pos))})`); });
         const refused = await waitFor(`__refused.length > ${r0}`, 6000); await caughtUp(); await frames(3);
         const why = await evalJson(`__refused.slice(${r0}).map((r) => r.refused?.code)`);
-        const three = [await localQ("mm-desk"), await localQ("mm-lamp")];
+        const three = [await localQ("mm-desk"), await localQ("mm-lamp")], lampAt = await evalJson(`import('/lib/world.js').then((m) => m.entities.get('${lamp}').position.toArray())`);
         check("MM85 a refused curl (bob moved the lamp under it) writes nothing: the desk turned back, the lamp where bob put it with its own turn undone, on the record and on screen",
           !!at && bw?.ok && refused && why?.includes("changed") && myActs().length === n0 && turnOf(qOf("mm-desk"), Dq0) < 1e-6 && near(pose("mm-lamp"), theirs.pos, 1e-4)
-            && turnOf(three[0], Dq0) < 1e-6 && turnOf(three[1], LT0.q ?? [0, 0, 0, 1]) < 1e-6, { at, bw: bw?.refused, why, three, Dq0, Lq0: LT0.q, acts: actsSince(n0) });
+            && turnOf(three[0], Dq0) < 1e-6 && turnOf(three[1], LT0.q ?? [0, 0, 0, 1]) < 1e-6 && near(lampAt, theirs.pos, 1e-4), { at, bw: bw?.refused, why, three, lampAt, Dq0, Lq0: LT0.q, acts: actsSince(n0) });
         await bobReq("set", { id: lamp, component: "transform", value: LT0 }); await onRecord("mm-lamp"); await frames(3); await settle();
       }
       await page(`(await import('/lib/edit/build.js')).setTool('move'); return true;`);

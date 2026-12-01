@@ -70,8 +70,9 @@ export function followersOf(leadId, ok = () => true, mode = 'move') {
   const moves = new Set([leadId]);
   const ids = [], skipped = [];
   for (const id of live) {
-    if (!ridersFollow(mode) && underAny(entities.get(id), moves)) continue;   // it rides a thing that moves: that one carries it
-    if (!ok(id)) { skipped.push(id); continue; }
+    const rides = underAny(entities.get(id), moves);
+    if (rides && !ridersFollow(mode)) continue;                       // it rides a thing that moves: that one carries it
+    if (!ok(id)) { if (!rides) skipped.push(id); continue; }          // a rider that can't take it still rides: not left behind
     ids.push(id); moves.add(id);
   }
   return { ids, skipped };
@@ -113,7 +114,10 @@ export function begin(leadId, ids) {
   for (const id of ids) {
     const o = entities.get(id); if (!o) { st.followers.push({ id, gone: true }); continue; }
     o.updateWorldMatrix(true, false);
-    st.followers.push({ id, world: o.matrixWorld.clone(), pivot: new THREE.Vector3(...pivotOf(id)), q: o.getWorldQuaternion(new THREE.Quaternion()), comps: Edits.compsOf(id),
+    o.updateMatrix();
+    st.followers.push({ id, world: o.matrixWorld.clone(), pivot: new THREE.Vector3(...pivotOf(id)), comps: Edits.compsOf(id),
+      local: o.matrix.clone(), ql: o.quaternion.clone(),   // its pose on its parent at the start: a turn is worked there (apply)
+      qp: o.parent ? o.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion(),
       toParent: o.parent ? o.parent.matrixWorld.clone().invert() : null });   // the parent's frame at the start (apply)
   }
   return st.followers.length ? st : null;
@@ -141,18 +145,20 @@ export function apply(st, mode, space = 'world') {
     const o = entities.get(f.id); if (!o || f.gone) continue;
     const W = f.world.clone();
     const toPiv = new THREE.Matrix4().makeTranslation(f.pivot.x, f.pivot.y, f.pivot.z), fromPiv = new THREE.Matrix4().makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z);
-    if (mode === 'move') W.premultiply(_m.makeTranslation(dPos.x, dPos.y, dPos.z));
-    else if (mode === 'rotate') {
-      // a world turn about the follower's pivot point P (its pivot through its start matrix); own axes: the lead's local
-      // turn carried into the follower's frame, q Δl q⁻¹ (in world terms, so a stretched thing never shears)
-      const dq = space === 'local' ? f.q.clone().multiply(dLocal).multiply(f.q.clone().invert()) : dWorld;
-      const P = f.pivot.clone().applyMatrix4(f.world);
-      W.premultiply(new THREE.Matrix4().makeTranslation(P.x, P.y, P.z).multiply(_m.makeRotationFromQuaternion(dq)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)));
-    } else if (mode === 'scale') W.multiply(toPiv.clone().multiply(_m.makeScale(ratio.x, ratio.y, ratio.z)).multiply(fromPiv));
-    // into its parent's frame AT THE START: the follower's own change, written on its parent. A parent the drag leaves still is
-    // where it was; one the drag moves (a rider, under a turn) carries it on top through the tree, once, whichever of the two
-    // this loop poses first
-    if (f.toParent) W.premultiply(f.toParent);
+    if (mode === 'rotate') {
+      // a turn is worked on the follower's PARENT, from its start pose there: about its pivot point P on the parent, by the
+      // lead's world turn carried into the parent's frame (qp⁻¹ Δw qp), or own axes: the lead's local turn carried into the
+      // follower's (ql Δl ql⁻¹). A pure turn on the parent, so a stretched parent or thing never shears; and a parent the
+      // drag turns too (a selected rider: ridersFollow) carries it on top through the tree, once, in whatever order this
+      // loop poses them
+      const dq = space === 'local' ? f.ql.clone().multiply(dLocal).multiply(f.ql.clone().invert()) : f.qp.clone().invert().multiply(dWorld).multiply(f.qp);
+      const P = f.pivot.clone().applyMatrix4(f.local);
+      W.makeTranslation(P.x, P.y, P.z).multiply(_m.makeRotationFromQuaternion(dq)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)).multiply(f.local);
+    } else {
+      if (mode === 'move') W.premultiply(_m.makeTranslation(dPos.x, dPos.y, dPos.z));
+      else if (mode === 'scale') W.multiply(toPiv.clone().multiply(_m.makeScale(ratio.x, ratio.y, ratio.z)).multiply(fromPiv));
+      if (f.toParent) W.premultiply(f.toParent);   // into its parent's frame at the start (a move or a size never reaches a rider)
+    }
     W.decompose(o.position, o.quaternion, o.scale);
     o.updateMatrixWorld(true);
     reindexCollider(f.id);

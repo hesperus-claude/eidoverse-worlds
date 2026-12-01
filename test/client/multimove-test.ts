@@ -250,6 +250,21 @@ check("end: a last sample for the lead and every follower", stub.drags.length ==
   turnDesk(st, rot(Y, D30), "world");
   check("curl: a rider with a pivot turns about it, on the desk (origin 0.5,1,0 → 1.5 − cos30°, 1, sin30°)", near(lamp.position.toArray(), [1.5 - Math.cos(D30), 1, Math.sin(D30)]), JSON.stringify(lamp.position.toArray()));
   stub.bags.delete("lamp");
+
+  // a stretched desk (2 × 1 × 1): the lamp's own turn is still a pure turn on it, never a shear read back as a scale (cold read of
+  // 07efe5c22, `1`: a world turn pulled through S⁻¹ comes out sheared), in world axes and in its own
+  for (const [space, lq] of [["world", new THREE.Quaternion()], ["world", rot(X, Math.PI / 4)], ["local", rot(X, Math.PI / 4)]] as const) {
+    desk.scale.set(2, 1, 1); reset(new THREE.Quaternion(), lq); st = MM.begin("desk", MM.followersOf("desk", ok, "rotate").ids);
+    turnDesk(st, rot(Y, D30), space);
+    const want = space === "world" ? rot(Y, D30).multiply(lq) : lq.clone().multiply(rot(Y, D30));
+    check(`curl, a stretched desk (2×1×1), ${space} axes, the lamp ${lq.w === 1 ? "upright" : "tipped 45°"}: its scale stays 1, its own turn exactly 30°`,
+      near(lamp.scale.toArray(), [1, 1, 1]) && lamp.quaternion.angleTo(want) < 1e-6 && near(lamp.position.toArray(), [0.5, 1, 0]), JSON.stringify({ s: lamp.scale.toArray(), q: lamp.quaternion.toArray(), want: want.toArray() }));
+    desk.scale.set(1, 1, 1); lamp.scale.set(1, 1, 1);
+  }
+  // a rider that can't turn on its own (turn-locked) rides its parent's turn: it is neither a follower nor named as left out (cold read `2`)
+  reset(); Sel.set(["desk", "lamp"]);
+  check("curl: a selected rider that can't take the turn rides, and isn't named as left behind", JSON.stringify(MM.followersOf("desk", (id) => id !== "lamp", "rotate")) === JSON.stringify({ ids: [], skipped: [] }),
+    JSON.stringify(MM.followersOf("desk", (id) => id !== "lamp", "rotate")));
   for (const [o, id] of [[lamp, "lamp"], [desk, "desk"]] as const) { o.removeFromParent(); stub.entities.delete(id); }
 
   // a three-link chain, all selected in any order, turned 30° about the root's own z: each link turns 30° on its parent, so the tip
@@ -263,6 +278,13 @@ check("end: a last sample for the lead and every follower", stub.drags.length ==
   check("curl: a selected chain A>B>C turned 30° curls (B and C each 30° on their parent, C 90° in the world, its tip where the curl puts it)",
     fol.ids.join() === "B,C" && B.quaternion.angleTo(rot(Z, D30)) < 1e-6 && C.quaternion.angleTo(rot(Z, D30)) < 1e-6 && Math.abs(worldQ(C).angleTo(new THREE.Quaternion()) - Math.PI / 2) < 1e-6
       && near(B.position.toArray(), [0, 1, 0]) && near(C.position.toArray(), [0, 1, 0]) && near(tip.toArray(), curl.toArray()), JSON.stringify({ fol, B: B.quaternion.toArray(), C: C.quaternion.toArray(), tip: tip.toArray(), curl: curl.toArray() }));
+  // the middle link not selected: A and C turn, B only rides A, and C turns on B
+  [A, B, C].forEach((o) => o.quaternion.identity()); A.updateMatrixWorld(true); Sel.set(["A", "C"]);
+  st = MM.begin("A", MM.followersOf("A", ok, "rotate").ids);
+  A.quaternion.copy(rot(Z, D30)); A.updateMatrixWorld(true); MM.apply(st, "rotate", "local");
+  check("curl: A and C selected, B not: B only rides, C turns 30° on B (60° in the world)",
+    B.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && C.quaternion.angleTo(rot(Z, D30)) < 1e-6 && Math.abs(worldQ(C).angleTo(new THREE.Quaternion()) - 2 * D30) < 1e-6, JSON.stringify({ B: B.quaternion.toArray(), C: C.quaternion.toArray() }));
+  Sel.set(["C", "A", "B"]);
   check("curl guard: the chain under a move or a size: only A goes (B and C ride it)", MM.followersOf("A", ok, "move").ids.length === 0 && MM.followersOf("A", ok, "scale").ids.length === 0);
   for (const [o, id] of [[C, "C"], [B, "B"], [A, "A"]] as const) { o.removeFromParent(); stub.entities.delete(id); }
 }
