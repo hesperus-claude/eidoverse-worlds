@@ -11,7 +11,11 @@
 //   rotate, world axes: each follower turns by the lead's world turn Δ about its own pivot point
 //   rotate, own axes:   each turns by the lead's LOCAL turn, about its own axes
 //   scale:              each follower's scale × the lead's per-axis ratio, in its own axes, about its own pivot
-// A follower whose parent (anywhere up its chain) also moves rides that parent and is left out: never moved twice. A
+// A follower whose parent (anywhere up its chain) also moves rides that parent, and under a move or a size it is left out:
+// never moved twice. Under a turn about each thing's own pivot it stays in (ridersFollow): it rides its parent's turn AND
+// turns by its own, so a selected chain curls, like joints (Blender's Individual Origins, Maya's default; Rab, 12-01; notes
+// RESEARCH-multiselect-hierarchy-active-2026-12-01.md, A). Its own turn is worked out in its parent's frame at the start and
+// written there, so the parent's turn reaches it once, through the tree. A
 // thing grabbed with one of its ancestors also selected doesn't lead: the topmost selected ancestor does, and the grabbed
 // thing rides it (leadOf; Unity, Blender; Rab, #352: "if I select the chair THEN shift-select the table, it only moves the
 // chair"). Things are drawn in three's tree as they ride (realize/models.js), so ancestry is read off the objects.
@@ -29,6 +33,16 @@ const idOf = (o) => o?.userData?.entityId ?? null;
 function underAny(obj, set) { for (let o = obj?.parent; o; o = o.parent) { const id = idOf(o); if (id != null && set.has(id)) return true; } return false; }
 const pivotOf = (id) => { const p = bagOf(id)?.pivot?.pos; return Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p : [0, 0, 0]; };
 
+/** The point each thing of a group turns and sizes about: its own pivot (Blender's Individual Origins, Unity's Pivot mode). The
+ *  only mode so far; a shared pivot (the selection's centre or the handles', wishlisted) would be a second value. */
+export const PIVOT = 'individual';
+/** Does a gesture (mode: 'move' | 'translate' | 'rotate' | 'scale') reach a selected thing that rides another thing it moves?
+ *  Only a turn about each thing's own pivot does: each link turns in place and rides the turn above it, so a chain curls. A move
+ *  or a size would reach it twice (the parent's carries it); so would a turn about one shared pivot, which swings the rider
+ *  with its parent already. Blender's rule (transform_convert_object.cc: "Rotation around local centers are allowed to
+ *  propagate"). It reads the pivot mode, not the tool, so a shared-pivot mode switches it off. */
+export const ridersFollow = (mode, pivot = PIVOT) => mode === 'rotate' && pivot === 'individual';
+
 /** What a drag under `tool` that grabs `id` moves: the topmost selected thing `id` rides (anywhere up its chain) that can
  *  take the gesture (`ok`, by default `takes`), or `id` itself. Every surface that drags a group asks this first, so the
  *  grabbed thing rides its selected ancestor whichever of the two was selected first. Only a move, a turn or a size leads
@@ -41,12 +55,13 @@ export function leadOf(id, tool, ok = (x) => takes(x, tool)) {
   return lead;
 }
 
-/** The selected things that follow `leadId` (a lead from leadOf, which callers must ask first: an ancestor of the lead
- *  that can move would be taken as a follower, and the lead moved twice): every
- *  other live selected thing, minus those riding a thing that moves (the lead or a follower). `ok(id)` may refuse one (a
+/** The selected things that follow `leadId` under `mode` (a lead from leadOf, which callers must ask first: an ancestor of the
+ *  lead that can move would be taken as a follower, and the lead moved twice): every
+ *  other live selected thing, minus those riding a thing that moves (the lead or a follower) unless the gesture reaches them
+ *  too (ridersFollow: a turn). `ok(id)` may refuse one (a
  *  gesture it can't take): it is skipped, and named in `.skipped`. Shallowest first, so a thing under a refused one follows
  *  on its own. */
-export function followersOf(leadId, ok = () => true) {
+export function followersOf(leadId, ok = () => true, mode = 'move') {
   const s = Sel.selection();
   if (s.kind !== 'things' || !s.ids.includes(leadId) || s.ids.length < 2) return { ids: [], skipped: [] };
   const depth = (o) => { let d = 0; for (let p = o?.parent; p; p = p.parent) d++; return d; };
@@ -55,7 +70,7 @@ export function followersOf(leadId, ok = () => true) {
   const moves = new Set([leadId]);
   const ids = [], skipped = [];
   for (const id of live) {
-    if (underAny(entities.get(id), moves)) continue;                  // it rides a thing that moves: that one carries it
+    if (!ridersFollow(mode) && underAny(entities.get(id), moves)) continue;   // it rides a thing that moves: that one carries it
     if (!ok(id)) { skipped.push(id); continue; }
     ids.push(id); moves.add(id);
   }
@@ -88,7 +103,7 @@ export const MAX_GROUP = 1 + Math.floor(CLAIM_MS / (1.5 * RELAY_MS)) * RELAY_PER
 export const tooManyHint = (n) => `This drag would move ${n} things, but one drag moves at most ${MAX_GROUP}, so that everyone watching can see each one move. Nothing was moved.`;
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
 
-/** Take the start: the lead's world turn and local scale, each follower's world matrix and pivot. A follower whose object
+/** Take the start: the lead's world turn and local scale, each follower's world matrix, pivot and parent's world matrix. A follower whose object
  *  is gone already stays in, marked gone: the release then writes none of the group, as it does for one gone later (ops). */
 export function begin(leadId, ids) {
   const lead = entities.get(leadId); if (!lead || !ids.length) return null;
@@ -98,7 +113,8 @@ export function begin(leadId, ids) {
   for (const id of ids) {
     const o = entities.get(id); if (!o) { st.followers.push({ id, gone: true }); continue; }
     o.updateWorldMatrix(true, false);
-    st.followers.push({ id, world: o.matrixWorld.clone(), pivot: new THREE.Vector3(...pivotOf(id)), q: o.getWorldQuaternion(new THREE.Quaternion()), comps: Edits.compsOf(id) });
+    st.followers.push({ id, world: o.matrixWorld.clone(), pivot: new THREE.Vector3(...pivotOf(id)), q: o.getWorldQuaternion(new THREE.Quaternion()), comps: Edits.compsOf(id),
+      toParent: o.parent ? o.parent.matrixWorld.clone().invert() : null });   // the parent's frame at the start (apply)
   }
   return st.followers.length ? st : null;
 }
@@ -133,7 +149,10 @@ export function apply(st, mode, space = 'world') {
       const P = f.pivot.clone().applyMatrix4(f.world);
       W.premultiply(new THREE.Matrix4().makeTranslation(P.x, P.y, P.z).multiply(_m.makeRotationFromQuaternion(dq)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)));
     } else if (mode === 'scale') W.multiply(toPiv.clone().multiply(_m.makeScale(ratio.x, ratio.y, ratio.z)).multiply(fromPiv));
-    if (o.parent) { o.parent.updateWorldMatrix(true, false); W.premultiply(_m.copy(o.parent.matrixWorld).invert()); }
+    // into its parent's frame AT THE START: the follower's own change, written on its parent. A parent the drag leaves still is
+    // where it was; one the drag moves (a rider, under a turn) carries it on top through the tree, once, whichever of the two
+    // this loop poses first
+    if (f.toParent) W.premultiply(f.toParent);
     W.decompose(o.position, o.quaternion, o.scale);
     o.updateMatrixWorld(true);
     reindexCollider(f.id);

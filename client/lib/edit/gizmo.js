@@ -112,7 +112,7 @@ function beginDrag() {
   // this gesture (a part socket's occupant) stays put, and the hint says so
   multi = null; let left = null;
   if (start && dragTool !== 'pivot') {
-    const f = MM.followersOf(attachedId, (id) => editable(id, controls.mode));
+    const f = MM.followersOf(attachedId, (id) => editable(id, controls.mode), controls.mode);
     // over the cap the drag doesn't start: held where the log has it (as Esc holds it), nothing written. It holds nothing
     // either (generation 0 is no gesture's), so an older drag's refusal still puts its things back; and it claims no key
     // hints, which would outrank the flash saying why (#352 review, Fable)

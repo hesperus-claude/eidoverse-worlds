@@ -639,7 +639,7 @@ canvas.addEventListener('mousedown', (e) => {
   else if (!shiftPick) select(pressed);
   // the things that will move with it (none under the pivot tool, whose mesh drag drags one thing, never a group)
   const many = many0 ? s0.ids : null;
-  const fol = many && tool !== 'pivot' ? MM.followersOf(id, (x) => MM.takes(x, tool)) : { ids: [], skipped: [] };
+  const fol = many && tool !== 'pivot' ? MM.followersOf(id, (x) => MM.takes(x, tool), tool) : { ids: [], skipped: [] };
   // a press is a SELECT; it becomes a drag once the pointer travels (DRAG_SLOP)
   const aim = aimPoint(id);
   // the drag reckons in WORLD space (a mounted child's object position is in its parent's frame)

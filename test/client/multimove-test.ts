@@ -199,6 +199,74 @@ check("end: a last sample for the lead and every follower", stub.drags.length ==
   for (const id of fol) { stub.entities.get(id).removeFromParent(); stub.entities.delete(id); }
 }
 
+// ---- a turn curls a selected chain: each selected thing turns about its own pivot, in its own frame, and a selected thing
+// riding another rides its turn too (Blender's Individual Origins: "Rotation around local centers are allowed to propagate";
+// Maya's default; Rab, 12-01; notes RESEARCH-multiselect-hierarchy-active-2026-12-01.md, A). A move or a size still reaches only
+// the topmost: the hierarchy carries the rest, and a second move would move it twice ----
+{ const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const rot = (axis: THREE.Vector3, a: number) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+  const D30 = Math.PI / 6;
+  const worldQ = (o: THREE.Object3D) => (o.updateWorldMatrix(true, false), o.getWorldQuaternion(new THREE.Quaternion()));
+  const desk = thing("desk", [20, 0, 0]), lamp = thing("lamp", [0.5, 1, 0], desk);
+  const reset = (dq = new THREE.Quaternion(), lq = new THREE.Quaternion()) => { desk.quaternion.copy(dq); lamp.position.set(0.5, 1, 0); lamp.quaternion.copy(lq); desk.updateMatrixWorld(true); };
+  const turnDesk = (st: any, by: THREE.Quaternion, space: "world" | "local") => {
+    desk.quaternion.copy(space === "world" ? by.clone().multiply(desk.quaternion) : desk.quaternion.clone().multiply(by)); desk.updateMatrixWorld(true); MM.apply(st, "rotate", space); };
+  Sel.set(["lamp", "desk"]);
+  check("curl: under a turn, a selected thing riding the lead follows (it turns on its own as well as riding)", MM.followersOf("desk", ok, "rotate").ids.join() === "lamp", JSON.stringify(MM.followersOf("desk", ok, "rotate")));
+  check("curl guard: under a move or a size it doesn't (the desk carries it; moved or sized again, it would go twice)",
+    ["move", "translate", "scale"].every((m) => MM.followersOf("desk", ok, m).ids.length === 0), JSON.stringify(["move", "translate", "scale"].map((m) => MM.followersOf("desk", ok, m))));
+  check("curl: the rule is the pivot mode's, not the tool's: a turn about one shared pivot (wishlisted) would leave the rider to ride",
+    typeof MM.ridersFollow === "function" && MM.ridersFollow("rotate") && !MM.ridersFollow("rotate", "shared") && !MM.ridersFollow("move") && !MM.ridersFollow("scale"));
+
+  // world axes: the desk turns 30° about up; the lamp turns 30° about up about its own origin (its local position on the desk is
+  // unchanged), and rides the desk's 30°: 60° in the world
+  reset(); let st = MM.begin("desk", MM.followersOf("desk", ok, "rotate").ids);
+  turnDesk(st, rot(Y, D30), "world");
+  check("curl, world axes: the desk turned 30° and the lamp 30° more on top of riding (its own turn on the desk 30°, 60° in the world, still where it stood on the desk)",
+    lamp.quaternion.angleTo(rot(Y, D30)) < 1e-6 && Math.abs(worldQ(lamp).angleTo(new THREE.Quaternion()) - 2 * D30) < 1e-6 && near(lamp.position.toArray(), [0.5, 1, 0]),
+    JSON.stringify({ local: lamp.quaternion.toArray(), pos: lamp.position.toArray() }));
+  MM.apply(st, "rotate", "world");
+  check("curl: posed again (as each release does), the lamp's own turn isn't counted twice", lamp.quaternion.angleTo(rot(Y, D30)) < 1e-6, JSON.stringify(lamp.quaternion.toArray()));
+  check("curl: the release writes the lamp in the same batch as the desk, from its start", (() => { const o = MM.ops(st, (id: string) => ({ ops: [{ op: "set", id }] })); return o.ops.length === 1 && o.ops[0].id === "lamp" && !!o.base.lamp && !o.errors.length; })());
+
+  // world axes, the desk rolled at the start: the lamp's own turn is about WORLD up (the lead's world Δ about its own pivot), so on
+  // the desk it is about the desk's axis that pointed up, and its world turn is the desk's Δ twice over
+  reset(rot(Z, Math.PI / 2)); st = MM.begin("desk", MM.followersOf("desk", ok, "rotate").ids);
+  turnDesk(st, rot(Y, D30), "world");
+  const want1 = rot(Y, 2 * D30).multiply(rot(Z, Math.PI / 2));
+  check("curl, world axes, the desk rolled 90°: the lamp's own turn is about world up, written in the desk's frame (its world = 60° about up × the roll)",
+    worldQ(lamp).angleTo(want1) < 1e-6 && lamp.quaternion.angleTo(rot(X, D30)) < 1e-6 && near(lamp.position.toArray(), [0.5, 1, 0]), JSON.stringify({ world: worldQ(lamp).toArray(), local: lamp.quaternion.toArray() }));
+
+  // own axes: the lamp tipped over on the desk turns 30° about ITS up, not the desk's (and not the world's)
+  reset(new THREE.Quaternion(), rot(X, Math.PI / 2)); st = MM.begin("desk", MM.followersOf("desk", ok, "rotate").ids);
+  turnDesk(st, rot(Y, D30), "local");
+  const want2 = rot(X, Math.PI / 2).multiply(rot(Y, D30));
+  check("curl, own axes: a lamp tipped over on the desk turns 30° about its own up (q·Δ on the desk), and rides the desk's turn",
+    lamp.quaternion.angleTo(want2) < 1e-6 && worldQ(lamp).angleTo(rot(Y, D30).multiply(want2)) < 1e-6 && near(lamp.position.toArray(), [0.5, 1, 0]), JSON.stringify({ local: lamp.quaternion.toArray(), want: want2.toArray() }));
+
+  // a rider with a pivot comp swings about its pivot, measured on the desk (pivot at +1 x of the lamp: on the desk at 1.5, 1, 0)
+  stub.bags.set("lamp", { pivot: { pos: [1, 0, 0] } });
+  reset(); st = MM.begin("desk", MM.followersOf("desk", ok, "rotate").ids);
+  turnDesk(st, rot(Y, D30), "world");
+  check("curl: a rider with a pivot turns about it, on the desk (origin 0.5,1,0 → 1.5 − cos30°, 1, sin30°)", near(lamp.position.toArray(), [1.5 - Math.cos(D30), 1, Math.sin(D30)]), JSON.stringify(lamp.position.toArray()));
+  stub.bags.delete("lamp");
+  for (const [o, id] of [[lamp, "lamp"], [desk, "desk"]] as const) { o.removeFromParent(); stub.entities.delete(id); }
+
+  // a three-link chain, all selected in any order, turned 30° about the root's own z: each link turns 30° on its parent, so the tip
+  // has turned 90° and the chain has curled (its tip off to the side, not where a rigid turn would put it)
+  const A = thing("A", [40, 0, 0]), B = thing("B", [0, 1, 0], A), C = thing("C", [0, 1, 0], B);
+  Sel.set(["C", "A", "B"]);
+  const fol = MM.followersOf("A", ok, "rotate");
+  st = MM.begin("A", fol.ids);
+  A.quaternion.copy(rot(Z, D30)); A.updateMatrixWorld(true); MM.apply(st, "rotate", "local");
+  const tip = C.getWorldPosition(new THREE.Vector3()), curl = new THREE.Vector3(40, 0, 0).add(new THREE.Vector3(0, 1, 0).applyQuaternion(rot(Z, D30))).add(new THREE.Vector3(0, 1, 0).applyQuaternion(rot(Z, 2 * D30)));
+  check("curl: a selected chain A>B>C turned 30° curls (B and C each 30° on their parent, C 90° in the world, its tip where the curl puts it)",
+    fol.ids.join() === "B,C" && B.quaternion.angleTo(rot(Z, D30)) < 1e-6 && C.quaternion.angleTo(rot(Z, D30)) < 1e-6 && Math.abs(worldQ(C).angleTo(new THREE.Quaternion()) - Math.PI / 2) < 1e-6
+      && near(B.position.toArray(), [0, 1, 0]) && near(C.position.toArray(), [0, 1, 0]) && near(tip.toArray(), curl.toArray()), JSON.stringify({ fol, B: B.quaternion.toArray(), C: C.quaternion.toArray(), tip: tip.toArray(), curl: curl.toArray() }));
+  check("curl guard: the chain under a move or a size: only A goes (B and C ride it)", MM.followersOf("A", ok, "move").ids.length === 0 && MM.followersOf("A", ok, "scale").ids.length === 0);
+  for (const [o, id] of [[C, "C"], [B, "B"], [A, "A"]] as const) { o.removeFromParent(); stub.entities.delete(id); }
+}
+
 // a gesture's generation is edit/writes.js's now (hold, putBack): its rows are editcommit-test's GEN rows, on the real module
 
 done();

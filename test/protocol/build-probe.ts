@@ -39,10 +39,12 @@
 //       refused late while a group the gizmo moves holds its lead, writes what the screen showed (MM50); an older move refused
 //       mid mesh-scrub puts back the move, not the scrubbed geometry (MM52), and so does a cancelled gizmo drag's hold (MM53); a gizmo press that never moves writes nothing over an older
 //       refused preview (MM80); a thing grabbed with a selected ancestor
-//       moves that ancestor, which carries it, whichever was selected first, by a mesh drag or a gizmo turn (MM69–MM71); a click that
+//       moves that ancestor, which carries it, whichever was selected first, by a mesh drag (MM69, MM70) or the gizmo (MM76); a click that
 //       doesn't travel still selects, or Shift-toggles, the pressed thing (MM72, MM73), and leaves a selection made before its release (MM81); the
-//       primary stays the pressed thing through such a press and drag, never the ancestor (MM74, MM75); a gizmo move does as its turn (MM76); the gizmo's lead is held
-//       from demotion (MM77); a mesh rotate led by the ancestor turns it (MM78), and Esc puts it back (MM79)
+//       primary stays the pressed thing through such a press and drag, never the ancestor (MM74, MM75); the gizmo's lead is held
+//       from demotion (MM77); Esc mid mesh drag led by the ancestor puts it back (MM79); a TURN of the two curls: the desk turns
+//       and the lamp turns on it by as much on top of riding, by the gizmo (MM71) or a mesh drag (MM78, MM82), one Ctrl+Z turning
+//       both back (MM83a, MM83b), Esc too (MM84), and a refused one writing nothing and putting both back (MM85)
 // The writes go through the real edit code (structure_ui.js, build.js, scriptcard.js, edit/panels.js); gestures are
 // driven at their seams (a mousedown on the canvas, synthetic keydowns, the card's own buttons), as client-check does.
 // @ts-nocheck
@@ -827,10 +829,24 @@ try {
       };
       await meshRow("MM69 the lamp selected, then its desk: a mesh drag of the lamp moves the desk, and the lamp rides it (one write, the desk's; the lamp's own pose on the desk unchanged)", ["mm-lamp", "mm-desk"]);
       await meshRow("MM70 the desk selected, then its lamp: the same (the desk moves, the lamp rides it)", ["mm-desk", "mm-lamp"]);
+      // a turn reaches every selected link: the lamp turns on the desk about its own origin AND rides the desk's turn, so a selected
+      // chain curls, like joints (Blender's Individual Origins, Maya's default; Rab, 12-01; multimove.js ridersFollow). A move
+      // (MM69, MM70, MM76) still moves the desk alone
+      const desk = NODE.get("mm-desk"), lamp = NODE.get("mm-lamp");
+      const localQ = (n: string) => evalJson(`import('/lib/world.js').then((m) => m.entities.get('${n}').quaternion.toArray())`);
+      const curled = (Dq0: number[], Lq0: number[], LW0: any, LW1: any, L0: any, want: number) => Math.abs(turnOf(qOf("mm-desk"), Dq0) - want) < 1e-3
+        && Math.abs(turnOf(qOf("mm-lamp"), Lq0) - want) < 1e-3 && Math.abs(turnOf(LW1.q, LW0.q) - 2 * want) < 1e-3 && near(pose("mm-lamp"), L0, 1e-4);
+      const curlAfter = async (label: string, n0: number, Dq0: number[], Lq0: number[]) => {   // one Ctrl+Z puts back both, then the rows go on from the log
+        if (myActs().length !== n0 + 1) { check(label, false, { acts: actsSince(n0), why: "not one act to undo" }); return; }
+        await undo(); const back = await waitDisk(() => turnOf(qOf("mm-desk"), Dq0) < 1e-6 && turnOf(qOf("mm-lamp"), Lq0) < 1e-6);
+        await onRecord("mm-desk"); await onRecord("mm-lamp"); await frames(3);
+        const three = [await localQ("mm-desk"), await localQ("mm-lamp")];
+        check(label, back && turnOf(three[0], Dq0) < 1e-6 && turnOf(three[1], Lq0) < 1e-6, { Dq1: qOf("mm-desk"), Lq1: qOf("mm-lamp"), three });
+        await settle(); };
       { // the gizmo's turn: the handles' thing turned 30° about up, as a rotate handle does
-        await page(`(await import('/lib/edit/build.js')).setTool('rotate'); (await import('/lib/edit/selection.js')).set(['mm-lamp', 'mm-desk']); return true;`);
+        await page(`const b = await import('/lib/edit/build.js'); b.setTool('rotate'); b.setSpace('rotate', 'world'); (await import('/lib/edit/selection.js')).set(['mm-lamp', 'mm-desk']); return true;`);
         const on = await waitFor(`globalThis.__gizmo?.().attached != null`); await frames(2);
-        const D0 = pose("mm-desk"), L0 = pose("mm-lamp"), Dq0 = qOf("mm-desk"), Lq0 = qOf("mm-lamp"), LW0 = await worldOf("mm-lamp"), n0 = myActs().length;
+        const L0 = pose("mm-lamp"), Dq0 = qOf("mm-desk"), Lq0 = qOf("mm-lamp"), LW0 = await worldOf("mm-lamp"), n0 = myActs().length;
         const attached = await evalJson(`globalThis.__gizmo().attached`);
         await evalJson(`(() => { const c = globalThis.__gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
           return Promise.all([import('/lib/core.js'), import('/lib/world.js')]).then(([k, m]) => { const o = m.entities.get(globalThis.__gizmo().attached), T = k.THREE;
@@ -839,13 +855,58 @@ try {
         // the in-drag check must not take that for a changed selection and cancel the drag (the cold read of f2998e2f3, `2`)
         await frames(8); await gizmoUp(); await waitDisk(() => myActs().length > n0, 4000); await frames(3); await caughtUp(); await onRecord("mm-desk"); await onRecord("mm-lamp"); await frames(3);
         const LW1 = await worldOf("mm-lamp"), ids = wroteIds(n0);
-        check("MM71 the lamp selected, then its desk: a gizmo turn turns the desk, and the lamp rides it (the desk's turn written, the lamp's own turn on the desk unchanged, its world turn the desk's)",
-          on && Math.abs(turnOf(qOf("mm-desk"), Dq0) - Math.PI / 6) < 1e-3 && turnOf(qOf("mm-lamp"), Lq0) < 1e-6 && Math.abs(turnOf(LW1.q, LW0.q) - Math.PI / 6) < 1e-3
-            && ids.includes(NODE.get("mm-desk")) && !ids.includes(NODE.get("mm-lamp")),
-          { on, attached, Dq0, Dq1: qOf("mm-desk"), Lq0, Lq1: qOf("mm-lamp"), lampWorldTurn: turnOf(LW1.q, LW0.q), acts: actsSince(n0) });
-        await page(`(await import('/lib/edit/build.js')).setTool('move'); return true;`);
-        await putBack(n0, D0, L0);
+        check("MM71 the lamp selected, then its desk: a gizmo turn of 30° turns the desk 30° and the lamp 30° on the desk on top of riding it (60° in the world, still where it stood on the desk): one act, both written",
+          on && attached === desk && curled(Dq0, Lq0, LW0, LW1, L0, Math.PI / 6) && myActs().length === n0 + 1 && ids.includes(desk) && ids.includes(lamp),
+          { on, attached, Dq0, Dq1: qOf("mm-desk"), Lq0, Lq1: qOf("mm-lamp"), lampWorldTurn: turnOf(LW1.q, LW0.q), L0, L1: pose("mm-lamp"), acts: actsSince(n0) });
+        await curlAfter("MM83a …and one Ctrl+Z turns both back, on the record and on screen (the gizmo's)", n0, Dq0, Lq0);
       }
+      { // the mesh drag's turn: the lamp pressed under the rotate tool, the pointer 44 px left (0.012 rad a px, build.js: 30.25°)
+        await frame("mm-desk", 3);
+        const at = rides ? await ownPress("mm-lamp", null) : null;
+        await page(`(await import('/lib/edit/build.js')).setTool('rotate'); (await import('/lib/edit/selection.js')).set(['mm-lamp', 'mm-desk']); return true;`); await frames(2);
+        const L0 = pose("mm-lamp"), Dq0 = qOf("mm-desk"), Lq0 = qOf("mm-lamp"), LW0 = await worldOf("mm-lamp"), n0 = myActs().length;
+        const drag = at ? await gesture(at, [at[0] - 44, at[1]]) : null;
+        await waitDisk(() => myActs().length > n0, 4000); await frames(3); await caughtUp(); await onRecord("mm-desk"); await onRecord("mm-lamp"); await frames(3);
+        const LW1 = await worldOf("mm-lamp"), ids = wroteIds(n0);
+        check("MM82 the lamp selected, then its desk: a mesh drag of the lamp under the rotate tool turns the desk 30.25° and the lamp 30.25° on the desk on top of riding it: one act, both written",
+          !!at && drag?.id === desk && (drag?.follow ?? []).includes(lamp) && curled(Dq0, Lq0, LW0, LW1, L0, 44 * 0.012) && myActs().length === n0 + 1 && ids.includes(desk) && ids.includes(lamp),
+          { at, drag, Dq0, Dq1: qOf("mm-desk"), Lq0, Lq1: qOf("mm-lamp"), lampWorldTurn: turnOf(LW1.q, LW0.q), L0, L1: pose("mm-lamp"), acts: actsSince(n0) });
+        await curlAfter("MM83b …and one Ctrl+Z turns both back, on the record and on screen (the mesh drag's)", n0, Dq0, Lq0);
+      }
+      { // Esc mid gizmo turn: the lamp's own turn goes back with the desk's, nothing written
+        await page(`(await import('/lib/edit/build.js')).setTool('rotate'); (await import('/lib/edit/selection.js')).set(['mm-desk', 'mm-lamp']); return true;`);
+        const on = await waitFor(`globalThis.__gizmo?.().attached === '${desk}'`); await frames(2);
+        const Dq0 = qOf("mm-desk"), Lq0 = qOf("mm-lamp"), n0 = myActs().length;
+        await evalJson(`(() => { const c = globalThis.__gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
+          return Promise.all([import('/lib/core.js'), import('/lib/world.js')]).then(([k, m]) => { const o = m.entities.get('${desk}'), T = k.THREE;
+            o.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 6)); o.updateMatrixWorld(true); c.dispatchEvent({ type: 'objectChange' }); return true; }); })()`);
+        await frames(3); const mid = await localQ("mm-lamp");
+        await key("Escape"); await frames(2); await gizmoUp(); await frames(3); await caughtUp();
+        const three = [await localQ("mm-desk"), await localQ("mm-lamp")];
+        check("MM84 Esc mid gizmo turn of the desk and its lamp: both turned back on screen (the lamp's own turn too), nothing written",
+          on && turnOf(mid, Lq0) > 0.4 && turnOf(three[0], Dq0) < 1e-6 && turnOf(three[1], Lq0) < 1e-6 && myActs().length === n0, { on, mid, three, Dq0, Lq0, acts: actsSince(n0) });
+        await settle();
+      }
+      { // a refused curl: bob moves the lamp under the drag, so the release's expect fails for it. Nothing is written, and each goes
+        // back where the log has it: the desk unturned, the lamp where bob put it, its own turn undone
+        await frame("mm-desk", 3);
+        const at = rides ? await ownPress("mm-lamp", null) : null;
+        await page(`(await import('/lib/edit/build.js')).setTool('rotate'); (await import('/lib/edit/selection.js')).set(['mm-lamp', 'mm-desk']); return true;`); await frames(2);
+        const LT0 = disk().entities[lamp].c.transform, Dq0 = qOf("mm-desk"), n0 = myActs().length, r0 = await evalJson(`__refused.length`);
+        const theirs = { ...LT0, pos: [LT0.pos[0] + 0.1, LT0.pos[1], LT0.pos[2]] };
+        let bw: any = null;
+        if (at) await gesture(at, [at[0] - 44, at[1]], async () => {
+          bw = await bobReq("set", { id: lamp, component: "transform", value: theirs });
+          await waitFor(`import('/lib/net.js').then((m) => JSON.stringify(m.replica.st.entities['${lamp}']?.c?.transform?.pos) === ${JSON.stringify(JSON.stringify(theirs.pos))})`); });
+        const refused = await waitFor(`__refused.length > ${r0}`, 6000); await caughtUp(); await frames(3);
+        const why = await evalJson(`__refused.slice(${r0}).map((r) => r.refused?.code)`);
+        const three = [await localQ("mm-desk"), await localQ("mm-lamp")];
+        check("MM85 a refused curl (bob moved the lamp under it) writes nothing: the desk turned back, the lamp where bob put it with its own turn undone, on the record and on screen",
+          !!at && bw?.ok && refused && why?.includes("changed") && myActs().length === n0 && turnOf(qOf("mm-desk"), Dq0) < 1e-6 && near(pose("mm-lamp"), theirs.pos, 1e-4)
+            && turnOf(three[0], Dq0) < 1e-6 && turnOf(three[1], LT0.q ?? [0, 0, 0, 1]) < 1e-6, { at, bw: bw?.refused, why, three, Dq0, Lq0: LT0.q, acts: actsSince(n0) });
+        await bobReq("set", { id: lamp, component: "transform", value: LT0 }); await onRecord("mm-lamp"); await frames(3); await settle();
+      }
+      await page(`(await import('/lib/edit/build.js')).setTool('move'); return true;`);
       // a click that never travels acts on the pressed thing, not on the ancestor that would have led its drag (the cold read, `3`)
       const clickRow = async (label: string, sel: string[], shift: boolean, want: string[]) => {
         await frame("mm-desk", 3);
@@ -923,7 +984,7 @@ try {
         const after = await holds(), desk = NODE.get("mm-desk"), lamp = NODE.get("mm-lamp"), chair = NODE.get("mm-chair");
         check("MM77 the lamp first, its desk selected, the move tool: the desk the handles go on is held from demotion with the lamp, and both are let go when the chair is selected instead",
           both.includes(desk) && both.includes(lamp) && after.includes(chair) && !after.includes(desk) && !after.includes(lamp), { both, after, desk, lamp, chair }); }
-      { // a mesh ROTATE of the lamp led by the desk: the desk turns, the lamp rides (updateBuild's rotate branch moves the lead's object)
+      { // a mesh ROTATE of the lamp led by the desk: the desk turns, and the lamp turns on it by as much (a turn curls: MM82)
         await frame("mm-desk", 3);
         const at = rides ? await ownPress("mm-lamp", null) : null;
         await page(`(await import('/lib/edit/build.js')).setTool('rotate'); (await import('/lib/edit/selection.js')).set(['mm-lamp', 'mm-desk']); return true;`); await frames(2);
@@ -931,8 +992,8 @@ try {
         if (at) await gesture(at, [at[0] + 40, at[1]]);
         await waitDisk(() => myActs().length > n0, 4000); await frames(3); await caughtUp(); await onRecord("mm-desk"); await onRecord("mm-lamp"); await frames(3);
         const ids = wroteIds(n0);
-        check("MM78 a mesh rotate of the lamp, its desk selected: the desk turns and the lamp rides it (the desk's turn written, the lamp's own turn and spot on the desk unchanged)",
-          !!at && turnOf(qOf("mm-desk"), Dq0) > 0.05 && turnOf(qOf("mm-lamp"), Lq0) < 1e-6 && near(pose("mm-lamp"), L0) && ids.includes(NODE.get("mm-desk")) && !ids.includes(NODE.get("mm-lamp")),
+        check("MM78 a mesh rotate of the lamp, its desk selected: the desk turns and the lamp turns on it by as much, its spot on the desk unchanged (both written)",
+          !!at && turnOf(qOf("mm-desk"), Dq0) > 0.05 && Math.abs(turnOf(qOf("mm-lamp"), Lq0) - turnOf(qOf("mm-desk"), Dq0)) < 1e-3 && near(pose("mm-lamp"), L0) && ids.includes(NODE.get("mm-desk")) && ids.includes(NODE.get("mm-lamp")),
           { at, Dq0, Dq1: qOf("mm-desk"), Lq0, Lq1: qOf("mm-lamp"), L1: pose("mm-lamp"), acts: actsSince(n0) });
         await page(`(await import('/lib/edit/build.js')).setTool('move'); return true;`);
         await putBack(n0, D0, L0); }
