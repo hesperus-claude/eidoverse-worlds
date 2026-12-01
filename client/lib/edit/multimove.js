@@ -12,7 +12,7 @@
 //   rotate, own axes:   each turns by the lead's LOCAL turn, about its own axes
 //   scale:              each follower's scale × the lead's per-axis ratio, in its own axes, about its own pivot
 // A follower whose parent (anywhere up its chain) also moves rides that parent, and under a move or a size it is left out:
-// never moved twice. Under a turn about each thing's own pivot it stays in (ridersFollow): it rides its parent's turn AND
+// never moved twice. Under a turn about each thing's own pivot it stays in (descendantsFollow): it rides its parent's turn AND
 // turns by its own, so a selected chain curls, like joints (Blender's Individual Origins, Maya's default; Rab, 12-01; notes
 // RESEARCH-multiselect-hierarchy-active-2026-12-01.md, A). Its own turn is worked out in its parent's frame at the start and
 // written there, so the parent's turn reaches it once, through the tree. A
@@ -38,10 +38,10 @@ const pivotOf = (id) => { const p = bagOf(id)?.pivot?.pos; return Array.isArray(
 export const PIVOT = 'individual';
 /** Does a gesture (mode: 'move' | 'translate' | 'rotate' | 'scale') reach a selected thing that rides another thing it moves?
  *  Only a turn about each thing's own pivot does: each link turns in place and rides the turn above it, so a chain curls. A move
- *  or a size would reach it twice (the parent's carries it); so would a turn about one shared pivot, which swings the rider
+ *  or a size would reach it twice (the parent's carries it); so would a turn about one shared pivot, which swings the descendant
  *  with its parent already. Blender's rule (transform_convert_object.cc: "Rotation around local centers are allowed to
  *  propagate"). It reads the pivot mode, not the tool, so a shared-pivot mode switches it off. */
-export const ridersFollow = (mode, pivot = PIVOT) => mode === 'rotate' && pivot === 'individual';
+export const descendantsFollow = (mode, pivot = PIVOT) => mode === 'rotate' && pivot === 'individual';
 
 /** What a drag under `tool` that grabs `id` moves: the topmost selected thing `id` rides (anywhere up its chain) that can
  *  take the gesture (`ok`, by default `takes`), or `id` itself. Every surface that drags a group asks this first, so the
@@ -58,7 +58,7 @@ export function leadOf(id, tool, ok = (x) => takes(x, tool)) {
 /** The selected things that follow `leadId` under `mode` (a lead from leadOf, which callers must ask first: an ancestor of the
  *  lead that can move would be taken as a follower, and the lead moved twice): every
  *  other live selected thing, minus those riding a thing that moves (the lead or a follower) unless the gesture reaches them
- *  too (ridersFollow: a turn). `ok(id)` may refuse one (a
+ *  too (descendantsFollow: a turn). `ok(id)` may refuse one (a
  *  gesture it can't take): it is skipped, and named in `.skipped`. Shallowest first, so a thing under a refused one follows
  *  on its own. */
 export function followersOf(leadId, ok = () => true, mode = 'move') {
@@ -71,8 +71,8 @@ export function followersOf(leadId, ok = () => true, mode = 'move') {
   const ids = [], skipped = [];
   for (const id of live) {
     const rides = underAny(entities.get(id), moves);
-    if (rides && !ridersFollow(mode)) continue;                       // it rides a thing that moves: that one carries it
-    if (!ok(id)) { if (!rides) skipped.push(id); continue; }          // a rider that can't take it still rides: not left behind
+    if (rides && !descendantsFollow(mode)) continue;                       // it rides a thing that moves: that one carries it
+    if (!ok(id)) { if (!rides) skipped.push(id); continue; }          // a descendant that can't take it still rides: not left behind
     ids.push(id); moves.add(id);
   }
   return { ids, skipped };
@@ -149,7 +149,7 @@ export function apply(st, mode, space = 'world') {
       // a turn is worked on the follower's PARENT, from its start pose there: about its pivot point P on the parent, by the
       // lead's world turn carried into the parent's frame (qp⁻¹ Δw qp), or own axes: the lead's local turn carried into the
       // follower's (ql Δl ql⁻¹). A pure turn on the parent, so a stretched parent or thing never shears; and a parent the
-      // drag turns too (a selected rider: ridersFollow) carries it on top through the tree, once, in whatever order this
+      // drag turns too (a selected descendant: descendantsFollow) carries it on top through the tree, once, in whatever order this
       // loop poses them
       const dq = space === 'local' ? f.ql.clone().multiply(dLocal).multiply(f.ql.clone().invert()) : f.qp.clone().invert().multiply(dWorld).multiply(f.qp);
       const P = f.pivot.clone().applyMatrix4(f.local);
@@ -157,7 +157,7 @@ export function apply(st, mode, space = 'world') {
     } else {
       if (mode === 'move') W.premultiply(_m.makeTranslation(dPos.x, dPos.y, dPos.z));
       else if (mode === 'scale') W.multiply(toPiv.clone().multiply(_m.makeScale(ratio.x, ratio.y, ratio.z)).multiply(fromPiv));
-      if (f.toParent) W.premultiply(f.toParent);   // into its parent's frame at the start (a move or a size never reaches a rider)
+      if (f.toParent) W.premultiply(f.toParent);   // into its parent's frame at the start (a move or a size never reaches a descendant)
     }
     W.decompose(o.position, o.quaternion, o.scale);
     o.updateMatrixWorld(true);

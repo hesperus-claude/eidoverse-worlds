@@ -216,7 +216,7 @@ check("end: a last sample for the lead and every follower", stub.drags.length ==
   check("curl guard: under a move or a size it doesn't (the desk carries it; moved or sized again, it would go twice)",
     ["move", "translate", "scale"].every((m) => MM.followersOf("desk", ok, m).ids.length === 0), JSON.stringify(["move", "translate", "scale"].map((m) => MM.followersOf("desk", ok, m))));
   check("curl: the rule is the pivot mode's, not the tool's: a turn about one shared pivot (wishlisted) would leave the rider to ride",
-    typeof MM.ridersFollow === "function" && MM.ridersFollow("rotate") && !MM.ridersFollow("rotate", "shared") && !MM.ridersFollow("move") && !MM.ridersFollow("scale"));
+    typeof MM.descendantsFollow === "function" && MM.descendantsFollow("rotate") && !MM.descendantsFollow("rotate", "shared") && !MM.descendantsFollow("move") && !MM.descendantsFollow("scale"));
 
   // world axes: the desk turns 30° about up; the lamp turns 30° about up about its own origin (its local position on the desk is
   // unchanged), and rides the desk's 30°: 60° in the world

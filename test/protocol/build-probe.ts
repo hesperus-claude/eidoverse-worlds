@@ -830,7 +830,7 @@ try {
       await meshRow("MM69 the lamp selected, then its desk: a mesh drag of the lamp moves the desk, and the lamp rides it (one write, the desk's; the lamp's own pose on the desk unchanged)", ["mm-lamp", "mm-desk"]);
       await meshRow("MM70 the desk selected, then its lamp: the same (the desk moves, the lamp rides it)", ["mm-desk", "mm-lamp"]);
       // a turn reaches every selected link: the lamp turns on the desk about its own origin AND rides the desk's turn, so a selected
-      // chain curls, like joints (Blender's Individual Origins, Maya's default; Rab, 12-01; multimove.js ridersFollow). A move
+      // chain curls, like joints (Blender's Individual Origins, Maya's default; Rab, 12-01; multimove.js descendantsFollow). A move
       // (MM69, MM70, MM76) still moves the desk alone
       const desk = NODE.get("mm-desk"), lamp = NODE.get("mm-lamp");
       const localQ = (n: string) => evalJson(`import('/lib/world.js').then((m) => m.entities.get('${n}').quaternion.toArray())`);
