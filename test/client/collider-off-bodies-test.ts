@@ -52,6 +52,7 @@ const { scratchWorld } = await import('../harness/scratchworld.ts');
 const { until } = await import('../gate/wait.ts');
 
 const MESH = { shape: 'box', size: [2, 2, 2] };
+const LEAF = { shape: 'box', size: [1, 2, 0.1] };
 // a two-cell room with its north wall, no doorway (structure-collider-test's house, without its door)
 const HOUSE = { levels: [{ y: 0, tiles: [[0, 0], [1, 0]], walls: [[0, 0, 0], [0, 1, 0]] }] };
 const W = scratchWorld('collideroff');
@@ -76,6 +77,9 @@ W.seed({
   shed: { pos: [0, 0, 0], structure: HOUSE, parent: { to: 'porch', offset: [0, 0, 5] } },
   rideoff: { pos: [0, 0, 0], mesh: MESH, collider: { enabled: false }, parent: { to: 'cart', offset: [0, 2, 0] } },
   rideon: { pos: [0, 0, 0], mesh: MESH, parent: { to: 'cart', offset: [0, 4, 0] } },
+  hinge: { pos: [40, 0, -40], openable: { open: false, angle: Math.PI / 2, time: 0 } },
+  leaf: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge', offset: [0.5, 0, 0] } },
+  sololeaf: { pos: [60.5, 0, -40], mesh: LEAF },
 });
 M.initModelsRealizer();
 ST.initStructureRealizer();
@@ -197,6 +201,37 @@ check('switched off, itself or the thing it hangs under: no boxes and not realiz
   JSON.stringify([C.structureBoxIds('housedis'), C.structureBoxIds('shed'), ST.structureIds()]));
 live('delete', { id: 'housedis', component: 'disabled' }); live('delete', { id: 'porch', component: 'disabled' });
 check('…switched back on, both are built again', boxes('housedis').length === 3 && boxes('shed').length === 3, JSON.stringify([C.structureBoxIds('housedis'), C.structureBoxIds('shed')]));
+
+console.log('\na door leaf under a hinge empty (DESIGN-pivot-as-parent §8, PR 0)');
+const GAPS: Record<string, string> = {
+  'leaf-collider': 'a mounted thing collides as its carrier (collisionOwnedElsewhere), and an Empty has none',
+  'leaf-shut': 'so a walker passes through the shut leaf',
+  'leaf-open': 'and through the open one',
+};
+const gapSeen = new Set<string>();
+const row = (key: string, name: string, ok: boolean, detail?: string) => {
+  if (!GAPS[key]) return check(name, ok, detail);
+  gapSeen.add(key); check(`gap, still open: ${key}: ${GAPS[key]}`, !ok, `it is fixed: drop its GAPS entry (${name})`);
+};
+const { tickOpenables } = await import('../../client/lib/realize/openable.js');
+await until('the hinge, its leaf and the lone leaf realized, the leaf under the hinge', () => { settled(); return stub.entities.get('hinge') && stub.entities.get('sololeaf') && stub.entities.get('leaf')?.userData?.mountedTo === 'hinge'; });
+check('(setup) the hinge is an Empty with no collider of its own', stub.entities.get('hinge').userData?.empty === true && !has('hinge'));
+check('control: the same leaf standing on its own has a collider', has('sololeaf'));
+const soloAt = step(60.5, -40);
+check('control: a walker stepping into the lone leaf is pushed out', moved(soloAt, 60.5, -40), JSON.stringify(soloAt));
+tickOpenables(0);
+row('leaf-collider', 'a leaf under a hinge has a collider', has('leaf'), JSON.stringify(C.colliders.get('leaf') ? 'has one' : null));
+const shutAt = step(40.5, -40);
+row('leaf-shut', 'a walker stepping into the shut leaf is pushed out', moved(shutAt, 40.5, -40), JSON.stringify(shutAt));
+live('set', { id: 'hinge', component: 'openable', value: { open: true, angle: Math.PI / 2, time: 0 } });
+tickOpenables(1); tickOpenables(2);
+const hq = stub.entities.get('hinge').quaternion;
+check('(setup) open, the hinge has turned a quarter about +Y', Math.abs(Math.abs(hq.y) - Math.SQRT1_2) < 1e-6 && Math.abs(Math.abs(hq.w) - Math.SQRT1_2) < 1e-6, JSON.stringify(hq.toArray()));
+const openAt = step(40, -40.5);
+row('leaf-open', 'a walker stepping where the open leaf swung to is pushed out', moved(openAt, 40, -40.5), JSON.stringify(openAt));
+const wasShutAt = step(40.5, -40);
+check('…and where the shut leaf stood is clear once it has swung away', !moved(wasShutAt, 40.5, -40), JSON.stringify(wasShutAt));
+for (const k of Object.keys(GAPS)) check(`the gap ${k} was checked`, gapSeen.has(k));
 
 rmSync(SCRATCH, { recursive: true, force: true });
 done();
