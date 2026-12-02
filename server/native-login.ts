@@ -1,14 +1,14 @@
-// Browser-approved native login. No world/log mutations and no OAuth tokens in
-// the native client. Pending grants are memory-only, bounded, and single-use.
 import { randomBytes } from "node:crypto";
 import type { HnSession } from "./auth.ts";
+import { readCapped } from "./request-body.ts";
 
-// A session issued to a native client: `native`, or `nativeWorld` on one paired before native sessions became
-// ordinary ones (auth.ts). It may not approve another pairing. Kept here, so loading the handler runs nothing of auth.ts.
+const originOf = (v: string) => { try { return new URL(v).origin; } catch { return null; } };
 export const isNativeSession = (s: HnSession) => s.native === true || s.nativeWorld !== undefined;
 
 type Options = {
-  origin: string; login: string; enabled: boolean;
+  /** This server's public origin, or a reader of it per request (routes pass auth.ts ownOrigin: HN_NATIVE_ORIGIN when set,
+   *  else the request's own, so a self-hosted server with none configured pairs on its own origin, never another site's). */
+  origin: string | ((req: Request) => string); login: string; enabled: boolean;
   session(cookie: string | null): HnSession | null;
   issue(session: HnSession): string;
   now?: () => number;
@@ -32,26 +32,26 @@ export function createNativeLogin(o: Options) {
     if (!o.enabled) return json(503, { error: "identity_unavailable" });
     if (path === "/native" && req.method === "GET") return nativePage(o.login);
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-    // Browser mutations must be same-origin. Non-browser native start/poll have
-    // no Origin and no browser authority. Never accept credentialed CORS.
-    const origin = req.headers.get("origin");
-    if (origin && origin !== o.origin) return json(403, { error: "wrong_origin" });
+    // browser mutations must be same-origin; a native client's start/poll has no Origin and no browser authority. One rule with
+    // the socket guard (auth.ts crossSiteUpgrade): Sec-Fetch-Site decides when sent, so a browser behind a TLS proxy (an https
+    // Origin, an http request) is same-origin as it says; without it, an Origin must be this server's own exactly
+    const site = req.headers.get("sec-fetch-site"), sent = req.headers.get("origin");
+    // ownOrigin throws on an HN_NATIVE_ORIGIN or a Host that isn't an http(s) URL (the socket guard catches it too; a scheme-less
+    // "localhost:8940" is the opaque "null", as a chrome-extension:// Origin is): then no Origin is ours, "" not null, so an
+    // unparseable one can't equal it, and Sec-Fetch-Site still decides; a native client is unaffected. The test below is for a fixed-string origin, which ownOrigin's doesn't see
+    let own = ""; try { own = typeof o.origin === "string" ? o.origin : o.origin(req); } catch { }
+    if (!/^https?:\/\//.test(own)) own = "";
+    const origin = sent === null ? null : originOf(sent);   // normalised as crossSiteUpgrade does; "null" (an opaque origin) is no origin of ours
+    if (site !== null ? site !== "same-origin" : sent !== null && origin !== own) return json(403, { error: "wrong_origin" });
     if (!req.headers.get("content-type")?.startsWith("application/json")) return json(415, { error: "json_required" });
     let body: any;
     try {
-      // Bound streamed/chunked bodies too, not just the declared length.
-      const reader = req.body?.getReader(); let size = 0; const chunks: Uint8Array[] = [];
-      if (!reader) return json(400, { error: "bad_request" });
-      while (true) {
-        const { done, value } = await reader.read(); if (done) break;
-        size += value.length;
-        if (size > 1024) { await reader.cancel(); return json(413, { error: "too_large" }); }
-        chunks.push(value);
-      }
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const text = await readCapped(req, 1024);
+      if (text === null) return json(413, { error: "too_large" });
+      body = JSON.parse(text);
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
     } catch { return json(400, { error: "bad_request" }); }
-    t = now(); // Body reads can yield; never authorize against stale time.
+    t = now();
     for (const [key, p] of pairs) if (p.exp <= t) pairs.delete(key);
     if (path === "/native/start") {
       if (++starts > 30 || pairs.size >= 256) return json(429, { error: "slow_down" });
@@ -63,7 +63,7 @@ export function createNativeLogin(o: Options) {
       return json(200, { device_code: secret, user_code: code, expires_in: 300, interval: 2 });
     }
     if (path === "/native/approve" || path === "/native/deny") {
-      if (origin !== o.origin) return json(403, { error: "origin_required" });
+      if (site !== "same-origin" && origin !== own) return json(403, { error: "origin_required" });
       const cookie = req.headers.get("cookie");
       const s = o.session(cookie);
       if (!s || s.exp <= t) return json(401, { error: "sign_in_required" });
@@ -73,7 +73,7 @@ export function createNativeLogin(o: Options) {
       if (!p || p.browserCookie || p.denied) return json(410, { error: "expired_or_used" });
       if (path === "/native/deny") p.denied = true;
       else p.browserCookie = cookie!;
-      return json(200, { ok: true }); // Do NOT set a native cookie in the browser.
+      return json(200, { ok: true });
     }
     if (path === "/native/poll" || path === "/native/cancel") {
       const key = typeof body.device_code === "string" && /^[a-f0-9]{64}$/.test(body.device_code) ? body.device_code : "";
@@ -85,16 +85,21 @@ export function createNativeLogin(o: Options) {
       if (p.denied) { pairs.delete(key); return json(403, { error: "access_denied" }); }
       if (!p.browserCookie) return json(202, { status: "pending" });
       const s = o.session(p.browserCookie);
-      pairs.delete(key); // Consume before issuing, including failures.
+      pairs.delete(key);
       if (!s || s.exp <= t || isNativeSession(s) || !s.scopes.includes("worlds:join")) return json(403, { error: "session_expired" });
       const exp = Math.min(s.exp, t + 12 * 3600_000);
-      // the same identity, scopes and worlds as the browser's sign-in: a native client is signed in, not fenced in
       const sid = o.issue({ sub: s.sub, name: s.name, scopes: s.scopes.filter(v => v === "worlds:join" || v === "worlds:spectate"),
         claims: s.claims, exp, native: true });
       const seconds = Math.max(1, Math.floor((exp - t) / 1000));
+      // Secure on an https origin, or when a proxy sends X-Forwarded-Proto: https. With no origin stated (main's https default),
+      // a proxy that sends only the client's address is the TLS front the repo ships (deploy/nginx-show.conf from before its
+      // X-Forwarded-Proto line; deploy-vps.sh never installs nginx). Plain http with neither is a direct request: no Secure, or a
+      // cookie jar drops it over http. An operator's readable http HN_NATIVE_ORIGIN is believed over the guess (a typo is no statement)
+      const stated = own !== "" && (typeof o.origin === "string" || !!process.env.HN_NATIVE_ORIGIN);
+      const proto = req.headers.get("x-forwarded-proto") ?? (!stated && (req.headers.has("x-real-ip") || req.headers.has("x-forwarded-for")) ? "https" : null);
       // world_scope "*" for native clients from before native sessions became ordinary ones, which read a missing scope as one world
       return json(200, { name: s.name, expires_in: seconds, world_scope: "*" }, {
-        "set-cookie": `ew_sess=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${o.origin.startsWith("https:") ? "; Secure" : ""}`,
+        "set-cookie": `ew_sess=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${own.startsWith("https:") || proto === "https" ? "; Secure" : ""}`,
       });
     }
     return json(404, { error: "not_found" });

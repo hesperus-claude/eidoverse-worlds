@@ -1,7 +1,3 @@
-// The LOD distance geometry, in one place. The client decides tiers with it (client/lib/lod_policy.js,
-// client/lib/realize/models.js); the server budgets each LOD against it (server/optimize.ts) — a LOD is built for the
-// closest distance it can be seen from, so the two must never disagree about where that is.
-
 /** Residency radius R = R_BASE + bbox diagonal × DIAG_K (metres): big things stay resident longer. */
 export const R_BASE = 80;
 export const DIAG_K = 4;

@@ -1,31 +1,17 @@
-// glb2vrm — turn a rigged humanoid GLB (Tripo-style skeleton) into a VRM 1.0
-// avatar the eidoverse-worlds client can wear.
-//
-// VRM 1.0 is just glTF + a VRMC_vrm extension (humanoid bone map + meta), so
-// no geometry pipeline is needed: we edit the JSON chunk in place. Three real
-// transformations happen along the way:
-//
-//  1. T-pose: VRMA retargeting assumes a T-pose rest. Tripo exports A-pose.
-//     We rotate rest joints (upperarm→forearm→hand chain to ±X, thigh→calf
-//     to -Y) while KEEPING inverse bind matrices — the mesh re-poses with the
-//     skeleton, which is exactly the point.
-//  2. Scale: Tripo models are ~1m tall. We bake a uniform scale on the
-//     Armature (an ancestor of all skin joints, so the skinned mesh follows).
-//  3. Facing: VRM 1.0 avatars face +Z. We measure forward from the foot→toe
-//     direction and bake a 180° yaw on the Armature if needed.
-//
+// Used outside this repo: Orrery's avatar push runs this file by path; move it only together with Orrery.
+// glb2vrm — turn a rigged humanoid GLB (Tripo-style skeleton) into a VRM 1.0 avatar the client can wear.
+// VRM 1.0 is glTF + a VRMC_vrm extension, so this edits the JSON chunk in place (normalizing rewrites the BIN's inverse bind matrices). Three transformations:
+//  1. T-pose: Tripo exports A-pose; rest joints are rotated while inverse bind matrices are kept, so the mesh follows.
+//  2. Scale: a uniform scale baked on the Armature (an ancestor of every skin joint).
+//  3. Facing: VRM avatars face +Z; forward is measured from foot→toe and a yaw baked on the Armature if needed.
 // Usage:
-//   bun tools/glb2vrm.ts input.glb --name cosplay [--height 1.65]
-//     [--head-pitch -20] [--out path]
-//   bun tools/glb2vrm.ts anything.{glb,vrm} --measure   # just report pose/facing
-//
-// Bone names are Tripo's (Hip/Pelvis/Spine01/L_Upperarm/...). Extend TRIPO_MAP
-// for other generators.
+//   bun tools/glb2vrm.ts input.glb --name cosplay [--height 1.65] [--head-pitch -20] [--out path]
+//   bun tools/glb2vrm.ts <input.glb or input.vrm> --measure   # just report pose/facing (a Tripo rig, or a VRM 1.0)
+// Bone names are Tripo's (Hip/Pelvis/Spine01/L_Upperarm/...). Another generator needs more than TRIPO_MAP: the forward
+// measure, T-pose chains and head pitch below name Tripo bones directly.
 
 import * as THREE from "../client/node_modules/three/src/Three.js";
 import { resolve, join, basename } from "node:path";
-
-// ------------------------------------------------------------------ GLB I/O
 
 function parseGLB(buf: ArrayBuffer) {
   const dv = new DataView(buf);
@@ -59,7 +45,7 @@ function writeGLB(json: any, bin: Uint8Array | null): Uint8Array {
   dv.setUint32(off, jsonBytes.length + jsonPad, true);
   dv.setUint32(off + 4, 0x4e4f534a, true);
   out.set(jsonBytes, off + 8);
-  out.fill(0x20, off + 8 + jsonBytes.length, off + 8 + jsonBytes.length + jsonPad); // pad w/ spaces
+  out.fill(0x20, off + 8 + jsonBytes.length, off + 8 + jsonBytes.length + jsonPad);
   off += 8 + jsonBytes.length + jsonPad;
   if (bin) {
     dv.setUint32(off, bin.length + binPad, true);
@@ -68,8 +54,6 @@ function writeGLB(json: any, bin: Uint8Array | null): Uint8Array {
   }
   return out;
 }
-
-// --------------------------------------------------------------- node math
 
 type G = any;
 
@@ -91,7 +75,6 @@ function localMatrix(n: any): THREE.Matrix4 {
   return new THREE.Matrix4().compose(t, q, s);
 }
 
-/** World matrices for every node, composed from the scene roots. */
 function worldMatrices(g: G): THREE.Matrix4[] {
   const W: THREE.Matrix4[] = new Array(g.nodes.length);
   const walk = (idx: number, parent: THREE.Matrix4) => {
@@ -109,14 +92,12 @@ const rotOf = (m: THREE.Matrix4) => {
   return q;
 };
 
-/** Rotate `bone` (rest pose) so the world direction bone→child becomes
- *  `target`. Inverse bind matrices stay untouched: the mesh re-poses. */
 function alignBone(g: G, boneName: string, childName: string, target: THREE.Vector3) {
   const bi = nodeByName(g, boneName);
   const ci = nodeByName(g, childName);
   const W = worldMatrices(g);
   const seg = posOf(W[ci]).sub(posOf(W[bi]));
-  if (seg.length() < 1e-6) return 0; // degenerate (co-located pivot bones)
+  if (seg.length() < 1e-6) return 0;
   const dir = seg.normalize();
   const tgt = target.clone().normalize();
   const angle = THREE.MathUtils.radToDeg(dir.angleTo(tgt));
@@ -125,25 +106,24 @@ function alignBone(g: G, boneName: string, childName: string, target: THREE.Vect
   const pi = parentOf(g, bi);
   const Rp = pi >= 0 ? rotOf(W[pi]) : new THREE.Quaternion();
   const qLocal = new THREE.Quaternion(...(g.nodes[bi].rotation ?? [0, 0, 0, 1]));
-  // R_world = Rp * qLocal ; want qCorr * R_world ⇒ qLocal' = Rp⁻¹·qCorr·Rp·qLocal
   const qNew = Rp.clone().invert().multiply(qCorr).multiply(Rp).multiply(qLocal);
   g.nodes[bi].rotation = qNew.toArray();
   return angle;
 }
 
-/** Forward = horizontal component of foot→toe, averaged over both feet. */
-function measureForward(g: G, footL: string, toeL: string, footR: string, toeR: string) {
+const nodeOf = (g: G, k: string | number) => (typeof k === "number" ? k : nodeByName(g, k));
+
+function measureForward(g: G, footL: string | number, toeL: string | number, footR: string | number, toeR: string | number) {
   const W = worldMatrices(g);
   const f = new THREE.Vector3();
   for (const [foot, toe] of [[footL, toeL], [footR, toeR]]) {
-    const d = posOf(W[nodeByName(g, toe)]).sub(posOf(W[nodeByName(g, foot)]));
+    const d = posOf(W[nodeOf(g, toe)]).sub(posOf(W[nodeOf(g, foot)]));
     d.y = 0;
     f.add(d.normalize());
   }
   return f.normalize();
 }
 
-/** Mutable float view over an accessor's data in the BIN chunk. */
 function accessorFloats(g: G, bin: Uint8Array, accIdx: number, comps: number): Float32Array {
   const acc = g.accessors[accIdx];
   const bv = g.bufferViews[acc.bufferView];
@@ -152,13 +132,9 @@ function accessorFloats(g: G, bin: Uint8Array, accIdx: number, comps: number): F
   return new Float32Array(bin.buffer, off, acc.count * comps);
 }
 
-/** VRM requires a NORMALIZED skeleton: humanoid bone nodes with zero rest
- *  rotation (world-aligned axes). Animation retargeting writes rotations that
- *  assume identity rest — on a rig with rotated rest bones (Tripo: every
- *  joint, plus a -90°X Z-up root) the result is a scrambled heap. So: zero
- *  every joint's rotation, turn locals into world-space translation deltas,
- *  and fold the old orientations into the inverse bind matrices. The rendered
- *  rest pose is unchanged; the bone axes become what VRM expects. */
+/** VRM requires a normalized skeleton: humanoid bones with zero rest rotation. Zero every joint's rotation, turn locals
+ *  into world-space translation deltas and fold the old orientations into the inverse bind matrices: the rendered rest
+ *  pose is unchanged, the bone axes become what VRM (and VRMA retargeting) expects. */
 function normalizeSkeleton(g: G, bin: Uint8Array, rootName: string) {
   const rootIdx = nodeByName(g, rootName);
   const W = worldMatrices(g);
@@ -184,8 +160,6 @@ function normalizeSkeleton(g: G, bin: Uint8Array, rootName: string) {
   }
 }
 
-// ------------------------------------------------------- Tripo → VRM bones
-
 const TRIPO_MAP: Record<string, string> = {
   hips: "Hip",
   spine: "Spine01",
@@ -210,20 +184,9 @@ const TRIPO_MAP: Record<string, string> = {
   rightToes: "R_ToeBase",
 };
 
-// Digits are OPTIONAL: many rigs have no finger bones, and TRIPO_MAP is checked
-// with fail-fast nodeByName, so these cannot live in it. Any entry whose bone is
-// missing is simply skipped.
-//
-// Worth mapping, because ammodoll.js ports the source's finger springs and
-// tendon coupling and asks for these exact joints — without them a rig with a
-// full hand rig arrives with no finger physics at all.
-//
-// Tripo's naming, and two traps in it:
-//   *0 is the METACARPAL. VRM has a slot for the thumb's and NOT for the other
-//      fingers — which matches the source rig's own choice to keep metacarpals
-//      fused to the hand body. So Index0/Middle0/Ring0/Pinky0 are deliberately
-//      unmapped, and Index1 is the PROXIMAL.
-//   VRM says "Little" where Tripo says "Pinky".
+// Finger bones are optional (many rigs have none), so they live outside the fail-fast TRIPO_MAP; a missing one is skipped.
+// ammodoll.js asks for these exact joints for finger physics. Tripo's *0 is the metacarpal: VRM has a slot for the
+// thumb's only, so Index0/Middle0/Ring0/Pinky0 stay unmapped and Index1 is the proximal. VRM says "Little" for "Pinky".
 const TRIPO_DIGITS: Record<string, string> = (() => {
   const m: Record<string, string> = {};
   for (const [vrmSide, t] of [["left", "L"], ["right", "R"]] as const) {
@@ -240,8 +203,6 @@ const TRIPO_DIGITS: Record<string, string> = (() => {
   return m;
 })();
 
-// ------------------------------------------------------------------- main
-
 const argv = Bun.argv.slice(2);
 const input = argv.find((a) => !a.startsWith("--"));
 if (!input) {
@@ -256,18 +217,39 @@ const has = (n: string) => argv.includes(`--${n}`);
 
 const { json: g, bin } = parseGLB(await Bun.file(input).arrayBuffer());
 
+if (!g.extensions?.VRMC_vrm) {
+  const nodeNames = ((g.nodes ?? []) as any[]).map((n) => n?.name ?? "");
+  if (nodeNames.some((n) => /^mixamorig/i.test(n))) {
+    console.error(
+      `${basename(input)}: Mixamo rig detected (mixamorig-prefixed joints). ` +
+        `Mixamo rigs are not currently supported: this converter assumes Tripo ` +
+        `bone names, A-pose rest, and Tripo skeleton structure throughout. ` +
+        `Rerig using Tripo humanoid.`,
+    );
+    process.exit(1);
+  }
+  const missing = Object.values(TRIPO_MAP).filter((b) => !nodeNames.includes(b));
+  if (missing.length) {
+    console.error(
+      `${basename(input)}: missing bones ${missing.join(", ")}: not a Tripo rig? ` +
+        `This converter accepts Tripo humanoid naming (Hip/Spine01/L_Upperarm/...).`,
+    );
+    process.exit(1);
+  }
+}
+
 if (has("measure")) {
-  // Report conventions of any glb/vrm — used to sanity-check against library avatars.
   const v1 = g.extensions?.VRMC_vrm;
   const bones = v1?.humanoid?.humanBones;
-  const name = (k: string) => (bones ? g.nodes[bones[k].node].name : TRIPO_MAP[k]);
-  const fwd = measureForward(g, name("leftFoot"), name("leftToes"), name("rightFoot"), name("rightToes"));
+  const node = (k: string) => (bones ? bones[k].node as number : nodeByName(g, TRIPO_MAP[k]));
+  const toeless = !!bones && !(bones.leftToes && bones.rightToes);
+  const fwd = toeless ? null : measureForward(g, node("leftFoot"), node("leftToes"), node("rightFoot"), node("rightToes"));
   const W = worldMatrices(g);
-  const headY = posOf(W[nodeByName(g, name("head"))]).y;
-  const hipsY = posOf(W[nodeByName(g, name("hips"))]).y;
-  const lHand = posOf(W[nodeByName(g, name("leftHand"))]);
+  const headY = posOf(W[node("head")]).y;
+  const hipsY = posOf(W[node("hips")]).y;
+  const lHand = posOf(W[node("leftHand")]);
   console.log(`${basename(input)}  vrm1=${!!v1}`);
-  console.log(`  forward (foot→toe): [${fwd.toArray().map((x) => x.toFixed(2))}]`);
+  console.log(fwd ? `  forward (foot→toe): [${fwd.toArray().map((x) => x.toFixed(2))}]` : "  forward (foot→toe): not measured without both toe bones (VRM 1.0 faces +Z by spec)");
   console.log(`  head Y ${headY.toFixed(2)}  hips Y ${hipsY.toFixed(2)}  leftHand [${lHand.toArray().map((x) => x.toFixed(2))}]`);
   process.exit(0);
 }
@@ -276,29 +258,17 @@ const name = flag("name") ?? basename(input).replace(/\.(glb|vrm)$/, "");
 const targetHeight = Number(flag("height") ?? 1.65);
 const out = flag("out") ?? join(import.meta.dir, "..", "assets", "opt", "eidoverse", "assets", "vrms", `${name}.vrm`);
 
-for (const vrmBone of Object.values(TRIPO_MAP)) nodeByName(g, vrmBone); // fail fast on unknown rigs
-
-// Facing quadrant, measured ONCE before any pose surgery and reused by both
-// the T-pose step (its side axes are facing-relative!) and the final yaw bake.
-// Tripo rigs often face +X; T-posing their arms to world ±X would bake them
-// front/back — the one-arm-forward-one-arm-back bug.
 const FACE_YAW: Record<string, number> = { "+z": 0, "-z": Math.PI, "+x": Math.PI / 2, "-x": -Math.PI / 2 };
 const faceFlag = flag("face")?.toLowerCase();
 if (faceFlag !== undefined && !(faceFlag in FACE_YAW)) throw new Error("--face must be one of +z -z +x -x");
 const fwdMeasured = measureForward(g, "L_Foot", "L_ToeBase", "R_Foot", "R_ToeBase");
 const rawYaw = faceFlag !== undefined ? FACE_YAW[faceFlag] : Math.atan2(fwdMeasured.x, fwdMeasured.z);
-const faceYaw = (Math.round(rawYaw / (Math.PI / 2)) * Math.PI) / 2; // snapped: models are axis-aligned
+const faceYaw = (Math.round(rawYaw / (Math.PI / 2)) * Math.PI) / 2;
 const fwdAxis = new THREE.Vector3(Math.sin(faceYaw), 0, Math.cos(faceYaw));
-const leftAxis = new THREE.Vector3(fwdAxis.z, 0, -fwdAxis.x); // up × forward
+const leftAxis = new THREE.Vector3(fwdAxis.z, 0, -fwdAxis.x);
 
-// -- 1. T-pose. Side axes are relative to the measured facing; left is
-// wherever the left leg lives along that axis (don't assume anything).
 if (!has("no-tpose")) {
   const W = worldMatrices(g);
-  // Compare the two sides to each other instead of to the scene origin. Some
-  // scans (Sydney in particular) have the whole armature translated sideways,
-  // so both thighs can have the same world-side sign even though the rig
-  // itself is not mirrored.
   const dThigh = posOf(W[nodeByName(g, "L_Thigh")]).clone()
     .sub(posOf(W[nodeByName(g, "R_Thigh")]));
   const leftSign = Math.sign(dThigh.dot(leftAxis)) || 1;
@@ -307,12 +277,6 @@ if (!has("no-tpose")) {
   const DOWN = new THREE.Vector3(0, -1, 0);
   const UP = new THREE.Vector3(0, 1, 0);
   const fixes: [string, string, THREE.Vector3][] = [
-    // Torso first: scanned figures keep their stance (fashion-mannequin
-    // S-posture = shoulders ~10cm behind hips). Clip rotations are absolute
-    // and can't move where the shoulder SOCKETS are — a leaned-back chest
-    // makes every animation put the hands inside the lower back. Stack the
-    // spine chain vertical so shoulders sit neutrally above the hips, THEN
-    // pose the limbs relative to that.
     ["Waist", "Spine01", UP], ["Spine01", "Spine02", UP],
     ["Spine02", "NeckTwist01", UP], ["NeckTwist01", "NeckTwist02", UP],
     ["NeckTwist02", "Head", UP],
@@ -327,18 +291,12 @@ if (!has("no-tpose")) {
   }
 }
 
-// -- 1.5. Normalize the skeleton (VRM hard requirement — see docstring).
 if (!has("no-normalize")) {
   if (!bin) throw new Error("no BIN chunk — cannot rewrite inverse bind matrices");
   normalizeSkeleton(g, bin, "Armature");
   console.log("  normalized: joint rotations zeroed, orientations folded into IBMs");
 }
 
-// Some generated characters have a neutral mesh pose with the face pitched
-// toward the floor even though their neck joint chain is already vertical.
-// A small rotation on the unmapped NeckTwist02 joint re-poses that character's
-// head without changing shared VRMA clips or the humanoid mapping. Apply this
-// after normalization so the offset remains part of the avatar's neutral pose.
 const headPitch = Number(flag("head-pitch") ?? 0);
 if (!Number.isFinite(headPitch)) throw new Error("--head-pitch must be a number");
 if (headPitch !== 0) {
@@ -352,12 +310,9 @@ if (headPitch !== 0) {
   console.log(`  posture: head pitch ${headPitch.toFixed(1)}° on NeckTwist02`);
 }
 
-// -- 2 + 3. Scale + facing, baked on the Armature (ancestor of all joints).
 if (!has("no-scale")) {
   const W = worldMatrices(g);
   const headY = posOf(W[nodeByName(g, "Head")]).y;
-  // True height = mesh bounds when available (includes hair/hat; robust to
-  // stylized rigs whose head bone sits low), else head bone + a crown fudge.
   let meshMaxY = 0;
   for (const m of g.meshes ?? []) for (const p of m.primitives) {
     const max = g.accessors[p.attributes.POSITION]?.max;
@@ -365,9 +320,6 @@ if (!has("no-scale")) {
   }
   const height = Math.max(headY * 1.08, meshMaxY);
   const scale = targetHeight / height;
-  // Facing was measured (or overridden via --face) BEFORE the T-pose surgery;
-  // faceYaw is the model's yaw away from +Z, snapped to a quadrant. Bake the
-  // correction on the Armature so the avatar faces +Z (VRM 1.0).
   const armIdx = nodeByName(g, "Armature");
   const arm = g.nodes[armIdx];
   if (arm.matrix) throw new Error("Armature uses matrix transform — unexpected for Tripo");
@@ -381,7 +333,6 @@ if (!has("no-scale")) {
   console.log(`  height ${height.toFixed(2)}m → ×${scale.toFixed(3)} = ${targetHeight}m; forward [x=${fwdMeasured.x.toFixed(2)}, z=${fwdMeasured.z.toFixed(2)}]${faceYaw !== 0 ? ` → yawed ${-yawDeg.toFixed(0)}° to +Z` : " (already +Z)"}`);
 }
 
-// -- 4. VRMC_vrm extension.
 g.extensionsUsed = [...new Set([...(g.extensionsUsed ?? []), "VRMC_vrm"])];
 g.extensions = g.extensions ?? {};
 g.extensions.VRMC_vrm = {
@@ -397,9 +348,7 @@ g.extensions.VRMC_vrm = {
     modification: "allowModification",
   },
   humanoid: {
-    // Trust geometry, not bone names: some rigs come out mirrored (L_* bones
-    // on the -X side). VRM left = +X when facing +Z; binding a "left" clip
-    // track to a -X arm rotates it the wrong way (the arms-to-the-sky bug).
+    // trust geometry, not bone names: some rigs come out mirrored (L_* bones on -X), and VRM left = +X when facing +Z
     humanBones: (() => {
       const W = worldMatrices(g);
       const leftLegX = posOf(W[nodeByName(g, TRIPO_MAP.leftUpperLeg)]).x;

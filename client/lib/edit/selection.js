@@ -1,32 +1,16 @@
-// selection — the editor's ONE selection (C6, 2026-10-12; review S2-1 / debt #7).
-//
-// Before this, six modules each held a piece of it (scenegraph's `selected` as the declared
-// truth, build.js's `selected` reconciled to it every frame, editpanels' `extra` set plus
-// `worldSel`/`envFocus`, structure_ui's `selectedId`), and an `extending` flag existed so the
-// `sg:selected` a re-primary emitted mid-change would not clear the set it was changing.
-//
-// Now: `{ ids, kind }`, ids ordered with the PRIMARY first; one 'selection' bus event per change,
-// carrying the new state, and none for a no-op. Nothing here knows whether an id exists — callers
-// that need a live thing check `entities` first — so it is headless and has no three.
-//
-//   kind: 'things' (placed entities) | 'world' (the @world entity) | 'env:<key>' (the world with
-//         one environment card in focus) | null when empty
-//
-// scenegraph.sceneSelected() and editpanels.selection() remain as thin adapters over this
-// (client-check names them); they are the 'things' view of the store.
 import { bus } from '../base.js';
 
 let ids = [];
 let kind = null;
-let act = null;   // the ACTIVE id: the last one clicked (R, gym 10-17 20:39). null = the primary stands in
-let gen = 0;      // bumped on every change: a selection made later (when an async reply lands) checks it hasn't moved
+let act = null;
+let gen = 0;
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const dedupe = (list) => { const out = []; for (const id of list ?? []) if (id != null && !out.includes(id)) out.push(id); return out; };
 
 function commit(next, k, a = act) {
   const nk = next.length ? k : null;
-  const na = a != null && a !== next[0] && next.includes(a) ? a : null;   // the primary as active is the default: stored as null, so it is no change
+  const na = a != null && a !== next[0] && next.includes(a) ? a : null;
   if (nk === kind && same(next, ids) && na === act) return false;
   ids = next; kind = nk; act = na; gen++;
   bus.emit('selection', selection());
@@ -54,12 +38,12 @@ export function extend(list, k = 'things') {
   if (!add.length) return false;
   return commit(kind === k || kind === null ? [...ids, ...add] : add, k);
 }
-/** A Ctrl/Shift-click: add it if absent, take it out if present. Taking the primary out promotes
- *  the next id and keeps the rest — one event, which is the whole reason this module exists. */
+/** A Ctrl/Shift-click: add it if absent, take it out if present. Taking the primary out promotes the next id and
+ *  keeps the rest, in one event. */
 export function toggle(id, k = 'things') {
   if (id == null) return false;
   if (kind !== null && kind !== k) return set([id], k);
-  return ids.includes(id) ? commit(ids.filter((x) => x !== id), k) : commit([...ids, id], k, id);   // an add is the one clicked: active
+  return ids.includes(id) ? commit(ids.filter((x) => x !== id), k) : commit([...ids, id], k, id);
 }
 export function clear() { return commit([], null, null); }
 

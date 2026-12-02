@@ -1,0 +1,101 @@
+import { bus } from '../base.js';
+
+const KEY = 'eido.audio.prefs';
+const DEFAULTS = { recvVoice: false, volVoices: 1, volWorld: 1, volTts: 1, sttConsent: null,
+  micFloor: 0.12,
+  pttMode: false };
+
+let prefs = { ...DEFAULTS };
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) prefs = { ...DEFAULTS, ...JSON.parse(raw) };
+} catch { }
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private mode */ } };
+
+export const VOICE_FULL_M = 3, VOICE_SILENT_M = 20;
+
+export const audioPrefs = () => ({ ...prefs });
+export const receivingVoice = () => prefs.recvVoice;
+export const volumeFor = (cat) => (
+  cat === 'world' ? prefs.volWorld : cat === 'tts' ? prefs.volTts : prefs.volVoices);
+
+export function setReceiveVoice(on) {
+  const next = !!on;
+  if (next === prefs.recvVoice) return prefs.recvVoice;
+  prefs.recvVoice = next; save();
+  bus.emit('audio:receive', next);
+  return next;
+}
+
+let hushed = false;
+export const isHushed = () => hushed;
+export function setHush(on) {
+  const next = !!on;
+  if (next === hushed) return hushed;
+  hushed = next;
+  bus.emit('audio:hush', hushed);
+  return hushed;
+}
+
+export function setVolume(cat, v) {
+  const n = Math.max(0, Math.min(1, Number(v) || 0));
+  if (cat === 'world') prefs.volWorld = n;
+  else if (cat === 'tts') prefs.volTts = n;
+  else prefs.volVoices = n;
+  save();
+  bus.emit('audio:volume', { cat, value: n });
+  return n;
+}
+
+export const pttMode = () => !!prefs.pttMode;
+export function setPttMode(on) {
+  const next = !!on;
+  if (next === prefs.pttMode) return prefs.pttMode;
+  prefs.pttMode = next; save();
+  bus.emit('audio:ptt', next);
+  return next;
+}
+
+export const micFloor = () => prefs.micFloor;
+export function setMicFloor(v) {
+  prefs.micFloor = Math.max(0, Math.min(0.2, Number(v) || 0));
+  save();
+  bus.emit('audio:micfloor', prefs.micFloor);
+  return prefs.micFloor;
+}
+
+// ---- STT consent -----------------------------------------------------------
+// SpeechRecognition ships audio to a vendor endpoint, so STT needs its own explicit, revocable
+// consent, never assumed from the mic toggle.
+export const sttConsented = () => prefs.sttConsent === true;
+const sttAsked = () => prefs.sttConsent !== null && prefs.sttConsent !== undefined;
+export function setSttConsent(on) {
+  prefs.sttConsent = !!on; save();
+  bus.emit('audio:stt-consent', prefs.sttConsent);
+  return prefs.sttConsent;
+}
+
+/** Ask once; a remembered answer, yes or no, is returned without asking again (the audio panel
+ *  is where it changes). */
+export async function ensureSttConsent(ask = defaultAsk) {
+  if (sttAsked()) return prefs.sttConsent === true;
+  const yes = await ask();
+  setSttConsent(yes);
+  return prefs.sttConsent === true;
+}
+
+function defaultAsk() {
+  return Promise.resolve(confirm(
+    'Turn on speech-to-text?\n\n' +
+    'Your microphone audio will be sent to your browser vendor\'s speech ' +
+    'service (a third party outside this world) to be transcribed. The text ' +
+    'is then posted as your chat message and stored in the world log.\n\n' +
+    'Voice chat itself does NOT require this — you can talk without it.',
+  ));
+}
+
+const gateThresholdDb = () => -60 + Math.min(1, Math.max(0, prefs.micFloor / 0.2)) * 60;
+
+/** Same threshold as a linear amplitude, for comparing against an RMS reading. */
+export const gateThreshold = () => Math.pow(10, gateThresholdDb() / 20);

@@ -1,0 +1,1068 @@
+import { THREE, scene, sun, hemi, renderer, camera } from '../core.js';
+const SHADOW_DEBUG_FILL = CONFIG.params.has('shadowdebug') ? 0.2 : 1;
+import { report, bus, tee, teeNow, CONFIG } from '../base.js';
+import { serverNow } from '../serverclock.js';
+import { loadEidoModule, primeFiles, listLibrary, fetchBytes } from '../assets.js';
+import { markPhase } from '../boot.js';
+import { bandCuts, bandedBakeRender, bakeGeneration } from './sky_baked.js';
+import { bakedDomeObject } from './sky_baked.js';
+import { BAKE_INTERCEPT, attachBakedDome, detachBakedDome, updateBakedDome, bakedActive, requestBake, holdLiveDomes, releaseLiveDomes, liveDomesHeld, takeHeldDomes,
+  envTexture, adoptEnvironment, whenBakeReady, bakedRefreshing } from './sky_baked.js';
+import { beginWork } from '../render/loadwork.js';
+import { makeSwapChain, SHOWN_UNKNOWN } from './sky_swapchain.js';
+import { serializeBakes as serializeBakesWith, BAKE_GUARD, BAKE_AFTER, BAKE_HELD } from './sky_bakelock.js';
+import { showInterimSky, interimSkyObject, updateInterimSky, hideInterimSky, interimSkyShown } from './sky_interim.js';
+import { busy as loadingBusy } from '../render/framebudget.js';
+import { bootDone } from '../boot.js';
+import { setDayness, releaseForeignLights } from '../render/lightrig.js';
+import { warm, P_AMBIENT } from '../render/warmqueue.js';
+import { WEATHERS, CLOUDS, effectiveSky, hoursAt, skyTicks } from '../../../shared/forecast.js';
+import { claimUnowned, releaseHook } from '../render/autohooks.js';
+import { rainSurfaceAt } from '../terrain.js';
+
+// the environment exists from the first frame (black) so every material's lighting graph is born with its env branch;
+// flipping null→texture later would recompile every PBR material. Bakes change the content, never the object.
+scene.environment = envTexture();
+
+let impl = null;
+let skyApi = null;
+let skyInner = null;
+let skyMesh = null;
+// the skymesh-path fill light is born eagerly: a light appearing later recompiles every lit material
+const fillLight = new THREE.DirectionalLight(0xffffff, 0);
+scene.add(fillLight);
+let clock = null;
+let currentWorld = null;
+
+export const skyArgs = () => clock?.args ?? {};
+export const skyImpl = () => impl;
+export const SKY_QUALITY = ['balanced', 'high'];
+let chosenQuality = null;
+export const skyQuality = () => { if (chosenQuality) return chosenQuality; try { return localStorage.getItem('ew-sky-quality') === 'high' ? 'high' : 'balanced'; } catch { return 'balanced'; } };
+export function setSkyQuality(q) { chosenQuality = q === 'high' ? 'high' : 'balanced'; try { localStorage.setItem('ew-sky-quality', chosenQuality); } catch { } }
+/** The sky-owned scene roots, for the perf diagnostics' cost attribution. Read-only. */
+export const skyOwnedObjects = () => skyOwned ?? [];
+const hiddenForWater = new Map();
+export function hideSkyForWater(hide) {
+  if (hide) { for (const o of [skyMesh, ...(skyOwned ?? []), bakedDomeObject(), interimSkyObject()]) if (o && !hiddenForWater.has(o)) { hiddenForWater.set(o, o.visible); o.visible = false; } }
+  else { for (const [o, v] of hiddenForWater) o.visible = v; hiddenForWater.clear(); }
+}
+/** 0 at night → 1 at noon. Lamps and other night-aware things read this. */
+export let dayness = 1;
+
+export const CLOUD_QUALITY = ['off', 'low', 'medium', 'high'];
+const QUALITY_OPTS = {
+  off: { cloudPasses: 1 },
+  low: {},
+  medium: {},
+  high: {},
+};
+if (localStorage.getItem('ew-cloud-quality') === 'live') localStorage.setItem('ew-cloud-quality', 'high');
+// Baked-tier bake parameters ('high' is the live march). bakeEnv keys its cached graph on (W, H, passes), so a changed
+// value rebuilds the march pipeline. intervalMs is the crossfade cadence. The bake is banded, so a bigger equirect
+// costs bake latency, not frame rate.
+const BAKED_TIERS = {
+  off: { width: 1024, height: 512, cloudPasses: 1, intervalMs: 12000 },
+  low: { width: 2048, height: 1024, cloudPasses: 3, intervalMs: 12000 },
+  medium: { width: 4096, height: 2048, cloudPasses: 8, intervalMs: 9000 },
+};
+const bakeOpts = () => {
+  const { width, height, cloudPasses } = BAKED_TIERS[cloudQuality] ?? {};
+  // 'off' bakes no cloud branch whatever the weather (the engine respells the preset under storm/rain/overcast)
+  return width ? { width, height, cloudPasses, ...(cloudQuality === 'off' ? { includeClouds: false } : {}) } : {};
+};
+let cloudQuality = localStorage.getItem('ew-cloud-quality') ?? 'medium';
+const BAND_BUDGET = 0.4e6;
+export const getCloudQuality = () => cloudQuality;
+
+let xrPresenting = false;
+let xrCappedFrom = null;
+const CAP_FROM = 'high', CAP_TO = 'medium';
+const vrCapApplies = () => xrPresenting && !!renderer.backend?.isWebGLBackend;
+// No sky rebuild while presenting: it can hold the GPU long enough to trip the driver watchdog and lose the session.
+// A quality flip or a sky-world switch waits for the exit; the world's own sky changes still apply.
+let heldQuality = null;
+let heldRebuild = false;
+/** What the headset is holding back, for the probe and the debug panel: { quality, rebuild } or null. */
+export const skyHeld = () => (heldQuality || heldRebuild ? { quality: heldQuality, rebuild: heldRebuild } : null);
+let attachFailedFor = null;
+let bakeRetriedFor = null;
+let headsetGradient = false;
+function holdLiveInHeadset() {
+  if (!xrPresenting || !BAKED_TIERS[cloudQuality] || cloudQuality === 'off' || bakedActive() || attachFailedFor === skyApi) return;
+  if (holdLiveDomes(skyApi, 'in a headset until the baked dome is ready') && !interimSkyShown()) { showInterimSky(skyInner?.uniforms); headsetGradient = true; }
+}
+let capWait = null;
+const clearCapWait = () => { capWait?.off?.(); clearTimeout(capWait?.tm); capWait = null; };
+bus.on('xr:state', (on) => {
+  xrPresenting = !!on;
+  clearCapWait();
+  if (on) { headsetGradient = false; holdLiveInHeadset(); }
+  else if (!interimFor) {
+    releaseLiveDomes();
+    if (headsetGradient && !swapping && !building) hideInterimSky();
+  }
+  headsetGradient = headsetGradient && !!on;
+  if (!on && (heldQuality || heldRebuild) && !xrCappedFrom) {
+    const q = heldQuality, w = heldRebuild; heldQuality = null; heldRebuild = false;
+    tee(`[sky] VR exit: applying the sky change held during the session (${[q && `clouds → ${q}`, w && 'sky world'].filter(Boolean).join(', ')})`);
+    const done = q ? setCloudQuality(q, { persist: false }).catch((e) => report('sky held change (exit)', e)) : Promise.resolve();
+    if (w) applyHeldWorldWhenUp(done);
+    return;
+  }
+  const heldWorld = !on && heldRebuild && !!xrCappedFrom;
+  if (!on) { heldQuality = null; heldRebuild = false; }
+  if (on && vrCapApplies() && (pendingTier ?? cloudQuality) === CAP_FROM) {
+    xrCappedFrom = CAP_FROM;
+    if (pendingTier === CAP_FROM) pendingTier = CAP_TO === cloudQuality ? null : CAP_TO;
+    tee(`[sky] VR on WebGL: clouds capped ${CAP_FROM} → ${CAP_TO} (baked) for the session (the saved choice stays ${CAP_FROM})`);
+    bus.emit('cloud-cap', { from: CAP_FROM, to: CAP_TO });
+    const w = capWait = { off: null, tm: 0 };
+    const go = () => { if (capWait !== w) return; clearCapWait(); if (!xrPresenting || xrCappedFrom !== CAP_FROM) return;
+      setCloudQuality(CAP_TO, { persist: false, capFlip: true }).catch((e) => report('sky VR cap', e));
+      holdLiveInHeadset();
+    };
+    w.off = bus.on('xr:curtain-shown', go); w.tm = setTimeout(go, 4000);
+  } else if (!on && xrCappedFrom) {
+    const back = xrCappedFrom; xrCappedFrom = null;
+    tee(`[sky] VR exit: clouds back to ${back}`);
+    bus.emit('cloud-cap', null);
+    setCloudQuality(back, { persist: false }).catch((e) => report('sky VR cap (exit)', e))
+      .then(() => { if (heldWorld) applyHeldWorldWhenUp(Promise.resolve()); });
+  }
+});
+
+function applyHeldWorldWhenUp(after) {
+  after.then(() => whenSkyUp()).then(() => {
+    if (xrPresenting) { heldRebuild = true; return; }
+    tee('[sky] VR exit: applying the sky world held during the session'); skyBuilds = 0; if (clock) render();
+  });
+}
+/** The VR cap in force, for the sky panel's note: { from, to } or null. */
+export const cloudCap = () => (xrCappedFrom ? { from: xrCappedFrom, to: CAP_TO } : null);
+/** What the person chose (a settings row shows this), not the level the VR cap is running meanwhile. */
+export const getCloudChoice = () => xrCappedFrom ?? heldQuality ?? pendingTier ?? cloudQuality;
+export const skyInXR = () => xrPresenting;
+
+let phaseLog = null;
+function phase(name) {
+  if (!phaseLog) return;
+  const now = performance.now();
+  phaseLog.marks.push([name, now]);
+}
+function beginPhases(why) {
+  const obs = typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')
+    ? new PerformanceObserver((l) => { for (const e of l.getEntries()) phaseLog?.long.push([e.startTime, e.duration]); }) : null;
+  try { obs?.observe({ type: 'longtask', buffered: false }); } catch { }
+  phaseLog = { why, t0: performance.now(), marks: [], long: [], obs };
+}
+function endPhases() {
+  const L = phaseLog; if (!L) return; phaseLog = null;
+  L.obs?.disconnect();
+  const pts = [['start', L.t0], ...L.marks, ['end', performance.now()]];
+  const parts = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [name, t] = pts[i], t0 = pts[i - 1][1];
+    const lt = L.long.filter(([s0]) => s0 >= t0 && s0 < t);
+    const blk = lt.reduce((a, [, d]) => a + d, 0), mx = lt.reduce((a, [, d]) => Math.max(a, d), 0);
+    parts.push(`${name} ${(t - t0).toFixed(0)}ms${lt.length ? ` (long ${lt.length}×, ${blk.toFixed(0)}ms, max ${mx.toFixed(0)})` : ''}`);
+  }
+  const all = L.long.reduce((a, [, d]) => a + d, 0);
+  tee(`[sky] rebuild (${L.why}): ${parts.join(' | ')} — main thread blocked ${all.toFixed(0)}ms total${L.obs ? '' : ' (no longtask API)'}`);
+}
+
+export async function setCloudQuality(level, { persist = true, capFlip = false } = {}) {
+  if (!CLOUD_QUALITY.includes(level)) return;
+  if (level === CAP_FROM && vrCapApplies()) {
+    xrCappedFrom = CAP_FROM;
+    if (persist) localStorage.setItem('ew-cloud-quality', level);
+    tee(`[sky] VR on WebGL: ${CAP_FROM} clouds held at ${CAP_TO} (baked) until exit`);
+    bus.emit('cloud-cap', { from: CAP_FROM, to: CAP_TO });
+    level = CAP_TO;
+    persist = false;
+  }
+  else if (persist && xrPresenting && xrCappedFrom) { xrCappedFrom = null; bus.emit('cloud-cap', null); }
+  if (persist) localStorage.setItem('ew-cloud-quality', level);
+  if (persist && level === 'off' && cloudsOffByLimit) { cloudsOffByLimit = false; bus.emit('sky-state'); }
+  if (level === cloudQuality) { heldQuality = null; if (pendingTier) { pendingTier = null; tee(`[sky] queued tier cancelled: staying ${level}`); } return; }
+  if (xrPresenting && !capFlip) {
+    heldQuality = level;
+    tee(`[sky] clouds ${cloudQuality}→${level} held until VR exit (a rebuild in the headset stalls it for seconds)`);
+    bus.emit('sky-held', { quality: level });
+    return;
+  }
+  bakeRetriedFor = null;
+  // low, medium and high construct the same sky system: a switch swaps what's shown instead of re-linking identical
+  // giant programs (three's WebGL backend never frees a GL program)
+  if (SAME_SYSTEM.has(cloudQuality) && SAME_SYSTEM.has(level) && skyApi && impl === 'eidoverse' && !building) {
+    if (interimFor) {
+      pendingTier = level;
+      tee(`[sky] clouds → ${level} once the sky has arrived (no rebuild)`);
+      const api = skyApi;
+      whenSkyUp().then(() => {
+        if (skyApi !== api || pendingTier !== level) return;
+        pendingTier = null;
+        if (level === cloudQuality) return;
+        const from = cloudQuality; cloudQuality = level;
+        swapTier(from, level).catch((e) => report('sky tier swap', e));
+      });
+      return;
+    }
+    const from = cloudQuality;
+    cloudQuality = level;
+    return swapTier(from, level);
+  }
+  beginPhases(`clouds ${cloudQuality}→${level}`);
+  cloudQuality = level;
+  currentWorld = null;
+  skyBuilds = 0;
+  try { if (clock) await render(); } finally { endPhases(); }
+}
+
+// the library's sky_system.js assigns globalThis.makeSkySystem and sky_worlds.js calls it in the same breath, so
+// intercepting the assignment is the only seam (the library's files stay untouched)
+let _realMakeSkySystem = null;
+Object.defineProperty(globalThis, 'makeSkySystem', {
+  configurable: true,
+  get() {
+    if (!_realMakeSkySystem) return undefined;
+    return (args = {}) => {
+      const sys = _realMakeSkySystem({
+        ...args,
+        opts: { ...(args.opts ?? {}), ...QUALITY_OPTS[cloudQuality] },
+      });
+      // at birth the system adds its domes to the scene synchronously, and the giant cloud program would hit the render
+      // path next frame: pull them out in the same tick; the interim gradient stands in and finishSky decides when
+      // (and whether) they are built
+      const hold = (sy) => {
+        if (sy?.domes?.length && holdLiveDomes({ _internals: { sky: sy } }, 'from birth until the real sky is ready')) showInterimSky(sy.uniforms);
+        return sy;
+      };
+      return typeof sys?.then === 'function' ? sys.then(hold) : hold(sys);
+    };
+  },
+  set(fn) { _realMakeSkySystem = fn; },
+});
+
+export { WEATHERS, CLOUDS } from '../../../shared/forecast.js';
+export const SKY_WORLDS = ['earth'];
+const KNOWN_HEAVY = ['ringworld', 'shieldworld'];
+
+/** Apply the world's folded sky. `ts` is the server stamp, which makes every client's sun agree without the server
+ *  simulating anything; folded args carry their own, the param is for un-folded callers. */
+export async function applySky(args = {}, ts) {
+  clock = { args: { ...args }, t0: args.ts ?? ts ?? serverNow() };
+  logged = { args: clock.args, t0: clock.t0 };
+  previewing = false;
+  await render();
+}
+
+/** Local preview (the sky panel): same path, no new epoch. */
+export async function previewSky(args) {
+  clock = { args: { ...args }, t0: clock?.t0 ?? serverNow() };
+  previewing = true;
+  await render();
+}
+
+let logged = null, previewing = false, rendering = 0;
+export const loggedSky = () => logged;
+export const skyPreviewing = () => previewing;
+let arriving = false;
+bus.on('sky-busy', (b) => { arriving = !!b; bus.emit('sky-state'); });
+bus.on('ground-changed', () => { skyApi?.invalidateGround?.(); });
+const LOAD_SHOW_MS = 400;
+let renderSince = 0;
+export const skyRendering = () => arriving || (rendering > 0 && performance.now() - renderSince >= LOAD_SHOW_MS);
+export const skyDegraded = () => degrade >= 2;
+
+function nowHours() {
+  return clock ? hoursAt({ ...clock.args, ts: clock.t0 }, serverNow()) : 12;
+}
+
+// How far the sky has been degraded to keep it working on this GPU: 0 = as configured; 1 = the light cache off (it uses
+// textureStore, which some WebGPU layouts refuse; below 'high' it is off already, so this changes only 'high'; the
+// density cache stays on either way); 2 = three's SkyMesh.
+let degrade = 0;
+let skyBuilds = 0;
+const MAX_SKY_BUILDS = 2;
+
+let renderChain = Promise.resolve();
+function render() {
+  bus.emit('sky-state');
+  if (rendering++ === 0) {
+    renderSince = performance.now();
+    const at = renderSince;
+    setTimeout(() => { if (rendering > 0 && renderSince === at) bus.emit('sky-state'); }, LOAD_SHOW_MS + 10);
+  }
+  renderChain = renderChain.then(renderOnce, renderOnce);
+  const done = () => { rendering--; bus.emit('sky-state'); };
+  renderChain.then(done, done);
+  return renderChain;
+}
+
+async function renderOnce() {
+  const a = clock?.args;
+  if (!a) return;
+  if (a.system === 'skymesh' || degrade >= 2) {
+    if (skyApi || skyOwned.length) { teardownSky(); skyApi = null; currentWorld = null; }
+    impl = 'skymesh';
+    await renderSkyMesh(a);
+    return markPhase('sky', 1);
+  }
+
+  {
+    while (degrade < 2 && skyBuilds < MAX_SKY_BUILDS) {
+    try {
+      await renderEidoverse(a);
+      return;
+    } catch (e) {
+      const why = e?.message ?? String(e);
+      if (e?.skyUnsupported) {
+        degrade = 2;
+        console.warn('[sky]', why);
+        bus.emit('sky-degraded', { msg: why });
+        break;
+      }
+      const storage = /storageTexture|textureStore|storage texture/i.test(why);
+      if (degrade === 0 && storage) {
+        console.warn('[sky] GPU cache unsupported here — retrying without it:', why);
+        bus.emit('sky-degraded', { msg: 'this GPU cannot do the sky\'s cached lighting — running the simpler path' });
+      } else {
+        report('eidoverse sky (falling back)', e);
+      }
+      skyBuilds++;
+      degrade++;
+      skyApi = null;
+      currentWorld = null;
+    }
+    }
+    releaseForeignLights();
+    impl = 'skymesh';
+    interimFor = null; hideInterimSky(); markSkyUp();
+    await renderSkyMesh(a);
+    markPhase('sky', 1);
+  }
+}
+
+async function primeFor(world, wantAudio) {
+  const MODULES = [
+    'eidoverse/sky_system.js', 'eidoverse/weather_system.js', 'eidoverse/cloud_spatial.js',
+    'eidoverse/ringworld.js', 'eidoverse/redgiant.js', 'eidoverse/asteroid_moon.js',
+    'eidoverse/weather_audio.js',
+  ];
+  const [skyFiles, particles] = await Promise.all([
+    listLibrary('eidoverse/assets/sky'),
+    listLibrary('eidoverse/assets/particle_textures'),
+  ]);
+  if (!skyFiles || !particles) {
+    // the engine reads its assets synchronously, so the client must list them first (/library-list)
+    const e = new Error('this world\'s sequencer is older than this client (no /library-list) — detailed sky unavailable');
+    e.skyUnsupported = true;
+    throw e;
+  }
+  const wanted = skyFiles.map((f) => f.path).filter((p) => {
+    if (p.includes('/audio/')) return wantAudio;
+    if (p.includes('/celestial/')) return world !== 'earth';
+    return true;
+  });
+  const missing = await primeFiles([...MODULES, ...wanted, ...particles.map((f) => f.path)]) ?? [];
+  return wantAudio && wanted.some((p) => p.includes('/audio/') && !missing.includes(p)) && !missing.includes('eidoverse/weather_audio.js');
+}
+
+let building = null;
+
+let _skyWarmResolve = null;
+const _skyWarmDone = new Promise((r) => { _skyWarmResolve = r; });
+function resolveSkyWarm() { _skyWarmResolve?.(); _skyWarmResolve = null; }
+export const whenSkyWarm = () => _skyWarmDone;
+
+// what the last sky build put into the scene: makeSky's api has no dispose, so we diff the scene around the build and
+// own the difference
+let skyOwned = [];
+let autoSystemsOwned = [];
+
+function snapshotSceneOwnership() {
+  return {
+    before: new Set(scene.children),
+    autos: new Set(globalThis._autoParticleSystems ?? []),
+  };
+}
+function claimSkyAdditions(snap) {
+  skyOwned = scene.children.filter((c) => !snap.before.has(c)
+    && !c.userData?.entityId && !c.userData?.isBody
+    && !c.userData?.skyExempt && !c.userData?.isDebug);
+  autoSystemsOwned = claimUnowned(snap.autos);
+}
+function teardownSky({ rebuilding = false } = {}) {
+  interimFor = null; pendingTier = null; swaps.reset(); markSkyUp();
+  if (rebuilding && skyInner?.uniforms) showInterimSky(skyInner.uniforms); else hideInterimSky();
+  const held = takeHeldDomes();
+  releaseForeignLights();
+  detachBakedDome();
+  // the engine's own dispose is the only path to its env target, bake target and textures
+  if (skyInner) skyInner.__dead = true;
+  try { skyInner?.dispose?.(); } catch (e) { console.warn('[sky] engine dispose', e?.message ?? e); }
+  try { skyInner?.__disposeKeptBakes?.(); } catch (e) { console.warn('[sky] kept bake graphs', e?.message ?? e); }
+  skyInner = null;
+  for (const o of skyOwned) {
+    scene.remove(o);
+    o.traverse?.((n) => {
+      n.geometry?.dispose?.();
+      const m = n.material;
+      if (Array.isArray(m)) m.forEach((x) => x?.dispose?.());
+      else m?.dispose?.();
+    });
+  }
+  for (const d of held) if (!skyOwned.includes(d)) { d.removeFromParent?.(); d.geometry?.dispose?.(); d.material?.dispose?.(); }
+  skyOwned = [];
+  for (const h of autoSystemsOwned) releaseHook(h, globalThis._autoParticleSystems);
+  autoSystemsOwned = [];
+}
+
+async function renderEidoverse(a) {
+  if (a.world && KNOWN_HEAVY.includes(a.world)) {
+    console.warn(`[sky] "${a.world}" is disabled here (too heavy for a live client) — using earth`);
+  }
+  const world = SKY_WORLDS.includes(a.world) ? a.world : 'earth';
+  const wantAudio = Boolean(a.audio);
+
+  if (building) {
+    await building.catch(() => {});
+  }
+  if (skyApi && currentWorld !== world && currentWorld !== null && xrPresenting) {
+    heldRebuild = true;
+    tee(`[sky] sky world ${currentWorld}→${world} held until VR exit`);
+    applyLive(a);
+    return;
+  }
+  const fresh = !skyApi || currentWorld !== world;
+  if (fresh) {
+    const work = beginWork('sky build');
+    building = buildSky(a, world, wantAudio).finally(() => work.end());
+    try { await building; } finally { building = null; }
+  }
+  applyLive(a);
+  if (fresh && (holdLiveDomes(skyApi, 'until the real sky is ready') || liveDomesHeld())) {
+    interimFor = skyApi;
+    showInterimSky(skyInner?.uniforms);
+    if (!BAKED_TIERS[cloudQuality] && !bootDone()) await Promise.race([prebuildCapBake(skyApi), new Promise((r) => setTimeout(r, 40000))]);
+    resolveSkyWarm();
+    finishSky(skyApi).catch((e) => report('sky finish', e));
+    return;
+  }
+  if (interimFor) return;
+  holdLiveInHeadset();
+  const bake = beginWork('sky bake');
+  phase('apply');
+  try { await ensureSkyBake(); } finally { bake.end(); }
+  phase('bake');
+  if (bakedActive()) await whenBakeReady();
+  if (fresh && refusedBuild !== skyApi) hideInterimSky();
+  resolveSkyWarm();
+}
+
+async function finishSky(api) {
+  phase('apply');
+  await worldSettled();
+  if (skyApi !== api) return;
+  if (pendingTier) { tee(`[sky] arriving as ${pendingTier} (chosen while the sky was loading)`); cloudQuality = pendingTier; pendingTier = null; }
+  const bake = beginWork('sky bake');
+  if (!BAKED_TIERS[cloudQuality]) {
+    ensureSkyBake().catch((e) => report('sky env bake', e)).finally(() => bake.end());
+  } else {
+    try { await ensureSkyBake(); } finally { bake.end(); }
+  }
+  phase('bake');
+  if (bakedActive()) await whenBakeReady();
+  if (refusedBuild === api) return keepRefusedRung(api);
+  if (!bakedActive() && skyApi === api) await compileLiveDomes();
+  if (skyApi !== api) return;
+  if (refusedBuild === api) return keepRefusedRung(api);
+  if (!bakedActive() && pendingTier && BAKED_TIERS[pendingTier]) {
+    tee(`[sky] arriving as ${pendingTier} (chosen while the live domes compiled): baked, the live march never shown`);
+    cloudQuality = pendingTier; pendingTier = null;
+    bakePending = true;
+    const late = beginWork('sky bake');
+    try { await ensureSkyBake(); } catch (e) { report('sky bake', e); } finally { late.end(); }
+    if (bakedActive()) await whenBakeReady();
+    if (skyApi !== api) return;
+    if (refusedBuild === api) return keepRefusedRung(api);
+  }
+  if (!bakedActive()) releaseLiveDomes();
+  interimFor = null;
+  hideInterimSky();
+  tee(`[sky] the real sky is up (${bakedActive() ? 'baked dome' : 'live domes'}); the interim gradient is gone`);
+  markSkyUp();
+  if (!BAKED_TIERS[cloudQuality] && capPrebuiltFor !== api) prebuildCapBakeWhenHeadset(api);
+}
+
+function keepRefusedRung(api) {
+  if (refusedRung !== 'gradient' || skyApi !== api) return;
+  interimFor = null;
+  markSkyUp();
+  announceBusy();
+  tee('[sky] the real sky is up (the plain gradient: the cloudless shader was over the shader budget)');
+}
+
+let capPrebuiltFor = null;
+const headsetPresent = async () => { try { return !!(await navigator.xr?.isSessionSupported?.('immersive-vr')); } catch { return false; } };
+async function prebuildCapBake(api) {
+  if (capPrebuiltFor === api || !(await headsetPresent())) return;
+  if (skyApi !== api || BAKED_TIERS[cloudQuality] || xrPresenting) return;
+  capPrebuiltFor = api;
+  const wanted = () => skyApi === api && !BAKED_TIERS[cloudQuality] && !xrPresenting;
+  if (!(await prebuildBakeProgram(BAKED_TIERS[CAP_TO].cloudPasses, {}, wanted)) && capPrebuiltFor === api) capPrebuiltFor = null;
+}
+async function prebuildCapBakeWhenHeadset(api) {
+  if (!(await headsetPresent())) return;
+  await new Promise((r) => setTimeout(r, 15000));
+  await prebuildCapBake(api);
+}
+/** Compile a bake program (the given pass count) without touching the sky's own env target. Exported for probes. */
+export async function prebuildBakeProgram(cloudPasses, opts = {}, stillWanted = null) {
+  const api = skyApi, sys = skyInner;
+  if (!api?.bakeEnv || !sys) return false;
+  const t0 = performance.now();
+  const lock = sys.__withBakeLock ?? ((fn) => fn());
+  let ran = false;
+  await lock(async () => {
+    if (sys.__dead) return;
+    if (stillWanted && !stillWanted()) { tee('[sky] the VR cap\'s bake prebuild: no longer wanted when its turn came (skipped)'); return; }
+    ran = true;
+    const keepT = sys._envTarget, keepFb = sys._envFbNode?.value;
+    sys._envTarget = null;
+    try {
+      await api.bakeEnv({ width: 64, height: 32, cloudPasses, ...opts, [BAKE_HELD]: true });
+    } catch (e) { ran = false; report('sky prebuild', e); }
+    finally {
+      const tmp = sys._envTarget;
+      sys._envTarget = keepT;
+      if (sys._envFbNode && keepFb !== undefined) sys._envFbNode.value = keepFb;
+      if (tmp && tmp !== keepT) tmp.dispose();
+    }
+    await globalThis.__syncGate?.whenGiantLinked?.();
+  });
+  if (!ran) return false;
+  tee(`[sky] headset present: the VR cap's bake program (${cloudPasses} passes) prebuilt on the desktop in ${(performance.now() - t0).toFixed(0)} ms`);
+  return true;
+}
+
+let interimFor = null;
+let pendingTier = null;
+let skyUpResolve = null, skyUpP = null;
+function whenSkyUp() {
+  if (!interimFor) return Promise.resolve();
+  if (!skyUpP) skyUpP = new Promise((r) => { skyUpResolve = r; });
+  return skyUpP;
+}
+function markSkyUp() { const r = skyUpResolve; skyUpResolve = null; skyUpP = null; r?.(); }
+async function worldSettled() {
+  const t0 = performance.now(); let calm = 0;
+  while (performance.now() - t0 < 60000) {
+    if (bootDone() && !loadingBusy()) { if (++calm >= 4) break; } else calm = 0;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  teeNow(`[sky] world settled after ${((performance.now() - t0) / 1000).toFixed(1)} s: compiling the sky now`);
+}
+let swapping = 0, busyShown = false;
+function announceBusy() {
+  const b = (interimSkyShown() && !(refusedRung === 'gradient' && refusedBuild === skyApi)) || swapping > 0 || bakedRefreshing();
+  if (b !== busyShown) { busyShown = b; bus.emit('sky-busy', b); }
+}
+bus.on('sky-interim', announceBusy);
+bus.on('sky-refreshing', announceBusy);
+export const skyBusy = () => busyShown;
+/** Probes only: the api and the engine object. */
+export const skyForProbe = () => ({ api: skyApi, sys: skyInner });
+// The engine keeps one bake graph (sys._envBake) and disposes it whenever a bake with another key arrives, evicting
+// the giant bake program on every switch. three frees a program only when unused, so evicted graphs are kept (dispose
+// deferred, one per key) and a rebuild is a program-cache hit; all go at teardown. One bake at a time: sky_bakelock.js.
+const serializeBakes = (sys) => serializeBakesWith(sys, { log: (l) => tee(l), report });
+function retainBakeGraphs(sys) {
+  if (!sys || Object.getOwnPropertyDescriptor(sys, '_envBake')?.get) return;
+  let cur = sys._envBake ?? null;
+  const kept = new Map();
+  const keep = (b) => {
+    if (!b || b.__realDispose) return b;
+    b.__realDispose = b.dispose.bind(b);
+    b.dispose = () => {
+      const old = kept.get(b.key);
+      if (old && old !== b) old.__realDispose();
+      kept.set(b.key, b);
+    };
+    return b;
+  };
+  keep(cur);
+  Object.defineProperty(sys, '_envBake', { configurable: true, get: () => cur, set: (b) => { cur = keep(b); } });
+  sys.__keptBakeKeys = () => [...kept.keys()];
+  sys.__disposeKeptBakes = () => { for (const b of new Set([...kept.values(), cur])) b?.__realDispose?.(); kept.clear(); cur = null; };
+}
+const SAME_SYSTEM = new Set(['low', 'medium', 'high']);
+const swaps = makeSwapChain({ inner: (from, to) => swapTierInner(from, to), want: () => cloudQuality, api: () => skyApi, log: (l) => tee(l) });
+function swapTier(from) {
+  swapping++; announceBusy();
+  return swaps.swap(from).finally(() => { swapping--; announceBusy(); });
+}
+async function swapTierInner(from, to) {
+  const t0 = performance.now(), api = skyApi;
+  const F = BAKED_TIERS[from], T = BAKED_TIERS[to];
+  if ((F || from === SHOWN_UNKNOWN) && T) {
+    detachBakedDome();
+    holdLiveDomes(skyApi, 'while the sky re-bakes at the new size');
+    showInterimSky(skyInner?.uniforms);
+    bakePending = true;
+    try { await ensureSkyBake(); } catch (e) { report('sky tier swap', e); }
+    if (bakedActive()) await whenBakeReady();
+    if (refusedBuild === api) return false;
+    if (skyApi !== api) return false;
+    if (cloudQuality !== to) return 'superseded';
+    if (!bakedActive()) releaseLiveDomes();
+    hideInterimSky();
+  } else if (!T) {
+    await compileLiveDomes();
+    if (skyApi !== api || BAKED_TIERS[cloudQuality] || refusedBuild === api) return false;
+    detachBakedDome();
+    hideInterimSky();
+    scheduleEnvBake({ force: true });
+  } else {
+    if (xrPresenting && holdLiveDomes(skyApi, 'in a headset until the baked dome is ready')) showInterimSky(skyInner?.uniforms);
+    bakePending = true;
+    try { await ensureSkyBake(); } catch (e) { report('sky tier swap', e); }
+    if (bakedActive()) await whenBakeReady();
+    if (refusedBuild === api) return false;
+    if (skyApi !== api) return false;
+    if (cloudQuality !== to) return 'superseded';
+    if (!bakedActive()) releaseLiveDomes();
+    hideInterimSky();
+  }
+  tee(`[sky] clouds ${from}→${to} without a rebuild (${(performance.now() - t0).toFixed(0)} ms)`);
+  return true;
+}
+
+async function compileLiveDomes() {
+  const domes = skyInner?.domes ?? [];
+  const t0 = performance.now();
+  // compileAsync skips invisible objects; a hidden cloud dome would otherwise link later, on the render path
+  const forced = domes.filter((d) => !d.parent && !d.visible);
+  for (const d of forced) d.visible = true;
+  try { await Promise.all(domes.map((d) => renderer.compileAsync(d, camera, scene).catch(() => {}))); }
+  finally { for (const d of forced) if (d.visible === true && !d.parent) d.visible = false; }
+  tee(`[sky] live domes compiled in ${(performance.now() - t0).toFixed(0)} ms (off the render path)`);
+}
+
+async function buildSky(a, world, wantAudio) {
+  {
+    try { skyApi?.dispose?.(); } catch { /* the engine has none; teardownSky is the real teardown */ }
+    teardownSky({ rebuilding: true });
+    skyApi = null;
+    const ownership = snapshotSceneOwnership();
+    const envKnobs = (globalThis.__ewEnv ??= {});
+    envKnobs.TIER = skyQuality() === 'high' ? undefined : 'balanced';
+    // the light cache (LCACHE) off by default: it writes through textureStore, which three's WebGPU backend rejects
+    // with an uncatchable per-frame rejection, and it doesn't reproduce headless so it isn't feature-detected. Only the
+    // light cache: CACHE=0 kills the density cache too and the sky renders black.
+    envKnobs.CACHE = undefined;
+    envKnobs.DCACHE = undefined;
+    envKnobs.LCACHE = skyQuality() === 'high' && degrade === 0 ? undefined : '0';
+
+    phase('teardown');
+    const audio = await primeFor(world, wantAudio);
+    phase('prime');
+    await loadEidoModule('sky_worlds.js');
+    phase('module');
+    if (typeof globalThis.makeSky !== 'function') throw new Error('sky_worlds.js exposed no makeSky');
+    if (skyMesh) { scene.remove(skyMesh); skyMesh = null; }
+    forecastCursor = null; appliedWeather = null; appliedClouds = null; appliedColors = null;
+    lastLiveHours = null;
+    const eff0 = effectiveSky(a, serverNow());
+    const w0 = (eff0.source === 'forecast' && eff0.inTransition && eff0.seg.prevState)
+      ? eff0.seg.prevState : eff0.weather;
+    skyApi = await globalThis.makeSky({
+      scene, camera, renderer, world,
+      hours: nowHours(),
+      clouds: cloudQuality === 'off' ? 'clear' : (CLOUDS.includes(a.clouds) ? a.clouds : 'cumulus'),
+      weather: WEATHERS.includes(w0) ? w0 : 'clear',
+      sun, hemi,
+      audio,
+      groundHeightAt: rainSurfaceAt,
+    });
+    phase('makeSky');
+    claimSkyAdditions(ownership);
+    skyInner = skyApi?._internals?.sky ?? null;
+    retainBakeGraphs(skyInner);
+    serializeBakes(skyInner);
+    for (const d of skyInner?.domes ?? []) if (d && !skyOwned.includes(d)) skyOwned.push(d);
+    // The clear→cloudy fence: the bake graph keys on preset !== 'clear', and the cloud-carrying graph is a giant
+    // compile. On cloud-capable tiers 'clear' is always respelled as an empty cumulus (finalMul 0), so the cloud graph
+    // pins at the boot bake and every later sky change is uniform writes. On the internal setter because the weather
+    // system calls setClouds('clear') behind the api. The 'off' tier keeps genuine 'clear'.
+    if (skyInner?.setClouds && cloudQuality !== 'off') {
+      const orig = skyInner.setClouds.bind(skyInner);
+      skyInner.setClouds = (kind, over) => (kind === 'clear'
+        ? orig('cumulus', { ...(over ?? {}), finalMul: 0, wispOn: 0, stormCanopy: 0 })
+        : orig(kind, over));
+    }
+    const bigDomes = new Set(skyInner?.domes ?? []);
+    const warmed = new Set();
+    for (const o of skyOwned) {
+      if (bigDomes.has(o)) continue;
+      warmed.add(o);
+      await warm(`sky warm ${(o.name || o.type || 'dome').slice(0, 24)}`, async () => {
+        scene.remove(o);
+        try { await renderer.compileAsync(o, camera, scene).catch(() => {}); }
+        finally { scene.add(o); }
+      }, { p: P_AMBIENT });
+    }
+    tee(`[sky] build owns ${skyOwned.length}: ${skyOwned.map((o) => `${o.geometry?.type ?? o.type}${warmed.has(o) ? '=warmed' : '=later'}`).join(' ')}`);
+    phase('dome-warm');
+    currentWorld = world;
+    impl = 'eidoverse';
+    scene.background = null;
+
+    // the first bake happens after applyLive (ensureSkyBake): makeSky's default weather 'clear' overrides the cloud
+    // preset, and baking here would pin a graph with no cloud branch
+    bakePending = true;
+    markPhase('sky', 1);
+    bus.emit('sky-ready', { impl, world });
+  }
+
+}
+
+let refusedBuild = null;
+let refusedRung = null;
+function skyRoleOf(mat) {
+  const s = skyInner; if (!s || !mat) return null;
+  if (s._envBake?.scene?.children?.[0]?.material === mat || bakedDomeObject()?.material === mat) return 'bake';
+  if ((s.domes ?? []).some((d) => d?.material === mat)) return 'dome';
+  if (interimSkyObject()?.material === mat || skyOwned.some((o) => o?.material === mat)) return 'other';
+  return null;
+}
+function onShaderRefused(rec) {
+  const role = skyRoleOf(rec.material); if (!role) return false;
+  rec.sky = true;
+  if (role === 'other' || (role === 'dome' && cloudQuality === 'off')) return true;
+  const api = skyApi;
+  if (refusedBuild === api) return true;
+  refusedBuild = api;
+  const kb = Math.ceil(Math.max(rec.vs, rec.fs) / 1000), lim = rec.budgetKB;
+  const g = globalThis.__syncGate, def = g?.defaultKB ?? 256, lowered = lim < def, pageOwn = g?.budgetSource === 'param';
+  const whose = pageOwn ? `this page's WebGL limit of ${lim} KB per shader. This page set that limit with ?shaderkb.`
+    : `this world's WebGL limit of ${lim} KB per shader. The owner set that limit below the engine's default of ${def} KB.`;
+  if (cloudQuality !== 'off') {
+    refusedRung = 'cloudless';
+    clearCapWait(); heldQuality = null; if (xrCappedFrom) { xrCappedFrom = null; bus.emit('cloud-cap', null); }
+    teeNow(`[sky] the ${cloudQuality} cloud shader (${kb} KB) is over the shader budget (${lim} KB, WebGL): cloudless for this visit`);
+    cloudsOffByLimit = true;
+    bus.emit('sky-degraded', { msg: lowered || pageOwn
+      ? `Clouds are off on this visit. The cloud shader is ${kb} KB, over ${whose}`
+      : `Clouds are off on this visit. The engine's own cloud shader is ${kb} KB, over the WebGL limit of ${lim} KB per shader. The clouds come back when a smaller sky ships with the engine.`, shader: true });
+    setTimeout(() => { if (skyApi === api) setCloudQuality('off', { persist: false, capFlip: true }).catch((e) => report('sky cloudless (shader budget)', e)); }, 0);
+  } else {
+    refusedRung = 'gradient';
+    teeNow(`[sky] the cloudless sky's shader (${kb} KB) is over the shader budget (${lim} KB, WebGL): the plain gradient stands in`);
+    bus.emit('sky-degraded', { msg: lowered || pageOwn
+      ? `The sky is a plain gradient on this visit. Its shader is ${kb} KB, over ${whose}`
+      : `The sky is a plain gradient on this visit. The engine's own sky shader is ${kb} KB, over the WebGL limit of ${lim} KB per shader.`, shader: true });
+    showInterimSky(skyInner?.uniforms);
+  }
+  return true;
+}
+globalThis.__syncGate?.responders?.push(onShaderRefused);
+let cloudsOffByLimit = false;
+/** Whether the clouds are off because the shader budget refused them. */
+export const cloudsOffByBudget = () => cloudsOffByLimit && cloudQuality === 'off';
+/** What the shader budget did to the sky: {rung: 'cloudless' | 'gradient', current}, or null. */
+export const skyShaderRefusal = () => (refusedBuild ? { rung: refusedRung, current: refusedBuild === skyApi } : null);
+
+let bakePending = false;
+async function ensureSkyBake() {
+  if (!bakePending || !skyApi) return;
+  bakePending = false;
+  const tier = cloudQuality;
+  const gen = bakeGeneration();
+  const api = skyApi;
+  let posted = false, baked = false;
+  const post = ({ ok }) => {
+    if (posted) return; posted = true;
+    if (refusedBuild === api) { tee(`[sky] bake for ${tier} not attached: its shader was refused (${refusedRung === 'gradient' ? 'the gradient stands in' : 'falling to cloudless'})`); return; }
+    if (ok) {
+      lastBakeHours = nowHours();
+      lastBakeAt = performance.now();
+      if (bakeGeneration() === gen) {
+        api.enableReflections?.({});
+        adoptEnvironment();   // the engine just pointed scene.environment at its target: copy it into the persistent texture
+      }
+    }
+    if (bakeGeneration() !== gen || skyApi !== api) return;
+    if (tier !== cloudQuality) { tee(`[sky] bake for ${tier} finished after the choice moved to ${cloudQuality}: not attached (its own bake will)`); return; }
+    if (!ok && BAKED_TIERS[tier]) {
+      attachFailedFor = skyApi;
+      if (!interimFor) releaseLiveDomes();
+      if (bakeRetriedFor !== api) {
+        bakeRetriedFor = api;
+        tee('[sky] bake failed: no baked dome attached, the live cloud march stays; retrying once in 10 s');
+        setTimeout(() => { if (skyApi !== api || tier !== cloudQuality || bakedActive()) return; bakePending = true; ensureSkyBake().catch((e) => report('sky bake retry', e)); }, 10000);
+      } else tee('[sky] bake failed again: the live cloud march stays until the next cloud choice');
+      return;
+    }
+    if (BAKED_TIERS[tier]) {
+      const { cloudPasses, intervalMs } = BAKED_TIERS[tier];
+      if (!attachBakedDome(api, { cloudPasses, intervalMs, noClouds: tier === 'off' })) {
+        attachFailedFor = api;
+        if (!interimFor) releaseLiveDomes();
+        console.warn('[sky] baked dome could not attach — staying on the live cloud march');
+        tee('[sky] baked dome could not attach — the live cloud march stays (in a headset too)');
+      } else {
+        attachFailedFor = null;
+        if (headsetGradient) { headsetGradient = false; hideInterimSky(); }
+      }
+    } else if (!interimFor) releaseLiveDomes();
+  };
+  try {
+    const opts = bakeOpts();
+    let outer = renderer.getRenderTarget();
+    let origRA = renderer.renderAsync;
+    const band = CONFIG.params.get('skyband') !== '0' && opts.width
+      && bandCuts(opts.width, opts.height, opts.cloudPasses ?? 8, BAND_BUDGET).length > 3;
+    const strips = opts.width ? bandCuts(opts.width, opts.height, opts.cloudPasses ?? 8, BAND_BUDGET).length - 1 : 0;
+    tee(`[sky] boot bake: ${band ? 'banding' : CONFIG.params.get('skyband') !== '0' ? 'one-shot, precompiled' : 'ONE-SHOT'} (skyband=${CONFIG.params.get('skyband') ?? 'default'}, ${opts.width}x${opts.height}, passes ${opts.cloudPasses ?? 8}, ${strips} strips, inner ${skyInner ? 'yes' : 'NO'})`);
+    let seen = 0;
+    const precompile = !band && CONFIG.params.get('skyband') !== '0';
+    const interceptor = !(band || precompile) ? null : function (sc, cam) {
+      if (sc !== skyInner?._envBake?.scene) { if (seen++ < 2) tee(`[sky] boot bake: a renderAsync passed through (not the bake scene: ${sc?.type ?? typeof sc}, envBake ${skyInner?._envBake ? 'set' : 'unset'})`); return origRA.call(this, sc, cam); }
+      renderer.renderAsync = origRA;
+      if (precompile) {
+        const target = renderer.getRenderTarget();
+        const t0 = performance.now();
+        const compiling = renderer.compileAsync(sc, cam);
+        renderer.setRenderTarget(outer ?? null);
+        return compiling.catch(() => {})
+          .then(() => globalThis.__syncGate?.whenGiantLinked?.())
+          .then(() => { if (globalThis.__syncGate?.isRefused?.(sc.children?.[0]?.material)) throw Object.assign(new Error('the bake shader is over the shader budget (not drawn)'), { shaderRefused: true });
+            tee(`[sky] one-shot bake precompiled in ${(performance.now() - t0).toFixed(0)} ms`); renderer.setRenderTarget(target); return origRA.call(renderer, sc, cam); });
+      }
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(outer ?? null);
+      const t0 = performance.now();
+      const hidden = renderer.xr?.isPresenting ? (skyApi?._internals?.sky?.domes ?? []).filter((d) => d?.parent).map((d) => [d, d.parent]) : [];
+      for (const [d, p] of hidden) p.remove(d);
+      return bandedBakeRender(renderer, sc, cam, target, { cloudPasses: opts.cloudPasses ?? 8, passTexelBudget: BAND_BUDGET, budget: true, alive: () => bakeGeneration() === gen, sys: skyInner })
+        .then((n) => { const l = `[sky] boot bake banded: ${n} bands over ${(performance.now() - t0).toFixed(0)} ms`; console.log(l); tee(l); renderer.setRenderTarget(target); })
+        .finally(() => { if (bakeGeneration() === gen) for (const [d, p] of hidden) if (!d.parent) p.add(d); });
+    };
+    const install = interceptor && (() => { origRA = renderer.renderAsync; outer = renderer.getRenderTarget(); renderer.renderAsync = interceptor;
+      return () => { if (renderer.renderAsync === interceptor) renderer.renderAsync = origRA; }; });
+    await api.bakeEnv?.({ ...opts, ...(install ? { [BAKE_INTERCEPT]: install } : {}), [BAKE_AFTER]: post });
+    baked = true;
+  } catch (e) { console.warn('sky reflections unavailable', e); tee(`[sky] boot bake failed: ${e?.message ?? e}`); }
+  post({ ok: baked, skipped: false });
+}
+
+let lastBakeHours = null;
+let lastBakeAt = 0;
+let bakeTimer = null;
+const BAKE_MIN_GAP_MS = 900;
+const BAKE_HOUR_DELTA = 0.25;
+
+function scheduleEnvBake({ force = false } = {}) {
+  const h = nowHours();
+  if (!force && lastBakeHours !== null && Math.abs(h - lastBakeHours) < BAKE_HOUR_DELTA
+      && Math.abs(h - lastBakeHours) < 12) return;
+  clearTimeout(bakeTimer);
+  const wait = Math.max(0, BAKE_MIN_GAP_MS - (performance.now() - lastBakeAt));
+  bakeTimer = setTimeout(runEnvBake, wait + 60);
+}
+
+async function runEnvBake() {
+  if (!skyApi?.bakeEnv) return;
+  if (bakedActive()) return requestBake();
+  if (BAKED_TIERS[cloudQuality] || interimFor) return;
+  tee(`[sky] env re-bake (${cloudQuality} tier, live env)`);
+  lastBakeAt = performance.now();
+  lastBakeHours = nowHours();
+  const api = skyApi;
+  const stillLive = () => skyApi === api && !bakedActive() && !BAKED_TIERS[cloudQuality] && !interimFor;
+  let called = false;
+  const adopt = ({ ok }) => {
+    if (called) return; called = true;
+    if (!ok || refusedBuild === api) return;
+    api.enableReflections?.({});
+    adoptEnvironment();
+  };
+  try {
+    await api.bakeEnv({ ...bakeOpts(), [BAKE_GUARD]: stillLive, [BAKE_AFTER]: adopt });
+    adopt({ ok: true });
+  } catch (e) {
+    console.warn('[sky] env re-bake failed', e?.message ?? e);
+  }
+}
+
+let forecastCursor = null;
+let appliedWeather = null;
+let appliedClouds = null;
+let appliedColors = null;
+let lastLiveHours = null;
+function applyLive(a) {
+  if (!skyApi) return;
+  const h = nowHours();
+  skyApi.setTime?.(h);
+  if (!bakedActive() && !BAKED_TIERS[cloudQuality] && !interimFor) scheduleEnvBake();
+  let changed = false;
+  if (lastLiveHours !== null) {
+    const d = Math.abs(h - lastLiveHours);
+    if (Math.min(d, 24 - d) > 0.75) changed = true;
+  }
+  lastLiveHours = h;
+  const clouds = cloudQuality === 'off' ? 'clear'
+    : (a.clouds && CLOUDS.includes(a.clouds) ? a.clouds : null);
+  if (clouds && clouds !== appliedClouds) {
+    skyApi.setClouds?.(clouds);
+    appliedClouds = clouds;
+    changed = true;
+  }
+  const eff = effectiveSky(a, serverNow(), forecastCursor);
+  forecastCursor = eff.cursor;
+  if (eff.weather) {
+    const key = `${eff.weather}|${(eff.k ?? 1).toFixed(2)}`;
+    if (key !== appliedWeather) {
+      const fresh = appliedWeather === null;
+      if (fresh && eff.source === 'forecast' && eff.inTransition && eff.seg.prevState) {
+        const remain = Math.max(1, (eff.seg.startMs + eff.seconds * 1000 - serverNow()) / 1000);
+        skyApi.transitionTo?.(eff.weather, eff.k ?? 1, remain);
+      } else if (!fresh && eff.seconds) {
+        skyApi.transitionTo?.(eff.weather, eff.k ?? 1, eff.seconds);
+      } else {
+        skyApi.setWeather?.(eff.weather, eff.k ?? 1);
+      }
+      if (eff.source === 'forecast') {
+        console.info(`[weather] ${eff.weather} (forecast — policy sky seq ${eff.seq ?? '?'} by ${eff.by ?? '?'}, seg ${eff.seg.idx})`);
+      } else if (eff.source === 'manual') {
+        console.info(`[weather] ${eff.weather} (manual override by ${eff.by ?? '?'} — forecast resumes at next boundary)`);
+      }
+      appliedWeather = key;
+      changed = true;
+    }
+  }
+  if (a.colors) {
+    const cKey = JSON.stringify(a.colors);
+    if (cKey !== appliedColors) {
+      skyApi.setColors?.(a.colors);
+      appliedColors = cKey;
+      changed = true;
+    }
+  }
+  if (bakedActive() && changed) {
+    requestBake();
+  }
+
+  // makeSky drives `sun` and `hemi` itself; here only what the world owns applies: exposure and the lamps' day response
+  applyTuning(a, Math.max(0, Math.sin(((nowHours() - 6) / 12) * Math.PI)), undefined, null, true);
+}
+
+async function renderSkyMesh(a) {
+  const hours = nowHours();
+  const { SkyMesh } = await import('three/addons/objects/SkyMesh.js');
+  if (!skyMesh) {
+    skyMesh = new SkyMesh();
+    skyMesh.scale.setScalar(280);
+    skyMesh.material.fog = false;
+    skyMesh.userData.noCamCollide = true;
+    scene.add(skyMesh);
+  }
+  impl = 'skymesh';
+
+  const day = Math.max(0, Math.sin(((hours - 6) / 12) * Math.PI));
+  const elev = -8 + 68 * day;
+  const phi = THREE.MathUtils.degToRad(90 - elev);
+  const theta = a.azimuth ?? Math.PI;
+  const sunPos = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+  skyMesh.sunPosition.value.copy(sunPos);
+  const warmth = Math.pow(1 - day, 1.5);
+  skyMesh.turbidity.value = 6 + 7 * warmth;
+  skyMesh.rayleigh.value = 1.6 + 1.6 * warmth;
+  skyMesh.mieCoefficient.value = 0.004 + 0.012 * warmth;
+  skyMesh.mieDirectionalG.value = 0.8;
+
+  sun.position.copy(sunPos).multiplyScalar(60);
+  sun.color.lerpColors(new THREE.Color(0xfff2e0), new THREE.Color(0xffab5e), warmth);
+  hemi.color.lerpColors(new THREE.Color(0xbfd4ff), new THREE.Color(0xe0b98f), warmth * 0.85);
+  hemi.groundColor.lerpColors(new THREE.Color(0x283024), new THREE.Color(0x5a4630), warmth);
+  scene.background = null;
+
+  applyTuning(a, day, warmth, sunPos);
+  resolveSkyWarm();
+}
+
+function applyTuning(a, day, warmth = Math.pow(1 - day, 1.5), sunPos = null, skyOwnsLights = false) {
+  if (!skyOwnsLights) {
+    sun.intensity = (0.4 + 2.2 * day) * (a.sun ?? 1);
+    hemi.intensity = (0.6 + 0.4 * day) * (a.ambient ?? 1) * SHADOW_DEBUG_FILL;
+    if (SHADOW_DEBUG_FILL !== 1 && scene.environment) scene.environmentIntensity = SHADOW_DEBUG_FILL;
+
+    fillLight.color.copy(hemi.color);
+    if (sunPos) {
+      fillLight.position.set(-sunPos.x, Math.max(0.35, sunPos.y), -sunPos.z).multiplyScalar(60);
+    } else {
+      fillLight.position.copy(sun.position).multiplyScalar(-1);
+      fillLight.position.y = Math.abs(fillLight.position.y);
+    }
+    fillLight.intensity = 0.95 * warmth * (a.fill ?? 1);
+
+    if (scene.fog) {
+      const cool = new THREE.Color().setHSL(0.6, 0.2, 0.05 + 0.5 * day);
+      const warm = new THREE.Color().setHSL(0.07, 0.32, 0.04 + 0.45 * day);
+      scene.fog.color.lerpColors(cool, warm, warmth);
+    }
+  } else {
+    fillLight.intensity = 0;
+  }
+
+  if (scene.fog) scene.fog.density = 0.018 * (a.fog ?? 1);
+
+  renderer.toneMappingExposure = (skyOwnsLights ? 1 : (1.0 - 0.22 * warmth)) * (a.exposure ?? 1);
+
+  dayness = day;
+  setDayness(day);
+}
+
+let lastClockTick = 0;
+let updateFailures = 0;
+export function updateSky(nowMs, t) {
+  if (impl === 'eidoverse' && skyApi?.update) {
+    try {
+      const r = skyApi.update(t);
+      if (r && typeof r.catch === 'function') r.catch(noteSkyFailure);
+      else updateFailures = 0;
+    } catch (e) { noteSkyFailure(e); }
+    // the sun/ambient sliders: the engine rewrites sun/hemi intensity every frame inside update(t), so a multiplier
+    // applied after it neither fights nor compounds
+    const a = clock?.args;
+    if (a) {
+      if (a.sun != null && a.sun !== 1) sun.intensity *= a.sun;
+      if (a.ambient != null && a.ambient !== 1) hemi.intensity *= a.ambient;
+    }
+    updateBakedDome(nowMs);
+    updateInterimSky();
+  }
+  if (skyTicks(clock?.args) && nowMs - lastClockTick > 1000) {
+    lastClockTick = nowMs;
+    render().catch((e) => report('sky clock', e));
+  }
+}
+
+function noteSkyFailure(e) {
+  if (impl !== 'eidoverse') return;
+  if (++updateFailures < 8) return;
+  updateFailures = 0;
+  const why = e?.message ?? String(e);
+  console.error('[sky] per-frame failure:', why);
+  if (!skyFaultReported) {
+    skyFaultReported = true;
+    bus.emit('sky-degraded', { msg: `the sky hit a GPU fault (${why.slice(0, 70)}) — reload to retry it` });
+  }
+}
+let skyFaultReported = false;
+
+export function updateAutoSystems(t) {
+  for (const fn of globalThis._autoParticleSystems ?? []) fn(t);
+}
