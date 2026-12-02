@@ -5,14 +5,14 @@ on:
   push:
     branches: [browser-probe]
 env:
-  PROBE_SUITE: water-cross
+  PROBE_SUITE: render-real
 jobs:
   probe:
     strategy:
       fail-fast: false
       matrix:
         chrome_args: [""]   # EIDO_CHROME_ARGS experiments only; each OS's needed flags are in test/gate/chrome.ts
-    runs-on: windows-latest
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - name: check out bytes as committed (no CRLF conversion on Windows)
