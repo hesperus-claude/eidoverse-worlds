@@ -101,15 +101,20 @@ try {
     const at = { shadow: px(shadow), lit: px(lit) }, r = rigDebug().shadows;   // projected before any await: the client's next frame moves the camera
     return { url, error, ...at, sunCasting: r.sunCasting, pref: r.pref, renderPath: globalThis.__syncGate?.renderPath ?? null, made: globalThis.__made.gl + globalThis.__made.gpu };`);
   const setShadows = (on: boolean) => js(`(await import('/lib/render/lightrig.js')).setShadows(${on}); return true;`);
-  await setShadows(true); await settle("the shadow scene", 60); await shShot("sh-warm"); await settle("the first shadow shot", 30);
+  await js(`const { renderer } = await import('/lib/core.js'), g = globalThis, be = renderer.backend, f = be.createRenderPipeline?.bind(be);
+    g.__pl = []; if (f) be.createRenderPipeline = (ro, p) => { g.__pl.push([g.__frames, (ro.object?.name || ro.object?.type || '?') + ':' + (ro.material?.type ?? '?') + (ro.object?.isShadow ? ':shadowpass' : '') + ':ctx=' + (ro.context?.depth ? 'd' : '') + (renderer._currentRenderContext ? '' : '')]); return f(ro, p); };
+    const { warmStats } = await import('/lib/render/warmqueue.js'); g.__warm = warmStats; return !!f;`);
+  const probe = async (tag: string) => console.log(`PROBE ${tag} ${JSON.stringify(await js(`const g = globalThis; const out = { frames: g.__frames, made: g.__made.gl + g.__made.gpu, rp: g.__syncGate?.renderPath ?? null, warm: g.__warm(), pl: g.__pl.splice(0) }; return out;`))}`);
+  await probe("boot");
+  await setShadows(true); await settle("the shadow scene", 60); await shShot("sh-warm"); await probe("after-warm-shot"); await settle("the first shadow shot", 30); await probe("before-on1");
   const read = async (name: string) => { const r = await shShot(name), img = r.url ? shot(r.url, name) : null;
     const lit = img ? patch(img, r.lit[0], r.lit[1]) : null;
     return { ...r, url: undefined, g: img ? lum(patch(img, r.shadow[0], r.shadow[1])) : NaN, l: lit ? lum(lit) : NaN, lit }; };
-  const on1 = await read("sh-on");
+  const on1 = await read("sh-on"); await probe("after-on1");
   await setShadows(false); await settle("shadows off", 30);
-  const off = await read("sh-off");
+  await probe("off-settled"); const off = await read("sh-off"); await probe("after-off");
   await setShadows(true); await settle("shadows on again", 30);
-  const on2 = await read("sh-on-again");
+  await probe("on2-settled"); const on2 = await read("sh-on-again"); await probe("after-on2");
   const shGone = await gpuGone(), shSeen: Seen = { gpuGone: shGone, fallback: await fallback(), ref: on1.lit && off.lit ? on1.lit.map((v, i) => Math.round((v + off.lit![i]) / 2)) : null };
   const ev = JSON.stringify({ on1, off, on2, seen: shSeen }), why = unseen(shSeen);
   row("SH1", "With shadows on, the spot under the box's shadow is darker than the floor beside it.", pixelVerdict(on1.g < 0.95 * on1.l, shSeen), why, ev);
