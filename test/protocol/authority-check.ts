@@ -89,7 +89,7 @@ if (runs("T2", "T2b", "T3", "T4", "T5")) { const old = [{ seq: 0, ts: 1, actor: 
 
 // ---- P: locks (PROTOCOL §7): a lock refuses every write to the thing and what's attached, for everyone, its locker
 // included; use stays open; throughLock: true lets whoever may remove it act through it ----
-if (runs("P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P14b", "P15", "P15b", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "P25", "P26", "P27", "P28", "P29", "P30", "P31", "P32", "P33", "P34", "P35", "P36", "P37", "P37b", "P37c", "P37d", "P37e", "P37f", "P37g", "P37h", "P37i", "P37j", "P42", "P43", "P44", "TR1", "TR2", "TR3", "TR4", "TR5", "TR6", "TR7", "P38", "P39", "P40", "P41", "TA1")) { const name = "locks";
+if (runs("P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P14b", "P15", "P15b", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "P25", "P26", "P27", "P28", "P29", "P30", "P31", "P32", "P33", "P34", "P35", "P36", "P37", "P37b", "P37c", "P37d", "P37e", "P37f", "P37g", "P37h", "P37i", "P37j", "P42", "P43", "P44", "TR1", "TR2", "TR3", "TR4", "TR5", "TR6", "TR7", "P38", "P38b", "P38c", "P38d", "P39", "P40", "P41", "TA1")) { const name = "locks";
   const call = callAt(name);
   const W = () => openWorld(root, name);
   call("olive", "create-world", { title: "locks" });
@@ -217,6 +217,21 @@ if (runs("P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11
     const u11 = call("vic", "use", { id: "hatch9", action: "open" });
     ok(code(u11) === "barred" && u11.refused?.fix === 'use {id: "hatch9", action: "say \\"in\\" \\\\ go"} unlocks it; then "open" opens it. ' + TAIL,
       "P37j an action name with a double quote and a backslash is quoted as JSON in the fix", { u11: code(u11) ?? u11.ok, fix: u11.refused?.fix }); }
+  {
+    const GAPS: Record<string, string> = {
+      "leaf-open": "use never climbs: the leaf offers nothing, so use {id: leaf, action: 'open'} is refused no-action",
+      "leaf-use": "the same with no action named",
+    };
+    const row = (key: string, cond: unknown, what: string, detail?: unknown) => GAPS[key] ? ok(!cond, `${what.split(" ")[0]} gap, still open: ${GAPS[key]}`, detail) : ok(cond, what, detail);
+    call("bob", "create", { id: "hinge", components: { label: "hinge", openable: { open: false }, transform: { pos: [8.5, 0, 8] } } });
+    const lf = call("bob", "create", { id: "leaf", components: { label: "leaf", mesh: { shape: "box", size: [1, 2, 0.1] }, parent: { to: "hinge" }, transform: { pos: [0.5, 1, 0] } } });
+    ok(lf.ok && W().state().entities.leaf?.c.parent?.to === "hinge", "P38 (setup) the leaf hangs under the hinge empty", lf.refused);
+    const u1 = call("vic", "use", { id: "leaf", action: "open" });
+    row("leaf-open", u1.ok && W().state().entities.hinge.c.openable.open === true, "P38b use {id: leaf, action: 'open'} opens the door it hangs under", { u1: code(u1) ?? u1.ok, open: W().state().entities.hinge.c.openable.open });
+    const u2 = call("vic", "use", { id: "leaf" });
+    row("leaf-use", u2.ok && W().state().entities.hinge.c.openable.open !== false, "P38c use {id: leaf} with no action names the same door", { u2: code(u2) ?? u2.ok });
+    const u3 = call("vic", "use", { id: "hinge", action: "open" });
+    ok(u3.ok && typeof W().state().entities.hinge.c.openable.open === "boolean", "P38d control: use on the hinge itself opens or shuts it", code(u3)); }
   { // holding suspends a parent's lock until the thing settles: a held thing keeps its logged parent
     const hc = callAt("held");
     hc("olive", "create-world", { title: "held" }); hc("olive", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });

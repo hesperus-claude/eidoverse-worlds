@@ -24,7 +24,7 @@ const STUBS: Record<string, string> = {
     export const physicsApi = { mine: () => held.slice(), grabbable: (id) => (id === 'crate' || id === 'ball' ? { enabled: true } : null), inReach: () => true, whereFromMe: () => null,
       grab: (id) => calls.push(['grab', id]), put: (id, at) => calls.push(['put', id, at]), throw: () => calls.push(['throw']), punt: () => {}, canPunt: () => true, canPutAt: () => true };
     globalThis.__cu.tp = { held, calls };`,
-  'ui/useprompt': `export const actionsOf = () => []; export const useThing = () => {};`,
+  'ui/useprompt': `export const actionsOf = (id) => globalThis.__cu.acts?.[id] ?? []; export const useThing = (...a) => { (globalThis.__cu.uses ??= []).push(a); };`,
   localbody: `export const trySitOn = () => {};`,
   controller: `export const walkTo = async () => 'arrived'; export const clampToBounds = (x, z) => [x, z];`,
 };
@@ -81,5 +81,27 @@ scene.remove(world.entities.get('ball')); world.entities.delete('ball'); delete 
 tp.held.splice(0, Infinity); panels.menus.length = 0; click(2);
 check('holding nothing, a right-click on the desk opens no menu', panels.menus.length === 0, JSON.stringify(panels.menus));
 check('holding nothing, the crate offers pick up', keys(cu.offersOf('crate')).includes('grab'));
+
+const GAPS: Record<string, string> = {
+  "click-hinge": "thingAt walks up to the nearest entity, the leaf, which offers nothing",
+  "click-open": "so a left-click on the leaf sends no use",
+};
+const gapSeen = new Set<string>();
+const row = (key: string, name: string, ok: unknown, detail?: unknown) => {
+  if (!GAPS[key]) return check(name, ok, detail);
+  gapSeen.add(key); check(`gap, still open: ${key}: ${GAPS[key]}`, !ok, `it is fixed: drop its GAPS entry (${name})`);
+};
+const cuG = (globalThis as any).__cu;
+const hinge = new THREE.Group(); hinge.position.set(-0.5, 0, -2); hinge.userData.entityId = 'hinge'; scene.add(hinge);
+const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 1.6, 0.1)); leaf.position.set(0.5, 0.8, 0); leaf.userData.entityId = 'leaf'; hinge.add(leaf); hinge.updateMatrixWorld(true);
+world.entities.set('hinge', hinge); world.bags.hinge = { openable: { open: false } };
+world.entities.set('leaf', leaf); world.bags.leaf = { mesh: { shape: 'box', size: [1, 1.6, 0.1] }, parent: { to: 'hinge' } };
+cuG.acts = { hinge: [{ action: 'open', verb: 'open' }] };
+row('click-hinge', 'a click on a door leaf whose hinge opens picks the hinge', cu.thingAt(50, 50) === 'hinge', cu.thingAt(50, 50));
+cuG.uses = []; click(0); await new Promise((r) => setImmediate(r));
+row('click-open', 'a left-click on that leaf opens the door', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]', JSON.stringify(cuG.uses));
+cuG.acts = { leaf: [{ action: 'open', verb: 'open' }] };
+check('control: a leaf that opens itself is the thing the click picks', cu.thingAt(50, 50) === 'leaf', cu.thingAt(50, 50));
+for (const k of Object.keys(GAPS)) check(`the gap ${k} was checked`, gapSeen.has(k));
 
 S.done();
