@@ -5,7 +5,7 @@ on:
   push:
     branches: [browser-probe]
 env:
-  PROBE_SUITE: scripts   # a suite name (bun test/gate/run.ts --manifest): it runs in the gate's own hermetic env
+  PROBE_SUITE: render-real
 jobs:
   probe:
     strategy:
