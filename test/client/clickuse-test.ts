@@ -82,26 +82,16 @@ tp.held.splice(0, Infinity); panels.menus.length = 0; click(2);
 check('holding nothing, a right-click on the desk opens no menu', panels.menus.length === 0, JSON.stringify(panels.menus));
 check('holding nothing, the crate offers pick up', keys(cu.offersOf('crate')).includes('grab'));
 
-const GAPS: Record<string, string> = {
-  "click-hinge": "thingAt walks up to the nearest entity, the leaf, which offers nothing",
-  "click-open": "so a left-click on the leaf sends no use",
-};
-const gapSeen = new Set<string>();
-const row = (key: string, name: string, ok: unknown, detail?: unknown) => {
-  if (!GAPS[key]) return check(name, ok, detail);
-  gapSeen.add(key); check(`gap, still open: ${key}: ${GAPS[key]}`, !ok, `it is fixed: drop its GAPS entry (${name})`);
-};
 const cuG = (globalThis as any).__cu;
 const hinge = new THREE.Group(); hinge.position.set(-0.5, 0, -2); hinge.userData.entityId = 'hinge'; scene.add(hinge);
 const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 1.6, 0.1)); leaf.position.set(0.5, 0.8, 0); leaf.userData.entityId = 'leaf'; hinge.add(leaf); hinge.updateMatrixWorld(true);
 world.entities.set('hinge', hinge); world.bags.hinge = { openable: { open: false } };
 world.entities.set('leaf', leaf); world.bags.leaf = { mesh: { shape: 'box', size: [1, 1.6, 0.1] }, parent: { to: 'hinge' } };
 cuG.acts = { hinge: [{ action: 'open', verb: 'open' }] };
-row('click-hinge', 'a click on a door leaf whose hinge opens picks the hinge', cu.thingAt(50, 50) === 'hinge', cu.thingAt(50, 50));
+check('a click on a door leaf whose hinge opens picks the hinge', cu.thingAt(50, 50) === 'hinge', cu.thingAt(50, 50));
 cuG.uses = []; click(0); await new Promise((r) => setImmediate(r));
-row('click-open', 'a left-click on that leaf opens the door', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]', JSON.stringify(cuG.uses));
+check('a left-click on that leaf opens the door', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]', JSON.stringify(cuG.uses));
 cuG.acts = { leaf: [{ action: 'open', verb: 'open' }] };
 check('control: a leaf that opens itself is the thing the click picks', cu.thingAt(50, 50) === 'leaf', cu.thingAt(50, 50));
-for (const k of Object.keys(GAPS)) check(`the gap ${k} was checked`, gapSeen.has(k));
 
 S.done();

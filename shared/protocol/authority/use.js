@@ -152,6 +152,11 @@ function unlockFix(e, id) {
   return `${first}; then "open" ${setsOpen ? "opens or shuts" : objOf(e.c.openable).open === true ? "shuts" : "opens"} it. "open" won't change it while it's locked`;
 }
 function handlerOf(e, action) { return e?.c.reactions?.[action] ?? (action === "open" && implicitOpens(e) ? IMPLICIT_OPEN : undefined); }
+function answererOf(st, id, action) {
+  const answers = (k) => { const acts = actionsOf(st, k); return action != null ? acts.includes(action) : acts.length > 0; };
+  if (!st.entities[id] || isSocketC(st.entities[id].c) || answers(id)) return id;
+  return ancestors(st, id).find((k) => st.entities[k] && answers(k)) ?? id;
+}
 function actionsOf(st, id) {
   const e = st.entities[id];
   return [...new Set([...Object.keys(e?.c.reactions ?? {}), ...(implicitOpens(e) ? ["open"] : []), ...bodySockets(st, id).map((x) => x.body.action)])];
@@ -170,7 +175,8 @@ function offersFor(st, id, actor) {
 
 const USE_VERBS = {
   use(w, actor, a) {
-    const hold = w.presence.holds[a.id]; let held = null; const sent = a;
+    const args0 = a;
+    const hold = w.presence.holds[a.id]; let held = null;
     const P = (w.presence.pressed ??= {}); const lateUp = a.args?.phase === "up" && P[a.id]?.by === actor && hold?.by !== actor;
     const holding = hold?.by === actor || lateUp;
     if (a.args?.held === true && !holding) refuse("not-holding", `you aren't holding ${a.id}`, `grab {id: '${a.id}'} first, or leave held out`);
@@ -182,6 +188,8 @@ const USE_VERBS = {
         if (!action) return { ok: true, recorded: false, held, note: `${a.id} does nothing on use ${phase} (its grabbable.use names no ${phase})` };
         a = { ...a, action }; }
     }
+    if (!holding) { const to = answererOf(w.state(), a.id, a.action); if (to !== a.id) a = { ...a, id: to }; }
+    const sent = holding ? args0 : a;
     const probe = buildUse({ st: w.state(), actor, w, notes: [], refs: new Set() }, a);
     if (probe.presence) {
       if (probe.attach?.to && !a.dry) setOccupant(w, actor, probe.attach.to, probe.near);
@@ -217,6 +225,7 @@ function worldHears(w, id, action, by, act, args, held, ran) {
   return out;
 }
 function scriptUse(w, sid, sponsor, cause, u) {
+  u = { ...u, id: answererOf(w.state(), u.id, u.action) };
   const actor = `script:${sid}`, req = { id: u.id, action: u.action, ...(u.args !== undefined ? { args: u.args } : {}) }, out = { id: u.id, action: u.action };
   try {
     const probe = buildUse({ st: w.state(), actor, asker: sponsor, w, notes: [], refs: new Set() }, req);

@@ -46,10 +46,11 @@ export function thingAt(clientX, clientY) {
   const targets = [];
   const through = (id) => bagOf(id)?.clickthrough === true;
   const holding = physicsApi.mine().length > 0;
-  for (const [id, o] of entities) if (o && !through(id) && (holding || canGrab(id) || actionsOf(id).length || occupiableOf(id) || physicsApi.mine().includes(id))) targets.push(o);
+  const offers = (id) => holding || canGrab(id) || actionsOf(id).length || occupiableOf(id) || physicsApi.mine().includes(id);
+  for (const [id, o] of entities) if (o && !through(id) && offers(id)) targets.push(o);
   if (!targets.length) return null;
   let root = ray.intersectObjects(targets, true).find((h) => h.distance > NEAR && !outOfMyView(h.object))?.object;
-  while (root && !root.userData.entityId) root = root.parent;
+  while (root && !(root.userData.entityId && offers(root.userData.entityId))) root = root.parent;
   return root?.userData.entityId ?? null;
 }
 
