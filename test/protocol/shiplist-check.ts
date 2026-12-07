@@ -53,7 +53,7 @@ const MUTANTS: [string, string, string | [string, string, string?][], string, st
   ["…the value it would write", "shared/protocol/authority/checks.js", "else would(comp, field === undefined ? h.value : { ...c[comp], [field]: h.value });", "", ["R2"]],
   ["…a field needs its component", "shared/protocol/authority/checks.js", "if (field !== undefined && !isObj(c[comp])) refuse(\"no-target\"", "if (false) refuse(\"no-target\"", ["R3"]],
   ["…a toggle flips true/false", "shared/protocol/authority/checks.js", "if (h.kind === \"toggle\" && field !== undefined && ftype && ftype !== \"bool\" && ftype !== \"any\") refuse(", "if (false) refuse(", ["R4"]],
-  ["…a push doesn't change a spin", "shared/protocol/authority/use.js", "if (e.c.motion && e.c.motion.type !== \"pendulum\") refuse(\"not-pushable\"", "if (false) refuse(\"not-pushable\"", ["R6"]],
+  ["…a push doesn't change a spin", "shared/protocol/authority/use.js", "if (se.c.motion && se.c.motion.type !== \"pendulum\") refuse(\"not-pushable\"", "if (false) refuse(\"not-pushable\"", ["R6"]],
   ["a use with its component gone says so", "shared/protocol/authority/use.js", "if (!(e.c[comp] && typeof e.c[comp] === \"object\" && !Array.isArray(e.c[comp]))) refuse(\"no-handler\"", "if (false) refuse(\"no-handler\"", ["R5"]],
   ["motion: path is a type", "shared/protocol/componentspec.js", "enums: { type: [\"pendulum\", \"spin\", \"orbit\", \"oscillate\", \"path\"],", "enums: { type: [\"pendulum\", \"spin\", \"orbit\", \"oscillate\"],", ["M1", "R1"]],
   ["motion: rpm is taught", "shared/protocol/authority/checks.js", "if (\"rpm\" in v) refuse(\"schema\"", "if (false) refuse(\"schema\"", ["M2"]],

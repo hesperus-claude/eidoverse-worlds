@@ -225,7 +225,7 @@ function carriesFrom(src, id) {
   for (let o = src.parent; o; o = o.parent) if (o.userData?.entityId === id) return true;
   return false;
 }
-function refreshRiders(id) {
+function refreshUnder(id) {
   for (const rid of rigidIds) {
     const e = colliders.get(rid);
     if (!e?.src || (rid !== id && !carriesFrom(e.src, id))) continue;
@@ -351,7 +351,7 @@ export const structureBoxIds = (ownerId) => structureIds.get(ownerId) ?? [];
 export function refitCollider(id) {
   const e = colliders.get(id);
   if (e?.src) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }
-  refreshRiders(id);
+  refreshUnder(id);
   if (!e || e.src) return;
   bucketRemove(id, e);
   decide(e, e.obj.scale?.x || 1);
@@ -385,7 +385,7 @@ export function suspendCollider(id, on) {
 export const isSuspended = (id) => suspended.has(id);
 /** Call after moving an entity so its bucket registration follows it. */
 export function reindexCollider(id) {
-  refreshRiders(id);
+  refreshUnder(id);
   const e = colliders.get(id);
   if (!e || e.src || suspended.has(id)) return;
   bucketRemove(id, e);
