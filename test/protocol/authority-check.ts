@@ -822,7 +822,7 @@ if (runs("S3a", "S3b", "S3c", "S3d", "S3e", "S3f", "S3g", "S3h")) { const { view
 
 // ---- PV: no pivot component: a thing turns and scales about its own origin; to turn it about another point it goes under a
 // parent there (Godot, Resonite). The inspector's hinge buttons and the pivot tool build that parent (shared/hierarchy.js hingeOps) ----
-if (runs("PV1", "PV2", "PV3", "PV4", "PV5", "PV6", "PV7")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
+if (runs("PV1", "PV2", "PV3", "PV4", "PV5", "PV5b", "PV6", "PV7")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
   const pw = callAt("pivots");
   pw("ann", "create-world", { title: "pivots" });
   pw("ann", "create", { id: "gate", model: "crate", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -845,6 +845,8 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5", "PV6", "PV7")) { const { editOps, in
   const m = editOps(hinged.g, "g", { "openable.hingeR": true }, { ...live, world: hinged });
   ok(m.errors.length > 0, "PV5 a leaf whose opening is on its hinge has no hinge buttons of its own (the hinge has the openable)", m);
   const { hingeOps } = await import("../../shared/hierarchy.js");
+  const stale = hingeOps({ g: { ...door, pivot: { pos: [-1.25, 0, 0] } } }, "g", [2, 0, 0]).ops[0]?.args.requests ?? [];
+  ok(stale.some((o) => o.verb === "delete" && o.args.id === "g" && o.args.component === "pivot"), "PV5b a thing an older world left a pivot on drops it when it goes under its hinge (nothing reads it)", stale.map((o) => `${o.verb} ${o.args.component ?? ""}`));
   const mv = hingeOps(hinged, "g", [3.2, 0, 0]); const mr = mv.ops[0]?.args.requests ?? [];
   const hT = mr.find((o) => o.args.id === "hh")?.args.value, gT = mr.find((o) => o.args.id === "g")?.args.value;
   ok(mv.hinge === "hh" && !mr.some((o) => o.verb === "create") && JSON.stringify(hT?.pos) === "[13.2,0,10]" && JSON.stringify(gT?.pos) === "[-3.2,0,0]", "PV6 …and the pivot tool on a leaf hanging alone under an empty moves that empty (13.2, 0, 10), the leaf staying where it is", mv);

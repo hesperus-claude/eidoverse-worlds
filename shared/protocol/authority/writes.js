@@ -445,6 +445,7 @@ function buildPlace(ctx, a) {
     for (const [k, v] of Object.entries(up)) { ops.push(setOp(hinge, k, clone(v))); if (k !== "reactions") ops.push(delOp(a.id, k)); }
     if (up.reactions) ops.push(reactions ? setOp(a.id, "reactions", reactions) : delOp(a.id, "reactions"));
     if (lock) ops.push(setOp(hinge, "lock", true));
+    if (e.c.pivot !== undefined) ops.push(delOp(a.id, "pivot"));
     ctx.refs.add(hinge);
     ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `it swings from the underside of ${a.hang} right above it: ${hinge} is there, and ${a.id} hangs under it; a swing (motion {type: 'pendulum'}) goes on ${hinge}` } });
   }

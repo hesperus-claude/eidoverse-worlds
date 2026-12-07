@@ -191,5 +191,6 @@ export function hingeOps(world, id, p) {
   const ops = [OP.create('$hinge', { transform: tf(hinge.pos, hinge.q, hinge.scale), components: comps }), OP.set(id, 'parent', { to: '$hinge' }), OP.set(id, 'transform', tf(leaf.pos, leaf.q, leaf.scale))];
   for (const k of Object.keys(up)) if (k !== 'reactions') ops.push(OP.unset(id, k));
   if (up.reactions) ops.push(reactions ? OP.set(id, 'reactions', reactions) : OP.unset(id, 'reactions'));
+  if (ent.pivot != null) ops.push(OP.unset(id, 'pivot'));
   return { ops: [OP.batch(ops)], errors: [], hinge: '$hinge' };
 }
