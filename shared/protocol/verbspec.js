@@ -101,7 +101,7 @@ export const VERBSPEC = {
   inspect: { doc: "one thing in full: its components, versions, who touched what lately, its children, what it offers you", args: { id: ref("the thing") }, required: ["id"] },
   measure: { doc: "a thing's box, size, front and surfaces", args: { id: ref("the thing") }, required: ["id"] },
   find: { doc: "models this server has (query narrows), or this world's blueprints (kind: 'blueprint')", args: { kind: { type: "string", doc: "model (default) | blueprint" }, query: { type: "string" } }, example: { kind: "model", query: "chair" } },
-  lint: { doc: "warnings about one thing, or the whole world (overlaps, floating things, references that name nothing)", args: { id: ref("one thing (omit for all)") } },
+  lint: { doc: "warnings about one thing, or the whole world (overlaps, floating things, references that name nothing, a pivot an older world left)", args: { id: ref("one thing (omit for all)") } },
   schema: { doc: "the component registry: every component, or one, with its fields, defaults, ranges and status", args: { component: { type: "string" } }, example: { component: "light" } },
   publish: { doc: "save a thing (with what hangs on it), or several, as a blueprint of this world (@world.blueprints:<hash>)", args: { from: { type: "any", doc: "a thing's id, or a list of them" }, name: { type: "any", doc: "what it's called" },
       unwire: { type: "bool", doc: "publish even though links point outside: each is dropped and listed" }, dry: { type: "bool" } }, required: ["from"], example: { from: "lamp-1", name: "reading lamp" } },

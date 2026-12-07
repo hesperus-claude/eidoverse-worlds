@@ -41,6 +41,13 @@ const socketsLine = (st, id) => { const socks = socketsOf(st, id).filter((x) => 
 const sayOf = (st, c) => { const lines = saysOf(c, { nameOf: (x) => (st.entities[x] ? st.entities[x].c.label ?? modelOf(st.entities[x].c.model)?.label ?? x : said(x)), now: CTX.mintW?.now?.() ?? null });
   return lines.length ? { says: lines } : {}; };
 
+
+// a pivot an older world stored (the component is gone, 12-07): nothing reads it, so the thing turns about its own origin
+// until it is hinged where its pivot was (R 12-07 13:11: no lift for this protocol's worlds; lint names the fix)
+const stalePivots = (st, ids) => ids.filter((id) => { const p = st.entities[id]?.c.pivot; return p && typeof p === "object" && !Array.isArray(p); })
+  .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot, why: `${id} keeps a pivot from before the pivot component went; nothing reads it, so ${id} turns and swings about its own origin`,
+    fix: `to turn it about that point, put it under a hinge there: the inspector's hinge buttons or the pivot tool (P) do it where it stands, and place {id: '${id}', hang: <what it hangs from>} does it for a swing; each drops the old pivot` }));
+
 const READ_VERBS = {
   help(w, actor, a) {
     if (a?.verb && Object.hasOwn(REMOVED_VERBS, a.verb)) return { ok: false, refused: { code: "no-detail", reason: `'${a.verb}' was removed: ${REMOVED_VERBS[a.verb].why}`, fix: REMOVED_VERBS[a.verb].fix } };
@@ -93,7 +100,7 @@ const READ_VERBS = {
     return { ok: true, models: CTX.cat.list(q).slice(0, 50).map(([k, m]) => ({ model: k, ...(m.size ? { size: m.size } : { size: null, note: "not measured here" }), about: m.label, surfaces: (m.surfaces ?? []).map((s) => s.y) })) };
   },
   lint(w, actor, a) { const st = w.state(); const ids = a.id ? [a.id] : Object.keys(st.entities);
-    return { ok: true, warnings: [...warnings(st, ids, true), ...danglingRefs(st, ids)] }; },
+    return { ok: true, warnings: [...warnings(st, ids, true), ...danglingRefs(st, ids), ...stalePivots(st, ids)] }; },
   history(w, actor, a) {
     if (a.id != null) {
       if (a.verbs !== undefined || a.after !== undefined) refuse("shape", "one thing's history pages back with before only", "leave id out to filter the whole log by verbs, or page it with after");

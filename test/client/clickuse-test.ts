@@ -19,11 +19,18 @@ const STUBS: Record<string, string> = {
   'edit/fieldpanels': `export const menus = []; export function contextMenu(x, y, items) { menus.push(items); } export function closeContextMenu() {} globalThis.__cu.panels = { menus };`,
   'ui/ui': `export const flashHint = () => {};`,
   'xr/xrask': `export const xrActive = () => false;`,
-  'ui/plainwords': `export const nameOf = (id) => id;`,
+  'ui/plainwords': `export const nameOf = (id) => id; export const plain = (w) => w;`,
   thingphysics: `export const held = []; export const calls = [];
     export const physicsApi = { mine: () => held.slice(), grabbable: (id) => (id === 'crate' || id === 'ball' ? { enabled: true } : null), inReach: () => true, whereFromMe: () => null,
       grab: (id) => calls.push(['grab', id]), put: (id, at) => calls.push(['put', id, at]), throw: () => calls.push(['throw']), punt: () => {}, canPunt: () => true, canPutAt: () => true };
+    export const requestWithBody = async () => ({ ok: true });
     globalThis.__cu.tp = { held, calls };`,
+  // the real ui/useprompt.js (the E prompt) is imported below, beside the stand-in clickuse.js gets: these are its other imports
+  'up/world': `export const entities = globalThis.__cu.world.entities; export const bagOf = (id) => globalThis.__cu.world.bags[id]; export const bags = () => Object.entries(globalThis.__cu.world.bags);`,
+  'up/base': `export const bus = { on: () => {}, emit: () => {} };`,
+  'up/actions': `export const register = () => {};`,
+  'up/net': `export const sendRequest = () => {};`,
+  'up/markup': `export const html = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '');`,
   'ui/useprompt': `export const actionsOf = (id) => globalThis.__cu.acts?.[id] ?? []; export const useThing = (...a) => { (globalThis.__cu.uses ??= []).push(a); };`,
   localbody: `export const trySitOn = () => {};`,
   controller: `export const walkTo = async () => 'arrived'; export const clampToBounds = (x, z) => [x, z];`,
@@ -32,6 +39,9 @@ plugin({
   name: 'clickuse-stubs',
   setup(b) {
     stubResolve(b, new RegExp(`^\\.\\.?/(${Object.keys(STUBS).join('|')})\\.js$`), (a) => (a.importer.endsWith('clickuse.js') ? { path: a.path.replace(/^\.\.?\//, '').slice(0, -3), namespace: 'cu-stub' } : undefined));
+    const UP: Record<string, string> = { '../core.js': 'core', '../world.js': 'up/world', '../edit/myview.js': 'edit/myview', '../base.js': 'up/base', './actions.js': 'up/actions', '../xr/xrask.js': 'xr/xrask',
+      './plainwords.js': 'ui/plainwords', '../net.js': 'up/net', '../thingphysics.js': 'thingphysics', './ui.js': 'ui/ui', './markup.js': 'up/markup' };
+    stubResolve(b, /^\.\.?\/[\w/]+\.js$/, (a) => (a.importer.endsWith('ui/useprompt.js') && UP[a.path] ? { path: UP[a.path], namespace: 'cu-stub' } : undefined));
     b.onLoad({ filter: /.*/, namespace: 'cu-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
   },
 });
@@ -91,7 +101,36 @@ cuG.acts = { hinge: [{ action: 'open', verb: 'open' }] };
 check('a click on a door leaf whose hinge opens picks the hinge', cu.thingAt(50, 50) === 'hinge', cu.thingAt(50, 50));
 cuG.uses = []; click(0); await new Promise((r) => setImmediate(r));
 check('a left-click on that leaf opens the door', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]', JSON.stringify(cuG.uses));
+// R 12-07 13:11: the offer names the thing that carries the name: the clicked leaf if it has one, else the door it opens
+world.bags.hinge.label = 'hinge'; world.bags.leaf.label = 'door';
+panels.menus.length = 0; click(2);
+check('a right-click on a leaf named "door" under a hinge named "hinge" offers to open the door, by the leaf\'s name', JSON.stringify(panels.menus.at(-1)?.map((i: any) => i.label)) === '["open door"]', JSON.stringify(panels.menus));
+delete world.bags.leaf.label; panels.menus.length = 0; click(2);
+check('…and a leaf with no name of its own lends the hinge\'s', JSON.stringify(panels.menus.at(-1)?.map((i: any) => i.label)) === '["open hinge"]', JSON.stringify(panels.menus));
+// …and the E prompt (the real ui/useprompt.js) names the leaf in the middle of the view the same way
+const UPm: any = await import('../../client/lib/ui/useprompt.js');
+UPm.initUsePrompt({ myPos: () => new THREE.Vector3(0, 0, 0), camera: core.camera, editing: () => false, busy: () => false });
+world.bags.leaf.label = 'door';
+check('the E prompt names the leaf in view, "door", not the hinge whose opening it uses', UPm.usePromptHint() === '<kbd>E</kbd> open leaf' && UPm.usable()?.id === 'hinge', UPm.usePromptHint());
+delete world.bags.leaf.label;
+check('…and the hinge when the leaf has no name', UPm.usePromptHint() === '<kbd>E</kbd> open hinge', UPm.usePromptHint());
 cuG.acts = { leaf: [{ action: 'open', verb: 'open' }] };
 check('control: a leaf that opens itself is the thing the click picks', cu.thingAt(50, 50) === 'leaf', cu.thingAt(50, 50));
+scene.remove(hinge); world.entities.delete('hinge'); world.entities.delete('leaf'); delete world.bags.hinge; delete world.bags.leaf;
+
+// a cup sitting in a chair's seat socket offers nothing itself: the click stops at the socket and never sits you in the
+// chair (the authority's use climbs the same way, use.js answererOf; cold read 12-07 #7)
+const chair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6)); chair.position.set(0, 0.25, -2.6); chair.userData.entityId = 'chair'; scene.add(chair);
+const seat = new THREE.Group(); seat.position.set(0, 0.3, 0.3); seat.userData.entityId = 'seat'; seat.userData.socket = true; chair.add(seat);
+const cup = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3)); cup.position.set(0, 0.2, 0); cup.userData.entityId = 'cup'; seat.add(cup); chair.updateMatrixWorld(true);
+for (const [k, o] of [['chair', chair], ['seat', seat], ['cup', cup]] as const) world.entities.set(k, o);
+world.bags.chair = { mesh: { shape: 'box' } }; world.bags.seat = { parent: { to: 'chair' }, socket: { name: 'seat' } }; world.bags.cup = { mesh: { shape: 'box' }, parent: { to: 'seat' } };
+cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }] };
+seat.userData.socket = false;
+check('control: with a plain empty where the socket is, the same click climbs from the cup to the chair', cu.thingAt(50, 50) === 'chair', cu.thingAt(50, 50));
+seat.userData.socket = true;
+check('a click on a cup in a chair\'s seat socket picks nothing (it never climbs through the socket to the chair)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
+cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }], cup: [{ action: 'drink', verb: 'drink' }] };
+check('control: a cup with an action of its own is what the click picks', cu.thingAt(50, 50) === 'cup', cu.thingAt(50, 50));
 
 S.done();

@@ -271,10 +271,10 @@ function runPromoteTail(id, obj) {
   const cur = state.st.entities[id];
   if (!cur) return;
   registerCaster(id, obj);
-  if (obj.userData.tier !== 'lod' && !collisionOwnedElsewhere(cur, sharesCarrier(obj))) {
+  if (obj.userData.tier !== 'lod' && !collisionOwnedElsewhere(cur, obj.userData.mountedTo)) {
     fitCollider(id, obj, {
       collide: colliderOf(cur), scale: cur.scale || 1,
-      lib: shareableLib(id, cur), localFrame: true, rigid: ridesEmpty(obj),
+      lib: shareableLib(id, cur), localFrame: true,
     });
     if (colliders.get(id)?.interior) bus.emit('entity', { id, kind: 'collider' });
   }

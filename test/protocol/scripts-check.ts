@@ -131,7 +131,9 @@ const MUTANTS: [string, string, string | [string, string, string?][], string, st
   ["a starved process isn't the script's failure", "sandbox.js", "export const STARVED = 0.3;", "export const STARVED = 0;", ["I8"]],
   ["end of file means the process died", "sandbox.js", "if ((n === 0 && c.opened) || c.proc.exitCode !== null", "if (c.proc.exitCode !== null", ["I6"]],
   ["the process's script duty", "authority/scriptrun.js", "if (dutyLeft(w.worldId) <= 0) return out(\"refused\", { code: \"busy\"", "if (false) return out(\"refused\", { code: \"busy\"", ["I2", "I4", "I7"]],
-  ["world.use stays inside scope.ids", "authority/scriptrun.js", "for (const u of uses) if (!cap.ids.includes(u.id)) return mark(", "for (const u of uses) if (false) return mark(", ["W2"]],
+  ["world.use stays inside scope.ids", "authority/scriptrun.js", "for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark(", "for (const [i, u] of aimed.entries()) if (false) return mark(", ["W2", "W5"]],
+  ["world.use's scope is checked where the use lands, after the climb", "authority/scriptrun.js", "const aimed = uses.map((u) => ({ ...u, id: answererOf(st, u.id, u.action) }));", "const aimed = uses;", ["W5", "W6"]],
+  ["…and again on the state the script's writes left", "authority/use.js", "if (ids && !ids.includes(to)) return {", "if (false) return {", ["W7"]],
   ["world.use meets the target's who as the sponsor", "authority/use.js", "if (h?.who && !admits(ctx.st, ctx.asker ?? ctx.actor, h.who))", "if (h?.who && !admits(ctx.st, ctx.actor, h.who))", ["W3"]],
   ["the script act records its world.use calls", "authority/scriptrun.js", ", ...(uses.length ? { uses } : {}) } };", " } };", ["W1"]],
   ["the auditor compares body effects", "scriptaudit.js", "if (!sameB) flags.push(", "if (false) flags.push(", ["C1b"]],
@@ -1079,6 +1081,39 @@ console.log(JSON.stringify({ platform: process.platform, available: SANDBOX.avai
       return { acts: L.filter((e: any) => isScriptActor(e.actor) && e.verb === "script").length, uses: L.filter((e: any) => isScriptActor(e.actor) && e.verb === "use").length,
         pa: comp(s, "pa", "t/n"), pb: comp(s, "pb", "t/n"), audit: A ? `${A.reran}/${A.acts} max ${A.maxDepth} ${A.flags.map((f: any) => f.check).join(",")}` : null, ninth: Object.values(s.w().presence.scripts ?? {}).flatMap((x: any) => x.console).find((l: any) => l.code === "depth")?.why ?? null }; },
     good: (o) => o.acts === 8 && o.uses === 8 && o.pa?.n === 4 && o.pb?.n === 4 && o.pa?.by === "script:pb" && o.pb?.by === "script:pa" && o.audit === "8/8 max 8 " && /depth 9 > 8/.test(o.ninth ?? "") },
+  // a panel that answers nothing hangs under the gate that opens: a use the panel can't answer climbs to the gate (use.js answererOf),
+  // and the scope is checked on the gate, the thing the use reaches, not the panel the script named (cold read 12-07 #1)
+  { id: "W5", what: "world.use of a part that can't answer (a panel under the gate) is checked where the use lands: a script scoped to [self, panel] is refused whole, naming the gate, and the gate stays shut", run(s) { cast(s);
+      s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
+      s.call("bob", "set", { id: "gate", component: "reactions", value: { open: { kind: "toggle", component: "openable", field: "open" } } });
+      s.call("bob", "create", { id: "panel", model: "crate", components: { parent: { to: "gate" }, transform: { pos: [0, 0, 0] } } });
+      s.call("bob", "create", { id: "lever", model: "crate", place: { at: [2, 0] } });
+      install(s, "bob", "lever", "pull", onUse(`world.use("panel", "open");`), { scope: { ids: ["self", "panel"], comps: [] }, on: ["use"] });
+      s.call("bob", "set", { id: "lever", component: "reactions", value: { pull: { kind: "script", script: "pull" } } }); const n0 = s.entries().length;
+      const r = useSteady(s, "vic", { id: "lever", action: "pull" });
+      return { r: st(s, r), why: r.script?.why, open: comp(s, "gate", "openable")?.open ?? null, scripted: s.entries().slice(n0).filter((e: any) => isScriptActor(e.actor)).length }; },
+    good: (o) => o.r === "refused scope" && /not gate \(panel can't answer 'open'/.test(o.why ?? "") && o.open === false && o.scripted === 0 },
+  { id: "W6", what: "…and with the gate in its scope the same script's use of the panel opens the gate (the climb a person's use makes), logged as a use of the gate", run(s) { cast(s);
+      s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
+      s.call("bob", "set", { id: "gate", component: "reactions", value: { open: { kind: "toggle", component: "openable", field: "open" } } });
+      s.call("bob", "create", { id: "panel", model: "crate", components: { parent: { to: "gate" }, transform: { pos: [0, 0, 0] } } });
+      s.call("bob", "create", { id: "lever", model: "crate", place: { at: [2, 0] } });
+      install(s, "bob", "lever", "pull", onUse(`world.use("panel", "open");`), { scope: { ids: ["self", "panel", "gate"], comps: [] }, on: ["use"] });
+      s.call("bob", "set", { id: "lever", component: "reactions", value: { pull: { kind: "script", script: "pull" } } });
+      const r = useSteady(s, "vic", { id: "lever", action: "pull" }); const use = s.entries().find((e: any) => e.kind === "request" && e.verb === "use" && e.actor === "script:lever");
+      const A = AU ? AU.auditScripts(s.entries(), s.w().getBlob, { run: SB.runScript }) : null;
+      return { r: st(s, r), open: comp(s, "gate", "openable")?.open ?? null, used: use?.body?.args?.id ?? null, audit: A ? `${A.reran}/${A.acts} ${A.flags.map((f: any) => f.check).join(",")}` : "no auditor" }; },
+    good: (o) => o.r === "ran" && o.open === true && o.used === "gate" && (o.audit === "1/1 " || o.audit === "no auditor") },
+  { id: "W7", what: "…and checked again where it lands after the script's own writes: a script that takes the panel's own 'ring' away and then uses it is refused for that use (the ring would go up to the gate, outside its scope), and the gate stays as it was", run(s) { cast(s);
+      s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
+      s.call("bob", "set", { id: "gate", component: "reactions", value: { ring: { kind: "toggle", component: "openable", field: "open" } } });
+      s.call("bob", "create", { id: "panel", model: "crate", components: { parent: { to: "gate" }, transform: { pos: [0, 0, 0] }, reactions: { ring: { kind: "set", component: "t/rung", value: true } } } });
+      s.call("bob", "create", { id: "lever", model: "crate", place: { at: [2, 0] } });
+      install(s, "bob", "lever", "pull", onUse(`world.set("panel", "reactions", { tap: { kind: "set", component: "t/rung", value: true } }); world.use("panel", "ring");`), { scope: { ids: ["self", "panel"], comps: ["reactions"] }, on: ["use"] });
+      s.call("bob", "set", { id: "lever", component: "reactions", value: { pull: { kind: "script", script: "pull" } } });
+      const r = useSteady(s, "vic", { id: "lever", action: "pull" });
+      return { r: st(s, r), uses: r.script?.uses ?? null, open: comp(s, "gate", "openable")?.open ?? null, rx: Object.keys(comp(s, "panel", "reactions") ?? {}) }; },
+    good: (o) => o.r === "ran" && o.uses?.[0]?.status === "refused" && o.uses[0].code === "scope" && o.uses[0].id === "gate" && o.open === false && JSON.stringify(o.rx) === '["tap"]' },
   { id: "WL1", what: "world-level: a script on @world with on: [use] hears every logged use in the world (a reaction's, a script's, a thing's script's world.use; never an @world script's, which share one actor), with id and action; never a dry or refused one; its acts name the use as cause and trigger, as a thing's do, and the auditor re-runs them", run(s) { cast(s);
       gateAndLever(s, { ids: ["self", "gate"], comps: [] });
       const tally = install(s, "olive", "@world", "tally", onUse(`const t = world.get("self", "t/uses") ?? { n: 0, seen: [] }; world.set("self", "t/uses", { n: t.n + 1, seen: [...t.seen, e.id + "." + e.action + " by " + e.by] });`), { scope: { ids: "self", comps: ["t/uses"] }, on: ["use"] }).r;

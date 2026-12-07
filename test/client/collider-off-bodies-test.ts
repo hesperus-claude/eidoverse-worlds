@@ -82,6 +82,12 @@ W.seed({
   sololeaf: { pos: [60.5, 0, -40], mesh: LEAF },
   hinge2: { pos: [40, 0, -60], openable: { open: false, angle: Math.PI / 2, time: 0 } },
   thinleaf: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 1] }, scale3: [1, 2, 0.1], parent: { to: 'hinge2', offset: [0.5, 0, 0] } },
+  // a model leaf (a GLB, realized through the promote tail) under a hinge, and a thing sitting in a socket beside its host
+  hinge3: { pos: [40, 0, -80], openable: { open: false, angle: Math.PI / 2, time: 0 } },
+  glbleaf: { model: 'eidoverse/assets/models/crate.glb', pos: [0, 0, 0], scale3: [1, 2, 0.1], parent: { to: 'hinge3', offset: [0.5, 0, 0] } },
+  dock: { pos: [0, 0, -100], mesh: MESH },
+  dockseat: { pos: [0, 0, 0], parent: { to: 'dock', offset: [4, 0, 0] }, socket: { name: 'top' } },
+  docked: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 2, 1] }, parent: { to: 'dockseat', offset: [0, 0, 0] } },
 });
 M.initModelsRealizer();
 ST.initStructureRealizer();
@@ -227,5 +233,24 @@ check('…and where the shut leaf stood is clear once it has swung away', !moved
 await until('the scaled leaf rides its hinge', () => { settled(); return stub.entities.get('thinleaf')?.userData?.mountedTo === 'hinge2'; });
 const thinAt = step(40.5, -60), frontAt = step(40.5, -59.6);
 check('a leaf scaled [1, 2, 0.1] under a hinge blocks where it stands, and only as thick as it is drawn', moved(thinAt, 40.5, -60) && !moved(frontAt, 40.5, -59.6), JSON.stringify([thinAt, frontAt]));
+
+// the promote tail (a model's collider is fitted there, models.js runPromoteTail): a GLB leaf under a hinge collides itself,
+// rigid in the world, so a scaled one is as thin as it is drawn
+await until('the GLB leaf rides its hinge', () => { settled(); return stub.entities.get('glbleaf')?.userData?.mountedTo === 'hinge3'; });
+await promoted('glbleaf');
+const glbAt = step(40.5, -80), glbFront = step(40.5, -79.7);
+check('a GLB leaf (promoted) under a hinge has its own collider, and a walker stepping into it is pushed out', has('glbleaf') && moved(glbAt, 40.5, -80), JSON.stringify([has('glbleaf'), glbAt]));
+check('…and scaled [1, 2, 0.1] it blocks only as thick as it is drawn', !moved(glbFront, 40.5, -79.7), JSON.stringify(glbFront));
+
+// a thing in a socket rides an empty (the socket): it owns its collider, where it sits, not its host (cold read 12-07 #8)
+await until('the docked thing rides its socket', () => { settled(); return stub.entities.get('docked')?.userData?.mountedTo === 'dockseat'; });
+const dockedAt = step(4, -100);
+check('a thing sitting in a socket has its own collider where it sits, beside its host, and a walker there is pushed out', has('docked') && moved(dockedAt, 4, -100), JSON.stringify([has('docked'), dockedAt]));
+// …and keeps owning it when it changes: a bigger mesh refits it (models.js partsChanged), a collider preference keeps it (applyColliderPref)
+live('set', { id: 'docked', component: 'mesh', value: { shape: 'box', size: [2, 2, 1] } }); settled();
+const widerAt = step(4.8, -100);
+check('a thing in a socket whose mesh grows collides as wide as it is now (its own collider refitted, not its host\'s)', has('docked') && moved(widerAt, 4.8, -100), JSON.stringify([has('docked'), widerAt]));
+live('set', { id: 'docked', component: 'collider', value: { shape: 'box' } }); settled();
+check('…and given a collider preference it keeps its own collider', has('docked') && moved(step(4, -100), 4, -100), JSON.stringify(has('docked')));
 rmSync(SCRATCH, { recursive: true, force: true });
 done();

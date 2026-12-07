@@ -24,7 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
-import { hingeTurners } from "../../hinge.js";
+import { hingeWrites } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -427,8 +427,12 @@ function buildPlace(ctx, a) {
       .reduce((best, b) => (best === null || b.min[1] < best ? b.min[1] : best), null) : null;
   const hp = e.c.parent?.to, H0 = hp ? st.entities[hp] : null;
   const ownHinge = H0 && !geomE(H0) && !isSocketC(H0.c) && !Object.keys(st.entities).some((k) => k !== a.id && st.entities[k].c.parent?.to === hp) ? hp : null;
-  const hinge = tie === null ? null : ownHinge ?? freshId(st, `${a.id.slice(0, 58)}-hinge`);
-  const mover = hinge ?? a.id, moverT = hinge ? { pos: [pos[0], tie, pos[2]].map(r3), q: wt.q, scale: [1, 1, 1] } : wt;
+  // a thing alone under its own hinge moves with it: the hinge goes where the thing goes (to the tie a hang finds, else
+  // keeping where it sits from the thing), so its swing and opening travel with it (cold read 12-07 #2)
+  const hinge = ownHinge ?? (tie === null ? null : freshId(st, `${a.id.slice(0, 58)}-hinge`));
+  const carryT = () => { const Hw = worldT(st, hinge), Lw = worldT(st, a.id), iq = qinv(Lw.q), d = qrot(iq, Hw.pos.map((v, i) => v - Lw.pos[i]));
+    return { pos: qrot(wt.q, d).map((v, i) => r3(v + wt.pos[i])), q: qr3(qmul(wt.q, qmul(iq, Hw.q))), scale: Hw.scale }; };
+  const mover = hinge ?? a.id, moverT = !hinge ? wt : tie !== null ? { pos: [pos[0], tie, pos[2]].map(r3), q: wt.q, scale: [1, 1, 1] } : carryT();
   const ops = hinge && !ownHinge ? createOps(hinge, { label: "hinge" }) : [];
   if (a.attach && support !== "ground") {
     ops.push(setOp(mover, "parent", { to: support }));
@@ -441,13 +445,17 @@ function buildPlace(ctx, a) {
   if (hinge) {
     if (!ownHinge) ops.push(setOp(a.id, "parent", { to: hinge }));
     ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt)));
-    const { up, reactions, lock } = hingeTurners(e.c);
-    for (const [k, v] of Object.entries(up)) { ops.push(setOp(hinge, k, clone(v))); if (k !== "reactions") ops.push(delOp(a.id, k)); }
-    if (up.reactions) ops.push(reactions ? setOp(a.id, "reactions", reactions) : delOp(a.id, "reactions"));
-    if (lock) ops.push(setOp(hinge, "lock", true));
-    if (e.c.pivot !== undefined) ops.push(delOp(a.id, "pivot"));
     ctx.refs.add(hinge);
-    ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `it swings from the underside of ${a.hang} right above it: ${hinge} is there, and ${a.id} hangs under it; a swing (motion {type: 'pendulum'}) goes on ${hinge}` } });
+    if (tie !== null) {
+      // its own motion was in the frame it now leaves for the hinge's: a plain place would keep it in the mover's frame,
+      // which is where the new hinge stands (hinge.js reframeMotion)
+      const T = ownHinge ? null : ops.find((o) => o.op === "set" && o.id === hinge && o.comp === "transform").value;
+      const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T);
+      if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang}: ${hw.why}`, `take its motion off first (delete {id: '${a.id}', component: 'motion'}), hang it, then give it back`);
+      for (const [k, v] of Object.entries(hw.hinge)) ops.push(setOp(hinge, k, v));
+      for (const [k, v] of Object.entries(hw.thing)) ops.push(v === null ? delOp(a.id, k) : setOp(a.id, k, v));
+      ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `it swings from the underside of ${a.hang} right above it: ${hinge} is there, and ${a.id} hangs under it; a swing (motion {type: 'pendulum'}) goes on ${hinge}` } });
+    } else ctx.notes.push({ id: a.id, hinge: { id: hinge, why: `${a.id} hangs alone under ${hinge}, so ${hinge} moved with it, and what turns it (a swing, an opening) went along` } });
   }
   ctx.notes.push({ id: a.id, placed: { pos: wt.pos, restsAt: r3(restsAt), ...(a.lying ? { lying: true } : {}), yawDeg: r3(yaw * 180 / Math.PI), on: support, ridesWith: a.attach && support !== "ground" ? support : null }, ...(relaxed.length ? { relaxed } : {}) });
   ctx.refs.add(a.id);

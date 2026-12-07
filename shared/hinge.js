@@ -1,4 +1,5 @@
 import { qRotate, qConj } from './rot.js';
+import { AXES } from './axes.js';
 
 const isBag = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const vec3 = (v, d) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v : d);
@@ -16,7 +17,7 @@ export function hingeSplit(t, p, round = (v) => v) {
 
 /** The components (a thing's bag `c`) that turn it about its origin, which go up to its hinge: a whole-thing spin or
  *  pendulum, an openable that turns, and the reactions that drive them. `up` moves; `reactions` is what stays (null: none
- *  do); `lock`: the hinge is locked too. */
+ *  do); `lock`: the thing's lock (true or {rank}), which the hinge takes too, or null. */
 export function hingeTurners(c) {
   const up = {};
   if (isBag(c?.motion) && typeof c.motion.part !== 'string' && (c.motion.type === 'spin' || c.motion.type === 'pendulum')) up.motion = c.motion;
@@ -27,5 +28,52 @@ export function hingeTurners(c) {
     const moved = Object.entries(reactions).filter(([, h]) => drives(h));
     if (moved.length) { up.reactions = Object.fromEntries(moved); const kept = Object.entries(reactions).filter(([, h]) => !drives(h)); reactions = kept.length ? Object.fromEntries(kept) : null; }
   }
-  return { up, reactions, lock: c?.lock === true };
+  return { up, reactions, lock: c?.lock === true || isBag(c?.lock) ? c.lock : null };
+}
+
+const fine = (v) => +v.toPrecision(12) + 0;
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+/** A thing's own whole motion when its parent frame changes by `T` ({pos, q}: the new parent's place and turn in the old
+ *  parent's frame, unit scale), so it moves in the world as before. An orbit's centre, a path's points and an oscillation's
+ *  axis are a point, points and a direction in the parent's frame, so they are rewritten into the new one; an orbit (and a
+ *  path that faces its way) also turns with the frame's heading, so its phase takes the heading back. {motion} (the same
+ *  object when nothing changes), or {why} when the motion can't be kept: an orbit or a facing path under a tilted frame. */
+export function reframeMotion(m, T) {
+  if (!isBag(m) || typeof m.part === 'string' || !['orbit', 'path', 'oscillate'].includes(m.type)) return { motion: m };
+  const pos = vec3(T?.pos, [0, 0, 0]), q = Array.isArray(T?.q) && T.q.length === 4 ? T.q : [0, 0, 0, 1], iq = qConj(q);
+  if (pos.every((v) => v === 0) && q[0] === 0 && q[1] === 0 && q[2] === 0) return { motion: m };
+  const pt = (p) => qRotate(iq, [0, 1, 2].map((i) => p[i] - pos[i])).map(fine);
+  const upright = Math.abs(q[0]) < 1e-9 && Math.abs(q[2]) < 1e-9, heading = 2 * Math.atan2(q[1], q[3]);
+  const turns = m.type === 'orbit' || (m.type === 'path' && m.face !== false);
+  if (turns && !upright) return { why: `its ${m.type} ${m.type === 'orbit' ? 'circles' : 'faces its way'} level in its parent's frame, and the new parent is tilted, so it would tilt with it` };
+  const out = { ...m };
+  if (m.type === 'orbit') { if (Array.isArray(m.center) && m.center.length === 3 && m.center.every(Number.isFinite)) out.center = pt(m.center);
+    if (Math.abs(heading) > 1e-12) out.phase = fine((m.phase ?? 0) - heading); }
+  if (m.type === 'path' && Array.isArray(m.points) && m.points.every((p) => Array.isArray(p) && p.length >= 3 && p.slice(0, 3).every(Number.isFinite))) out.points = m.points.map((p) => pt(p));
+  if (m.type === 'oscillate' && (q[0] !== 0 || q[1] !== 0 || q[2] !== 0)) { const a = Array.isArray(m.axis) && m.axis.length === 3 ? m.axis : typeof m.axis === 'string' ? AXES[m.axis.toLowerCase()] : null;
+    out.axis = qRotate(iq, a ?? [0, 1, 0]).map(fine); }
+  return { motion: out };
+}
+
+/** What putting a thing (its bag `c`) under its hinge writes, beside the two transforms: `hinge` {component: value} on the
+ *  empty, and `thing` {component: value, or null to delete} on the thing. What turns it (hingeTurners) moves up; `hc` is
+ *  the hinge's own bag when the empty already exists (its reactions stay beside the ones that come up; null for a new
+ *  one). A pivot an older world left on the thing goes. `T` (reframeMotion's) is the thing's frame change, when its parent
+ *  changes: its own motion is rewritten so it moves in the world as before. `turn`: the thing's turn in the hinge's frame,
+ *  when it isn't none (an empty it already hangs under): the axes that come up are turned by it, so it swings and opens
+ *  about the same line. {hinge, thing}, or {why} (reframeMotion's). */
+export function hingeWrites(c, hc = null, T = null, turn = null) {
+  const { up, reactions, lock } = hingeTurners(c), hinge = {}, thing = {};
+  for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = clone(v); thing[k] = null; }
+  if (Array.isArray(turn) && turn.length === 4 && (Math.abs(turn[0]) > 1e-12 || Math.abs(turn[1]) > 1e-12 || Math.abs(turn[2]) > 1e-12)) {
+    const axis = (v, d) => qRotate(turn, Array.isArray(v) && v.length === 3 ? v : typeof v === 'string' && AXES[v.toLowerCase()] ? AXES[v.toLowerCase()] : d).map(fine);
+    if (hinge.motion) hinge.motion.axis = axis(hinge.motion.axis, hinge.motion.type === 'spin' ? [0, 1, 0] : [1, 0, 0]);
+    if (hinge.openable) hinge.openable.axis = axis(hinge.openable.axis, [0, 1, 0]);
+  }
+  if (up.reactions) { hinge.reactions = { ...(isBag(hc?.reactions) ? clone(hc.reactions) : {}), ...clone(up.reactions) }; thing.reactions = reactions ? clone(reactions) : null; }
+  if (lock && hc?.lock == null) hinge.lock = clone(lock);
+  if (c?.pivot !== undefined) thing.pivot = null;
+  if (T && isBag(c?.motion) && !up.motion) { const r = reframeMotion(c.motion, T); if (r.why) return { why: r.why }; if (r.motion !== c.motion) thing.motion = r.motion; }
+  return { hinge, thing };
 }

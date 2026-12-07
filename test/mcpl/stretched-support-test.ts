@@ -253,6 +253,20 @@ console.log("an open door: a leaf under a hinge");
   await tryUntil("the ground over the turned door reads 2 m", () => near(g4 = groundAt(80, 2.05, 0.4), 2), { ms: 1000, step: 10 });
   check("a door that opens itself turns about its own origin (a stray stored pivot is read by nothing)", near(g4, 2) && near(groundAt(79.5, 2.05, -0.8), 0), `origin leaf ${g4}`);
   ag.ground.dropSupport("door");
+  // a leaf under a swinging hinge stands on nothing, and isn't even measured: a moving empty carries it like any moving carrier
+  let asked = 0; const geom0 = ag.ground.geomFor; ag.ground.geomFor = async (m: string) => { asked++; return geom0(m); };
+  ag.entities.set("door", { id: "door", model: "zz/door.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" });
+  ag.mounts.set("door", { to: "hinge", offset: [0.5, 0, 0] });
+  ag.entities.set("hinge", { ...hinge(false), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.3, period: 3, t0: 0 } });
+  await ag.ground.syncSupport("door");
+  check("a leaf under a swinging hinge has no support, and its model isn't fetched to fit one", asked === 0 && near(groundAt(80, 2.05, 0), 0), `asked ${asked}, ground ${groundAt(80, 2.05, 0)}`);
+  // …nor under a still empty that rides a spinning one: the leaf moves though its own parent doesn't
+  ag.entities.set("hinge", hinge(false)); ag.mounts.set("hinge", { to: "spinner", offset: [0, 0, 0] });
+  ag.entities.set("spinner", { id: "spinner", kind: "thing", pos: [79.5, 0, 0], yaw: 0, actor: "x", motion: { type: "spin", axis: [0, 1, 0], degPerSec: 30, t0: 0 } });
+  await ag.ground.syncSupport("door");   // a fit is held (supportIds) before syncSupport returns; its registration may lag
+  const f = ag.eff("door", ag.serverNow()), held = ag.ground.supportIds.has("door");
+  check("a leaf under a still empty riding a spinning one has no support (none held, at whatever pose it has now)", f.ok && f.moving === "spin" && !held, `moving ${f.moving}, held ${held}`);
+  ag.ground.geomFor = geom0; ag.mounts.delete("hinge"); ag.entities.delete("spinner"); ag.ground.dropSupport("door");
 }
 
 console.log(failures ? `\x1b[31m${failures} failed\x1b[0m` : "\x1b[32mall checks passed\x1b[0m");

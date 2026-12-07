@@ -31,7 +31,8 @@ function swingerOf(st, id) {
   const chain = [id, ...ancestors(st, id)].filter((k) => st.entities[k]);
   const swinging = chain.find((k) => st.entities[k].c.motion?.type === "pendulum"); if (swinging) return swinging;
   const p = st.entities[id]?.c.parent?.to, pe = p && st.entities[p];
-  return pe && !geomE(pe) && !isSocketC(pe.c) && !st.entities[id].c.motion ? p : id;
+  const alone = pe && !Object.keys(st.entities).some((k) => k !== id && st.entities[k].c.parent?.to === p);
+  return alone && !geomE(pe) && !isSocketC(pe.c) && !st.entities[id].c.motion ? p : id;
 }
 function armOf(st, id) {
   const boxes = [id, ...descendants(st, id)].map((k) => aabb(st, k)).filter(Boolean); if (!boxes.length) return 0;
@@ -161,7 +162,8 @@ function handlerOf(e, action) { return e?.c.reactions?.[action] ?? (action === "
 function answererOf(st, id, action) {
   const answers = (k) => { const acts = actionsOf(st, k); return action != null ? acts.includes(action) : acts.length > 0; };
   if (!st.entities[id] || isSocketC(st.entities[id].c) || answers(id)) return id;
-  return ancestors(st, id).find((k) => st.entities[k] && answers(k)) ?? id;
+  for (const k of ancestors(st, id)) { const e = st.entities[k]; if (!e) continue; if (isSocketC(e.c)) break; if (answers(k)) return k; }
+  return id;
 }
 function actionsOf(st, id) {
   const e = st.entities[id];
@@ -230,8 +232,12 @@ function worldHears(w, id, action, by, act, args, held, ran) {
     out.push(activate(w, "@world", name, { on: "use", id, action, ...(args !== undefined ? { args } : {}), ...(held ?? {}), by, seq: act, cause: act })); }
   return out;
 }
-function scriptUse(w, sid, sponsor, cause, u) {
-  u = { ...u, id: answererOf(w.state(), u.id, u.action) };
+/** A script's world.use, after its act: the use goes where a person's would (answererOf, on the state its writes left),
+ *  and only inside the script's scope `ids` (scriptrun.js checked the same climb before it ran). */
+function scriptUse(w, sid, sponsor, cause, u, ids) {
+  const to = answererOf(w.state(), u.id, u.action);
+  if (ids && !ids.includes(to)) return { id: to, action: u.action, status: "refused", code: "scope", why: `script:${sid} may use only ${ids.join(", ") || "nothing"}, not ${to} (where '${u.action ?? "use"}' on ${u.id} goes)` };
+  u = { ...u, id: to };
   const actor = `script:${sid}`, req = { id: u.id, action: u.action, ...(u.args !== undefined ? { args: u.args } : {}) }, out = { id: u.id, action: u.action };
   try {
     const probe = buildUse({ st: w.state(), actor, asker: sponsor, w, notes: [], refs: new Set() }, req);
@@ -246,4 +252,4 @@ function scriptUse(w, sid, sponsor, cause, u) {
     worldHears(w, u.id, action, actor, r.act, u.args, null, null); return { ...out, status: "ran", act: r.act };
   } catch (e) { if (!(e instanceof Refusal)) throw e; return { ...out, status: "refused", code: e.code, why: e.reason }; }
 }
-export { USE_VERBS, actionsOf, offersFor, reactionCap, scriptUse, toggleOf };
+export { USE_VERBS, actionsOf, answererOf, offersFor, reactionCap, scriptUse, toggleOf };

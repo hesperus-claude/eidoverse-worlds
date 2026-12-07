@@ -55,6 +55,46 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
     pl > lift && t.out[pl + 1]?.cause === pl && t.out[pl].body?.hinge === "cup-hinge" && H?.motion?.type === "pendulum" && JSON.stringify(H.transform?.pos) === "[1,2,0]" && H.label === "hinge"
       && g.cup?.parent?.to === "cup-hinge" && JSON.stringify(g.cup.transform?.pos) === "[0,-2,0]" && g.cup.motion === undefined && g.cup.pivot === undefined && t.stats.hinged === 1, [pl, H, g.cup]); }
 
+// ---- a v1 pivot on a turned, scaled thing riding a turned post: the hinge keeps its swing exactly (the cold read's p2 probe), with
+// its parent, its lock and the push that drives it; a dynamic body only loses its pivot; a swing in a socket hangs its hinge there
+{ const { fold } = await import("../../shared/protocol/fold.js"); const { evalWholeMotion, qApply, qMul } = await import("../../shared/motioneval.js");
+  const old = [genesis,
+    { seq: 1, ts: 2, actor: "ann", verb: "spawn", args: { id: "post", lib: "crate", pos: [2, 0, 1], yaw: 0.6 } },
+    { seq: 2, ts: 3, actor: "ann", verb: "spawn", args: { id: "lamp", lib: "crate", pos: [0, 0, 0], yaw: 1.1, scale: 1.7 } },
+    { seq: 3, ts: 4, actor: "ann", verb: "mount", args: { id: "lamp", to: "post", offset: [0.4, 1.2, -0.3] } },
+    { seq: 4, ts: 5, actor: "ann", verb: "motion", args: { id: "lamp", type: "pendulum", axis: [1, 0, 0], amp: 0.5, period: 2, damp: 0, pivot: [0.2, 1.5, 0.1] } },
+    { seq: 5, ts: 6, actor: "ann", verb: "comp", args: { id: "lamp", type: "lock", data: true } },
+    { seq: 6, ts: 7, actor: "ann", verb: "comp", args: { id: "lamp", type: "reactions", data: { push: { impulse: 0.35 } } } },
+    { seq: 7, ts: 8, actor: "ann", verb: "spawn", args: { id: "ball", lib: "crate", pos: [6, 0, 0] } },
+    { seq: 8, ts: 9, actor: "ann", verb: "comp", args: { id: "ball", type: "physics", data: { kind: "dynamic" } } },
+    { seq: 9, ts: 10, actor: "ann", verb: "motion", args: { id: "ball", type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] } },
+    { seq: 10, ts: 11, actor: "ann", verb: "spawn", args: { id: "bench", lib: "crate", pos: [3, 0, 4] } },
+    { seq: 11, ts: 12, actor: "ann", verb: "comp", args: { id: "bench", type: "sockets", data: { hook: { pos: [0, 1.5, 0.5] } } } },
+    { seq: 12, ts: 13, actor: "ann", verb: "spawn", args: { id: "chime", lib: "crate", pos: [0, 0, 0] } },
+    { seq: 13, ts: 14, actor: "ann", verb: "mount", args: { id: "chime", to: "bench", slot: "hook" } },
+    { seq: 14, ts: 15, actor: "ann", verb: "motion", args: { id: "chime", type: "pendulum", axis: [1, 0, 0], amp: 0.3 } },
+    { seq: 15, ts: 16, actor: "ann", verb: "spawn", args: { id: "lamp2", lib: "crate", pos: [5, 0, 5], yaw: 1.1, scale: 1.7 } },
+    { seq: 16, ts: 17, actor: "ann", verb: "motion", args: { id: "lamp2", type: "pendulum", axis: [1, 0, 0], amp: 0.5, period: 2, damp: 0, pivot: [0.2, 1.5, 0.1] } }];
+  const t = translate(old), pl = t.out.findIndex((e) => e?.verb === "lift-pivots");
+  const pre = fold(t.out.slice(0, pl)).entities, post = fold(t.out).entities, C = (E, id) => E[id]?.c ?? {};
+  const tf = (c) => ({ pos: c.transform?.pos ?? [0, 0, 0], q: c.transform?.q ?? [0, 0, 0, 1], scale: c.transform?.scale ?? [1, 1, 1] });
+  const compose = (P, L) => ({ pos: qApply(P.q, L.pos.map((v, i) => v * P.scale[i])).map((v, i) => v + P.pos[i]), q: qMul(P.q, L.q), scale: L.scale.map((v, i) => v * P.scale[i]) });
+  // the old reading: the thing turns about its pivot (own frame, before scale); the new: its hinge turns about its own origin
+  function at(E, id, ms, old) { const c = C(E, id); let L = tf(c);
+    if (c.motion?.type) { const r = evalWholeMotion({ pos: L.pos, q: L.q }, c.motion, (c.motion.t0 ?? 0) + ms), sp = old && c.pivot?.pos ? c.pivot.pos.map((v, i) => v * L.scale[i]) : [0, 0, 0];
+      const d = qApply(L.q, sp).map((v, i) => v - qApply(r.quat, sp)[i]); L = { pos: r.pos.map((v, i) => v + d[i]), q: r.quat, scale: L.scale }; }
+    const p = c.parent?.to; return p && E[p] ? compose(at(E, p, ms, old), L) : L; }
+  let worst = 0; for (const id of ["lamp", "lamp2"]) for (const ms of [0, 137, 500, 777, 1000, 1999, 3210]) { const a = at(pre, id, ms, true), b = at(post, id, ms, false);
+    worst = Math.max(worst, Math.hypot(...a.pos.map((v, i) => v - b.pos[i])), 1 - Math.abs(a.q.reduce((x, v, i) => x + v * b.q[i], 0))); }
+  const H = C(post, "lamp-hinge");
+  check("SI13 a v1 pendulum with a pivot, on a turned and scaled thing (one riding a turned post, one on its own) swings the same through its hinge (every sampled moment within 1e-9)", C(pre, "lamp").pivot && C(pre, "lamp2").pivot && C(post, "lamp2").parent?.to === "lamp2-hinge" && H.motion?.type === "pendulum" && worst < 1e-9, { worst, H, lamp: C(post, "lamp") });
+  check("SI14 …its hinge rides the post, takes the lamp's lock and the push that drives the swing, and the lamp keeps neither swing nor push",
+    H.parent?.to === "post" && H.lock != null && JSON.stringify(H.lock) === JSON.stringify(C(pre, "lamp").lock) && H.reactions?.push?.kind === "impulse" && C(post, "lamp").parent?.to === "lamp-hinge" && !C(post, "lamp").motion && !C(post, "lamp").reactions?.push, { H, lamp: C(post, "lamp") });
+  check("SI15 a dynamic body with a v1 pivot only loses the pivot: no hinge (the engine unparents what it moves), its swing its own", !post["ball-hinge"] && C(post, "ball").pivot === undefined && C(post, "ball").motion?.type === "pendulum" && !C(post, "ball").parent, C(post, "ball"));
+  const sock = Object.keys(post).find((k) => C(post, k).socket?.name === "hook" && C(post, k).parent?.to === "bench"), ch = C(post, "chime-hinge"), wa = at(pre, "chime", 0, true), wb = at(post, "chime", 0, false);
+  check("SI16 a v1 swing in a socket hangs its hinge in the socket (the hinge is what sits there, the swing under it), and stands where it stood",
+    !!sock && ch.parent?.to === sock && C(post, "chime").parent?.to === "chime-hinge" && ch.motion?.type === "pendulum" && Math.hypot(...wa.pos.map((v, i) => v - wb.pos[i])) < 1e-9, { sock, ch, chime: C(post, "chime") }); }
+
 { const bad = [genesis, { seq: 1, ts: 2, actor: "ann", verb: "spawn", args: { id: "a-cart", lib: "crate", pos: [0, 0, 0] } },
     { seq: 2, ts: 3, actor: "ann", verb: "comp", args: { id: "a-cart", type: "sockets", data: { "front seat": { pos: [0, 0.5, 0], body: { action: "sit" } } } } }];
   let threw = ""; try { translate(bad); } catch (e) { threw = String(e?.message ?? e); }

@@ -22,8 +22,11 @@ const canGrab = (id) => !!physicsApi.grabbable(id)?.enabled;
 
 /** What a thing offers, most likely first: [{k, label, run}]. The first is what a left-click does. */
 /** spot: where the click landed (the context menu passes it), for "put X on Y" there. */
-export function offersOf(id, { spot = null } = {}) {
-  const L = bagOf(id)?.label, name = typeof L === 'string' && L.trim() ? L.trim().slice(0, 40) : (nameOf(id) ?? id), held = physicsApi.mine().includes(id);
+/** named: the thing the click landed on, when its use went up to `id` (a door leaf whose hinge opens): the offers name it if
+ *  it has a name of its own, else `id` (R 12-07: close "door", not close "hinge"). */
+const labelOf = (id) => { const L = bagOf(id)?.label; return typeof L === 'string' && L.trim() ? L.trim().slice(0, 40) : null; };
+export function offersOf(id, { spot = null, named = null } = {}) {
+  const name = (named && named !== id && labelOf(named)) || labelOf(id) || (nameOf(id) ?? id), held = physicsApi.mine().includes(id);
   const near = () => physicsApi.inReach(id), out = [], add = (k, pre, post, run, reach = null) => out.push({ k, label: `${pre}${name}${post}`, parts: [pre, name, post], run, ...(reach ? { reach } : {}) });
   if (held) { add('put', 'put ', ' down', () => physicsApi.put(id)); add('throw', 'throw ', '', () => physicsApi.throw()); }
   const inHand = physicsApi.mine().find((h) => h !== id);
@@ -38,8 +41,12 @@ export function offersOf(id, { spot = null } = {}) {
 }
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-/** The nearest thing under the pointer that offers something: its id, or null. */
-export function thingAt(clientX, clientY) {
+/** The nearest thing under the pointer that offers something: its id, or null. A thing that offers nothing hands the click
+ *  up to the nearest thing above it that does (a door leaf to its hinge), but never past a socket: what sits in a seat is
+ *  not the seat (the authority's use climbs the same way, use.js answererOf). */
+export function thingAt(clientX, clientY) { return pick(clientX, clientY)?.id ?? null; }
+/** thingAt's answer and the thing the pointer is on ({id, hit}), or null. */
+export function pick(clientX, clientY) {
   const lock = document.pointerLockElement === canvas, r = canvas.getBoundingClientRect();
   if (lock) ndc.set(0, 0); else ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
@@ -49,9 +56,11 @@ export function thingAt(clientX, clientY) {
   const offers = (id) => holding || canGrab(id) || actionsOf(id).length || occupiableOf(id) || physicsApi.mine().includes(id);
   for (const [id, o] of entities) if (o && !through(id) && offers(id)) targets.push(o);
   if (!targets.length) return null;
-  let root = ray.intersectObjects(targets, true).find((h) => h.distance > NEAR && !outOfMyView(h.object))?.object;
-  while (root && !(root.userData.entityId && offers(root.userData.entityId))) root = root.parent;
-  return root?.userData.entityId ?? null;
+  let root = ray.intersectObjects(targets, true).find((h) => h.distance > NEAR && !outOfMyView(h.object))?.object, hit = null;
+  while (root && !(root.userData.entityId && offers(root.userData.entityId))) {
+    if (root.userData.entityId) { if (hit && root.userData.socket) return null; hit ??= root.userData.entityId; }
+    root = root.parent; }
+  return root ? { id: root.userData.entityId, hit: hit ?? root.userData.entityId } : null;
 }
 
 const WALK_MAX = 14;
@@ -100,10 +109,11 @@ canvas.addEventListener('mousedown', (e) => { press = (e.button === 0 || e.butto
 addEventListener('mouseup', (e) => {
   const p = press; press = null;
   if (!p || e.button !== p.b || off() || Math.hypot(e.clientX - p.x, e.clientY - p.y) > CLICK_TRAVEL || performance.now() - p.t > CLICK_MS) return;
-  const over = thingAt(e.clientX, e.clientY), heldNow = physicsApi.mine()[0];
+  const at = pick(e.clientX, e.clientY), over = at?.id ?? null, heldNow = physicsApi.mine()[0];
   if (!over && heldNow && p.b === 0) { const spot = aimPoint(e.clientX, e.clientY); void (spot ? putAtSpot(heldNow, spot) : physicsApi.put(heldNow)); return; }
   const id = over ?? heldNow; if (!id) return;
-  const own = offersOf(id), spotted = over && heldNow && (p.b === 2 || !own.length) ? offersOf(id, { spot: aimPoint(e.clientX, e.clientY) }) : null;
+  const named = over ? at.hit : null;
+  const own = offersOf(id, { named }), spotted = over && heldNow && (p.b === 2 || !own.length) ? offersOf(id, { spot: aimPoint(e.clientX, e.clientY), named }) : null;
   const offers = spotted ?? own; if (!offers.length) return;
   if (p.b === 0) { void (offers[0].reach ? fetchIt(id, offers[0]) : offers[0].run()); return; }
   contextMenu(e.clientX, e.clientY, offers.map((o) => ({ k: o.k, label: o.label, parts: o.parts })), (k) => { const o = offers.find((x) => x.k === k); if (o) void (o.reach ? fetchIt(id, o) : o.run()); });
@@ -115,4 +125,4 @@ canvas.addEventListener('mousemove', (e) => {
   const cur = !k ? '' : k === 'grab' ? 'grab' : k === 'put' ? 'grabbing' : 'pointer';
   if (cur !== hand) { hand = cur; canvas.style.cursor = cur; }
 });
-export const clickUseApi = { offersOf, thingAt, aimPoint, close: closeContextMenu, hint: flashHint };
+export const clickUseApi = { offersOf, thingAt, pick, aimPoint, close: closeContextMenu, hint: flashHint };

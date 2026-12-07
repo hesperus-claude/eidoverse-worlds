@@ -11,7 +11,7 @@ import { worldT } from "./math.js";
 import { r3 } from "../round.js";
 import { isBanned, isScriptActor, lastSetterOf, may, muteOf, roleOf } from "./rights.js";
 import { bodyGate, farFrom } from "./bodyconsent.js";
-import { scriptUse } from "./use.js";
+import { answererOf, scriptUse } from "./use.js";
 import { DRY, DUTY, allScripts, budgetOf, dutyLeft, dutyLog, limitWhose, logRt, overCpu, pausedBy, presentOf, rtKey, rtOf, sampleOf, scopeIds, scriptDepth, scriptsCfg, sponsorOf, uploadEffect } from "./scripts.js";
 const admit = (...a) => UP.admit(...a);
 const changeEntry = (...a) => UP.changeEntry(...a);
@@ -86,7 +86,8 @@ function activate(w, id, name, ev) {
   if (res.says.length && !v.scope?.say) return mark("scope", `${key} doesn't declare say: true`);
   if (res.says.length && muteOf(w, sp.sponsor, "chat")) return mark("muted", `its sponsor ${said(sp.sponsor)} is muted in this world's chat; nothing ran`);
   for (const b of res.bodies) if (!(v.scope?.bodies ?? []).includes(b.kind)) return mark("scope", `${key} doesn't declare bodies: ['${b.kind}']`);
-  for (const u of uses) if (!cap.ids.includes(u.id)) return mark("scope", `${key} on ${id} may use only ${cap.ids.join(", ") || "nothing"}, not ${u.id}`);
+  const aimed = uses.map((u) => ({ ...u, id: answererOf(st, u.id, u.action) }));
+  for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark("scope", `${key} on ${id} may use only ${cap.ids.join(", ") || "nothing"}, not ${u.id}${u.id !== uses[i].id ? ` (${uses[i].id} can't answer '${u.action ?? "use"}', so the use goes up to ${u.id})` : ""}`);
   { const why = overBudget(st, B, cfg, key, sp.sponsor, 1 + (ops.length ? 1 : 0) + res.says.length + uses.length); if (why) return mark("budget", why); }
   let plan = null;
   if (ops.length) try { plan = admit(w, st, { actor: `script:${id}`, cap }, ops); } catch (e) { if (!(e instanceof Refusal)) throw e; return mark(e.code, e.reason); }
@@ -108,7 +109,7 @@ function activate(w, id, name, ev) {
     for (const t of res.says) (w.sayQ ??= []).push(w.append(sayE(t, act)));
   } finally { w.pinTs = null; }
   for (const g of gates) g.deliver();
-  rt.fails = 0; const used = uses.map((u) => scriptUse(w, id, sp.sponsor, act, u));
+  rt.fails = 0; const used = uses.map((u) => scriptUse(w, id, sp.sponsor, act, u, cap.ids));
   return out("ran", { act, ...(state !== null ? { state } : {}), ops: ops.length, sponsor: sp.sponsor, ...(used.length ? { uses: used.map(({ script: _s, ...u }) => u) } : {}), ...logs });
 }
 function withAuthority(w, fn) {

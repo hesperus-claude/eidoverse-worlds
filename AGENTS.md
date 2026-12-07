@@ -448,7 +448,12 @@ act {verb: "create", args: {components: {parent: {to: "<seat>"}, transform: {pos
 
 A thing turns about its own origin. `hang` puts the seat under an empty (its
 hinge) at the underside of what it hangs from, and the pendulum on the hinge
-swings it from there. Motion is a **function of time**: every
+swings it from there. A later `place` of the seat takes its hinge along, swing
+and all. A `use` a thing can't answer goes up to the nearest thing above it
+that can (a door leaf with no `open` of its own opens the hinge it hangs
+under), but never past a socket: a cup in a chair's seat is not the chair. A push swings the seat's parent only when that
+parent is a plain empty holding nothing else; otherwise the seat rocks about
+its own origin. Motion is a **function of time**: every
 client evaluates the closed form at its own `now`, so one entry buys
 minutes of movement with zero traffic.
 

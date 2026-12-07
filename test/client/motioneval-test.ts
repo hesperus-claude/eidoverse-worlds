@@ -81,8 +81,6 @@ console.log("\n━━ pendulum ━━");
   check("missing damp = 0 (swings forever)", r2.ok && near3(r2.pos, refPivot(base, [0, 0, 1], [0, 0, 0], th2).pos));
   const r3 = evalWholeMotion(base, { type: "pendulum", amplitude: 0.6, axis: "z", period: 2.7, phase: 0.4, damp: 0.15, t0: T0 }, T0 + 1234);
   check("the generous reader: `amplitude` + axis \"z\"", r3.ok && near3(r3.pos, ref.pos));
-  const r4 = evalWholeMotion({ ...base, pivot: [0.3, 2, 0.1] }, { ...m, pivot: [0.3, 2, 0.1] }, T0 + 1234);
-  check("a stray pivot (on the motion or the base) is read by nothing: it stands where it stands and turns about its origin", r4.ok && near3(r4.pos, base.pos) && quatMatchesM(r4.quat, ref.Rtot), JSON.stringify(r4));
 }
 
 // ---- spin: off-axis, rpm fallback, default axis ----

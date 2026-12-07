@@ -7,7 +7,7 @@ import { isSocketC } from "../../shared/protocol/authority/sockets.js";
 import { lifter, isLegacyParent } from "./sockets.js";
 import { emptyState, applyInPlace } from "../../shared/protocol/fold.js";
 import { isObj } from "../../shared/protocol/is.js";
-import { hingeSplit, hingeTurners } from "../../shared/hinge.js";
+import { hingeSplit, hingeWrites } from "../../shared/hinge.js";
 export const OLD_LIGHT_DECAY = 1.7;
 export const OLD_LIGHT_INTENSITY = 16;
 export { AXIS_VECTORS };
@@ -152,20 +152,20 @@ export function liftPivotOps(st, ever, id) {
   const set = (k, comp, v) => ops.push({ op: "set", id: k, comp, value: v }), del = (k, comp) => ops.push({ op: "delete", id: k, comp });
   if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) || c.physics?.kind === "dynamic") { del(id, "pivot"); return { ops, hinge: null }; }
   const { hinge, leaf } = hingeSplit({ ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) }, p);
-  const { up, reactions, lock } = hingeTurners(c);
+  // what turns it goes up; its own orbit, path or oscillation is rewritten into the hinge's frame (a tilted thing's level
+  // orbit can't be: it keeps its place and only loses the pivot, which no orbit ever read)
+  const w = hingeWrites(c, null, { pos: hinge.pos, q: hinge.q });
+  if (w.why) { del(id, "pivot"); return { ops, hinge: null }; }
   const base = `${id.slice(0, 58)}-hinge`; let h = base;
   for (let n = 2; st.entities[h] || ever.has(h); n++) h = `${base.slice(0, 64 - String(n).length)}${n}`;
   ops.push({ op: "create", id: h });
   set(h, "label", "hinge");
   if (isObj(c.parent)) set(h, "parent", { ...c.parent });
   set(h, "transform", { pos: hinge.pos.map(fine), q: hinge.q.map(fine), scale: hinge.scale });
-  for (const [k, v] of Object.entries(up)) set(h, k, JSON.parse(JSON.stringify(v)));
-  if (lock) set(h, "lock", true);
+  for (const [k, v] of Object.entries(w.hinge)) set(h, k, v);
   set(id, "parent", { to: h });
   set(id, "transform", { pos: leaf.pos.map(fine), q: leaf.q, scale: leaf.scale });
-  for (const k of Object.keys(up)) if (k !== "reactions") del(id, k);
-  if (up.reactions) { if (reactions) set(id, "reactions", reactions); else del(id, "reactions"); }
-  del(id, "pivot");
+  for (const [k, v] of Object.entries(w.thing)) if (v === null) del(id, k); else set(id, k, v);
   return { ops, hinge: h };
 }
 

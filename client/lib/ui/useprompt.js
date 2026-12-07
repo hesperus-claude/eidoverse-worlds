@@ -38,7 +38,21 @@ export function usable() {
   if (!best) return null;
   const all = actionsOf(best);
   const u = all.find((a) => !a.who) ?? all[0];
-  return { id: best, action: u.action, verb: u.verb, ...(u.barred ? { barred: u.barred } : {}) };
+  return { id: best, named: namedIn(best), action: u.action, verb: u.verb, ...(u.barred ? { barred: u.barred } : {}) };
+}
+/** The thing the prompt names when E uses `id`: the one in the middle of the view, inside `id` and below no socket or
+ *  other thing with actions of its own, if it has a name (a door leaf under its hinge); else `id` itself (R 12-07: close "door",
+ *  not close "hinge"; the mouse's offers do the same, clickuse.js). */
+const _ray = new THREE.Raycaster(), _mid = new THREE.Vector2(0, 0);
+function namedIn(id) {
+  const root = entities.get(id), cam = hooks?.camera; if (!root || !cam?.isCamera) return id;
+  _ray.setFromCamera(_mid, cam);
+  let o = _ray.intersectObject(root, true).find((h) => h.distance > 0.15)?.object, hit = null;
+  for (; o && o !== root; o = o.parent) { const k = o.userData?.entityId; if (!k) continue;
+    if (o.userData.socket || actionsOf(k).length) return id;
+    hit ??= k; }
+  const L = hit ? bagOf(hit)?.label : null;
+  return o === root && typeof L === 'string' && L.trim() ? hit : id;
 }
 /** Every action a thing offers (its reactions), in its own order: [{action, verb, who?, barred?}]. */
 export function actionsOf(id) {
@@ -66,7 +80,7 @@ export async function useThing(id, action, verb = action) {
 /** The hint bar's line for it, or null. */
 export function usePromptHint() {
   const u = usable(); if (!u) return null;
-  return html`<kbd>E</kbd> ${u.verb} ${nameOf(u.id) ?? 'it'}${u.barred ? html` <span>(${u.barred})</span>` : ''}`;
+  return html`<kbd>E</kbd> ${u.verb} ${nameOf(u.named ?? u.id) ?? 'it'}${u.barred ? html` <span>(${u.barred})</span>` : ''}`;
 }
 async function useNearest() {
   const u = usable(); if (!u) return null;

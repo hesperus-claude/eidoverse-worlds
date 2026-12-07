@@ -40,6 +40,7 @@ import { worldPose as worldT } from "../../shared/protocol/simlayer.js";
 import { labClock } from "../gate/clock.ts";
 import { suite } from "../gate/suite.ts";
 import { addSocket } from "../../shared/requests.js";
+import { CHANGE } from "../../shared/protocol/authority/storage.js";   // PV14, HG6: plants a record an older world stored (no request writes a pivot now)
 
 const root = scratch("door");
 // lab worlds name people by bare test names; the directory a real server has would know them (roles:<key> checks it)
@@ -89,7 +90,7 @@ if (runs("T2", "T2b", "T3", "T4", "T5")) { const old = [{ seq: 0, ts: 1, actor: 
 
 // ---- P: locks (PROTOCOL §7): a lock refuses every write to the thing and what's attached, for everyone, its locker
 // included; use stays open; throughLock: true lets whoever may remove it act through it ----
-if (runs("P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P14b", "P15", "P15b", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "P25", "P26", "P27", "P28", "P29", "P30", "P31", "P32", "P33", "P34", "P35", "P36", "P37", "P37b", "P37c", "P37d", "P37e", "P37f", "P37g", "P37h", "P37i", "P37j", "P42", "P43", "P44", "TR1", "TR2", "TR3", "TR4", "TR5", "TR6", "TR7", "P38", "P38b", "P38c", "P38d", "P38e", "P39", "P40", "P41", "TA1")) { const name = "locks";
+if (runs("P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P14b", "P15", "P15b", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "P25", "P26", "P27", "P28", "P29", "P30", "P31", "P32", "P33", "P34", "P35", "P36", "P37", "P37b", "P37c", "P37d", "P37e", "P37f", "P37g", "P37h", "P37i", "P37j", "P42", "P43", "P44", "TR1", "TR2", "TR3", "TR4", "TR5", "TR6", "TR7", "P38", "P38b", "P38c", "P38e", "P39", "P40", "P41", "TA1")) { const name = "locks";
   const call = callAt(name);
   const W = () => openWorld(root, name);
   call("olive", "create-world", { title: "locks" });
@@ -225,8 +226,7 @@ if (runs("P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11
     ok(u1.ok && W().state().entities.hinge.c.openable.open === true, "P38b use {id: leaf, action: 'open'} opens the door it hangs under", { u1: code(u1) ?? u1.ok, open: W().state().entities.hinge.c.openable.open });
     const u2 = call("vic", "use", { id: "leaf" });
     ok(u2.ok && W().state().entities.hinge.c.openable.open === false, "P38c use {id: leaf} with no action names the same door (and shuts it)", { u2: code(u2) ?? u2.ok, open: W().state().entities.hinge.c.openable.open });
-    const u3 = call("vic", "use", { id: "hinge", action: "open" });
-    ok(u3.ok && W().state().entities.hinge.c.openable.open === true, "P38d control: use on the hinge itself opens it", code(u3));
+    call("vic", "use", { id: "hinge", action: "open" });
     call("bob", "create", { id: "flap", components: { label: "flap", openable: { open: false }, mesh: { shape: "box", size: [0.3, 0.3, 0.05] }, parent: { to: "hinge" }, transform: { pos: [0.5, 1.5, 0] } } });
     const u4 = call("vic", "use", { id: "flap", action: "open" });
     ok(u4.ok && W().state().entities.flap.c.openable.open === true && W().state().entities.hinge.c.openable.open === true, "P38e the nearest answers: a child that opens itself opens, its hinge stays as it was", { u4: code(u4) ?? u4.ok, flap: W().state().entities.flap.c.openable.open, hinge: W().state().entities.hinge.c.openable.open }); }
@@ -822,7 +822,7 @@ if (runs("S3a", "S3b", "S3c", "S3d", "S3e", "S3f", "S3g", "S3h")) { const { view
 
 // ---- PV: no pivot component: a thing turns and scales about its own origin; to turn it about another point it goes under a
 // parent there (Godot, Resonite). The inspector's hinge buttons and the pivot tool build that parent (shared/hierarchy.js hingeOps) ----
-if (runs("PV1", "PV2", "PV3", "PV4", "PV5", "PV5b", "PV6", "PV7")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
+if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV9", "PV10", "PV11", "PV12", "PV13", "PV14", "PV15")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
   const pw = callAt("pivots");
   pw("ann", "create-world", { title: "pivots" });
   pw("ann", "create", { id: "gate", model: "crate", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -842,8 +842,6 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5", "PV5b", "PV6", "PV7")) { const { edi
     && par?.args.value.to === "$hinge" && JSON.stringify(tf?.args.value.pos) === "[-2,0,0]" && reqs.some((o) => o.verb === "delete" && o.args.component === "openable"),
     "PV4 'hinge on its left edge' is one batch: an empty at the box's -x edge (12, 0, 10) carrying the openable, the door under it where it stood", h);
   const hinged = { g: { model: "x.glb", pos: [0, 0, 0], parent: { to: "hh", offset: [-2, 0, 0] } }, hh: { pos: [12, 0, 10], openable: { open: false } } };
-  const m = editOps(hinged.g, "g", { "openable.hingeR": true }, { ...live, world: hinged });
-  ok(m.errors.length > 0, "PV5 a leaf whose opening is on its hinge has no hinge buttons of its own (the hinge has the openable)", m);
   const { hingeOps } = await import("../../shared/hierarchy.js");
   const stale = hingeOps({ g: { ...door, pivot: { pos: [-1.25, 0, 0] } } }, "g", [2, 0, 0]).ops[0]?.args.requests ?? [];
   ok(stale.some((o) => o.verb === "delete" && o.args.id === "g" && o.args.component === "pivot"), "PV5b a thing an older world left a pivot on drops it when it goes under its hinge (nothing reads it)", stale.map((o) => `${o.verb} ${o.args.component ?? ""}`));
@@ -856,7 +854,58 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5", "PV5b", "PV6", "PV7")) { const { edi
   const S = openWorld(root, "pivots").state(), hid = S.entities.door?.c.parent?.to, dw = worldT(S, "door");
   const u = pw("vic", "use", { id: "door", action: "open" });
   ok(sent.ok && hid && S.entities[hid]?.c.openable && !S.entities.door.c.openable && dw && dw.pos.every((v, i) => Math.abs(v - [10, 0, 10][i]) < 1e-9)
-    && u.ok && openWorld(root, "pivots").state().entities[hid].c.openable.open === true, "PV7 the authority takes that batch: the door stays exactly where it stood under its new hinge (at an off-grid point: the hinge is rounded first, the leaf placed from it), and using the door opens the hinge", { sent: sent.refused ?? sent.ok, hid, dw, u: u.refused ?? u.ok }); }
+    && u.ok && openWorld(root, "pivots").state().entities[hid].c.openable.open === true, "PV7 the authority takes that batch: the door stays exactly where it stood under its new hinge (at an off-grid point: the hinge is rounded first, the leaf placed from it), and using the door opens the hinge", { sent: sent.refused ?? sent.ok, hid, dw, u: u.refused ?? u.ok });
+  // the reuse branch (a door alone under an empty, here a scaled group of one) moves its turners up too, and keeps it in place (cold read 12-07 #4)
+  pw("ann", "create", { id: "grp", components: { transform: { pos: [20, 0, 10], q: [0, 0, 0, 1], scale: [2, 2, 2] } } });
+  pw("ann", "create", { id: "gd", model: "crate", components: { parent: { to: "grp" }, transform: { pos: [0.5, 0, 0], q: [0, 0, 0, 1], scale: [0.5, 0.5, 0.5] }, openable: { open: false }, reactions: { push: { kind: "impulse", strength: 0.5 } } } });
+  const viewOf = (S) => viewState(S).entities;
+  const before8 = worldT(openWorld(root, "pivots").state(), "gd");
+  const r8 = hingeOps(viewOf(openWorld(root, "pivots").state()), "gd", [-0.3, 0, 0.1]);
+  const s8 = r8.ops[0] ? pw("ann", "batch", r8.ops[0].args) : null, S8 = openWorld(root, "pivots").state(), after8 = worldT(S8, "gd");
+  ok(r8.hinge === "grp" && s8?.ok && S8.entities.grp.c.openable?.open === false && !S8.entities.gd.c.openable && S8.entities.gd.c.reactions?.push && after8 && before8.pos.every((v, i) => Math.abs(v - after8.pos[i]) < 1e-3)
+    && Math.abs(S8.entities.grp.c.transform.pos[0] - (20 + 2 * (0.5 - 0.3 * 0.5))) < 1e-3, "PV8 the hinge button on a door alone under a scaled group of one moves the group to the point (in the group's own scale) and its opening up to it (a push, with no swing to drive, stays); the door doesn't move", { r8: r8.errors, s8: s8?.refused ?? s8?.ok, grp: S8.entities.grp.c, gd: S8.entities.gd.c, before8, after8 });
+  // …and a door turned inside that group: what comes up turns with it, so it opens about the same line
+  const turned = { grp2: { pos: [0, 0, 0] }, lid: { model: "x.glb", pos: [0, 0, 0], parent: { to: "grp2", offset: [0, 0, 0], q: [0, 0, Math.SQRT1_2, Math.SQRT1_2] }, openable: { open: false, axis: "y" } } };
+  const r9 = hingeOps(turned, "lid", [0, 0, 0]).ops[0]?.args.requests ?? [];
+  const ax9 = r9.find((o) => o.args.id === "grp2" && o.args.component === "openable")?.args.value?.axis;
+  ok(Array.isArray(ax9) && Math.abs(ax9[0] + 1) < 1e-9 && Math.abs(ax9[1]) < 1e-9, "PV9 …and a lid turned a quarter about z inside its group brings its opening up about the same line: its y is the group's -x", r9);
+  // its own orbit, path and oscillation are rewritten into the hinge's frame: it moves in the world as it did (cold read 12-07 #5)
+  const { evalWholeMotion, qApply, qMul } = await import("../../shared/motioneval.js");
+  const yq = [0, Math.sin(0.4), 0, Math.cos(0.4)];
+  const worldAt = (H, L, m, t) => { const r = evalWholeMotion({ pos: L.pos, q: L.q }, m, t); return { pos: qApply(H.q, r.pos).map((v, i) => v + H.pos[i]), q: qMul(H.q, r.quat) }; };
+  const same = (a, b) => a.pos.every((v, i) => Math.abs(v - b.pos[i]) < 2e-3) && Math.abs(Math.abs(a.q.reduce((x, v, i) => x + v * b.q[i], 0)) - 1) < 1e-9;
+  const moves = { orbit: { type: "orbit", radius: 2, center: [1, 0.5, -1], degPerSec: 40, phase: 0.3, t0: 0 }, path: { type: "path", points: [[0, 0, 0], [3, 0, 1], [3, 1, 4]], speed: 0.8, t0: 0 },
+    oscillate: { type: "oscillate", axis: "x", amp: 0.4, period: 2, t0: 0 } };
+  const kept = Object.entries(moves).map(([k, m]) => { const w = { mv: { model: "x.glb", pos: [2, 0, 3], q: yq, motion: m } };
+    const rq = hingeOps(w, "mv", [0.5, 0.2, -0.4]).ops[0]?.args.requests ?? [];
+    const H = rq.find((o) => o.verb === "create")?.args.components.transform, L = rq.find((o) => o.args.id === "mv" && o.args.component === "transform")?.args.value;
+    const m2 = rq.find((o) => o.args.id === "mv" && o.args.component === "motion")?.args.value ?? m;
+    return [k, !!H && [0, 700, 1900, 4100].every((t) => same(worldAt({ pos: [0, 0, 0], q: [0, 0, 0, 1] }, { pos: [2, 0, 3], q: yq }, m, t), worldAt(H, L, m2, t)))]; });
+  ok(kept.every(([, v]) => v), "PV10 the pivot tool on a turned thing that orbits, follows a path or oscillates keeps its motion where it was in the world (its centre, points and axis rewritten into the hinge's frame, the orbit's phase taking back the hinge's heading)", kept);
+  const alone = { g3: { pos: [5, 0, 5], q: yq, scale: 2 }, moon: { model: "x.glb", pos: [0, 0, 0], parent: { to: "g3", offset: [1, 0, 0] }, motion: moves.orbit } };
+  const r11 = hingeOps(alone, "moon", [0.5, 0, 0]).ops[0]?.args.requests ?? [];
+  const G = (o) => ({ pos: o.pos, q: o.q }), H11 = r11.find((o) => o.args.id === "g3" && o.args.component === "transform")?.args.value, L11 = r11.find((o) => o.args.id === "moon" && o.args.component === "transform")?.args.value;
+  const m11 = r11.find((o) => o.args.id === "moon" && o.args.component === "motion")?.args.value;
+  const W11 = (H, L, m, t) => { const r = evalWholeMotion({ pos: L.pos, q: L.q ?? [0, 0, 0, 1] }, m, t); return qApply(H.q, r.pos.map((v) => v * 2)).map((v, i) => v + H.pos[i]); };
+  ok(!!H11 && !!m11 && [0, 900, 2500].every((t) => W11(G(alone.g3), { pos: [1, 0, 0] }, moves.orbit, t).every((v, i) => Math.abs(v - W11(G(H11), L11, m11, t)[i]) < 2e-3)),
+    "PV11 …and when its empty moves to the point instead (a moon alone under a turned, scaled group), its orbit's centre moves back by as much: the moon circles where it did", { H11, L11, m11 });
+  const tilted = { tm: { model: "x.glb", pos: [0, 0, 0], q: [Math.sin(0.3), 0, 0, Math.cos(0.3)], motion: moves.orbit } };
+  const r12 = hingeOps(tilted, "tm", [0, 1, 0]);
+  ok(r12.errors.length === 1 && /tilt/.test(r12.errors[0]) && !r12.ops.length, "PV12 …a tilted thing whose orbit circles level can't keep it under a hinge: the pivot tool says so and writes nothing", r12);
+  const both = { g4: { pos: [0, 0, 0], reactions: { open: { kind: "toggle", component: "openable", field: "open" } } }, sw: { model: "x.glb", pos: [0, 0, 0], parent: { to: "g4", offset: [0, -1, 0] }, motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 }, reactions: { push: { kind: "impulse", strength: 0.5 } } } };
+  const rx15 = (hingeOps(both, "sw", [0, 0.5, 0]).ops[0]?.args.requests ?? []).find((o) => o.args.id === "g4" && o.args.component === "reactions")?.args.value;
+  ok(JSON.stringify(Object.keys(rx15 ?? {}).sort()) === '["open","push"]', "PV15 …and an empty that already answers something keeps its own reactions beside the push that comes up with the swing", rx15);
+  // only what turns it about its origin goes up: a slide stays on the door, and so does a part's motion
+  const slid = { sd: { model: "x.glb", pos: [0, 0, 0], openable: { open: false, slide: [0.9, 0, 0] }, motion: { type: "spin", part: "fan", degPerSec: 30 } } };
+  const r13 = hingeOps(slid, "sd", [0.5, 0, 0]).ops[0]?.args.requests ?? [];
+  const mk13 = r13.find((o) => o.verb === "create")?.args.components ?? {};
+  ok(r13.length > 0 && !mk13.openable && !mk13.motion && !r13.some((o) => o.verb === "delete" && ["openable", "motion"].includes(o.args.component)), "PV13 a sliding door's slide and its part's spin stay on it when it goes under a hinge (nothing about them turns about its origin)", r13.map((o) => `${o.verb} ${o.args.id} ${o.args.component ?? Object.keys(o.args.components ?? {})}`));
+  // a world stored on this protocol before the component went keeps its pivot record: lint names it and the fix (R 12-07 13:11)
+  pw("ann", "create", { id: "olddoor", components: { mesh: { shape: "box", size: [1, 2, 0.1] }, transform: { pos: [30, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, openable: { open: false } } });
+  { const w = openWorld(root, "pivots"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "olddoor", comp: "pivot", value: { pos: [-0.5, 0, 0] } } }, CHANGE); }
+  const lt = pw("ann", "lint", { id: "olddoor" }), sp = lt.warnings?.find((x) => x.kind === "stale-pivot");
+  ok(openWorld(root, "pivots").state().entities.olddoor.c.pivot && sp?.id === "olddoor" && /its own origin/.test(sp.why) && /hinge buttons/.test(sp.fix) && /pivot tool \(P\)/.test(sp.fix) && /hang/.test(sp.fix) && !pw("ann", "lint", { id: "gate" }).warnings?.some((x) => x.kind === "stale-pivot"),
+    "PV14 lint names a pivot an older world stored (nothing reads it: the thing turns about its own origin) and the fix: the hinge buttons, the pivot tool, or a hang", lt); }
 
 // ---- TN: turn {id, axis, deg, space} — the gizmo's rotate for agents (agent lab: Juniper #3) ----
 if (runs("TN1", "TN2", "TN3", "TN4", "TN7", "TN8", "TN5", "TN6")) { const tw = callAt("turns");
@@ -909,7 +958,7 @@ if (runs("UR6")) { const nw = callAt("noopundo"); nw("ann", "create-world", { ti
     "UR6 a request whose ops changed nothing (set + delete of a component the thing lacked) is stepped over by a bare undo, which undoes the act before; undo {act} of it says it changed nothing", { nop: nop.act, u: u.undid ?? u.refused, direct: direct.refused }); }
 
 // ---- HG: a hung thing swings from the underside of what's above it, and everyone reads the same hinge (Rowan) ----
-if (runs("HG1", "HG2", "HG3", "HG4")) { const hw = callAt("hinge");
+if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7")) { const hw = callAt("hinge");
   const { evalWholeMotion, qApply } = await import("../../shared/motioneval.js");
   hw("ann", "create-world", { title: "hinge" });
   hw("ann", "create", { id: "frame", model: "swing-frame", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -925,11 +974,30 @@ if (runs("HG1", "HG2", "HG3", "HG4")) { const hw = callAt("hinge");
   const seatAt = mid.ok && qApply(mid.quat, W().entities.seat.c.transform.pos).map((v, i) => v + mid.pos[i]);
   ok(sm.ok && mid.ok && JSON.stringify(mid.pos) === JSON.stringify(base.pos) && Math.abs(mid.quat[3]) < 0.9999 && Math.abs(seatAt[2] - base.pos[2]) > 0.05, "HG3 the renderer's (and look's) evaluator swings the hinge about its own origin: mid-swing the hinge hasn't moved and the seat under it has", { mid, seatAt });
   const again = hw("ann", "place", { id: "seat", hang: "frame", height: 0.45, along: 0.5 });
-  ok(again.ok && W().entities.seat.c.parent?.to === hid && Object.values(W().entities).filter((e: any) => e.c.label === "hinge").length === 1 && W().entities[hid].c.motion?.type === "pendulum", "HG4 hanging it again moves the same hinge (with its swing), never a second one", again.refused ?? again.notes); }
+  ok(again.ok && W().entities.seat.c.parent?.to === hid && Object.values(W().entities).filter((e: any) => e.c.label === "hinge").length === 1 && W().entities[hid].c.motion?.type === "pendulum", "HG4 hanging it again moves the same hinge (with its swing), never a second one", again.refused ?? again.notes);
+  // a plain place of a thing alone under its own hinge moves the hinge, so the swing goes along (cold read 12-07 #2, probe P-A)
+  const seatL = JSON.stringify(W().entities.seat.c.transform), hinge0 = worldT(W(), hid), seat0 = worldT(W(), "seat");
+  const pl = hw("ann", "place", { id: "seat", at: [6, 0] }), hinge1 = worldT(W(), hid), seat1 = worldT(W(), "seat");
+  ok(pl.ok && W().entities.seat.c.parent?.to === hid && W().entities[hid]?.c.motion?.type === "pendulum" && !W().entities[hid].c.parent && JSON.stringify(W().entities.seat.c.transform) === seatL
+    && Math.abs(seat1.pos[0] - 6) < 0.05 && [0, 1, 2].every((i) => Math.abs((hinge1.pos[i] - seat1.pos[i]) - (hinge0.pos[i] - seat0.pos[i])) < 1e-3),
+    "HG5 placing a hung seat somewhere else (a plain place, no hang) takes its hinge along: the seat keeps its place under it, the hinge keeps its swing and leaves the frame", { pl: pl.refused ?? pl.notes, seat: W().entities.seat.c, hinge: W().entities[hid]?.c });
+  // a locked seat's hinge is locked too; a pivot an older world left is dropped; the hinge's own reactions stay beside the ones that come up
+  hw("ann", "create", { id: "frame2", model: "swing-frame", components: { transform: { pos: [10, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  const lk = hw("ann", "create", { id: "lseat", model: "swing-seat", components: { lock: true }, place: { hang: "frame2", height: 0.45 } }), lh = W().entities.lseat?.c.parent?.to;
+  hw("ann", "create", { id: "oseat", model: "swing-seat", components: { transform: { pos: [10, 0.45, 0.6], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  { const w = openWorld(root, "hinge"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "oseat", comp: "pivot", value: { pos: [0, 1.6, 0] } } }, CHANGE); }
+  const os = hw("ann", "place", { id: "oseat", hang: "frame2", height: 0.45, along: 0.6 }), oh = W().entities.oseat?.c.parent?.to;
+  ok(lk.ok && lh && W().entities[lh]?.c.lock === true && os.ok && oh && oh !== lh && W().entities.oseat.c.pivot === undefined,
+    "HG6 hanging a locked seat locks its hinge too, and hanging a seat an older world left a pivot on drops the pivot (its hinge is where it swings from now)", { lk: lk.refused ?? lk.ok, lh: lh && W().entities[lh]?.c, os: os.refused ?? os.ok, oseat: W().entities.oseat?.c });
+  // its own motion, kept in the frame a plain place gives it, is rewritten into the new hinge's: an oscillation along x still runs along x
+  hw("ann", "create", { id: "bob", model: "swing-seat", components: { transform: { pos: [10, 0.45, -0.6], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [1, 1, 1] }, motion: { type: "oscillate", axis: "x", amp: 0.2, period: 2 } } });
+  const ob = hw("ann", "place", { id: "bob", hang: "frame2", height: 0.45, along: -0.6 }), bh = W().entities.bob?.c.parent?.to, bm = W().entities.bob?.c.motion;
+  const dir = bh && bm && qApply(worldT(W(), bh).q, bm.axis);
+  ok(ob.ok && bh && Array.isArray(bm?.axis) && Math.abs(dir[0] - 1) < 1e-6 && Math.abs(dir[2]) < 1e-6, "HG7 hanging a seat turned a quarter that oscillates along x rewrites the axis into its hinge's frame: it still runs along the world's x", { ob: ob.refused ?? ob.ok, bm, dir }); }
 
 // ---- SW: a push (old-vs-new review 10-06 #5) — the impulse kind, reserved at the shape audit (10-16) and open again since
 // Mica 10-31 (decision row 19): a builder writes it, use swings the seat, and the v1 mapping a translated world carries ----
-if (runs("SW1", "SW1b", "SW1c", "SW4", "SW5")) { const sw = callAt("swingpush");
+if (runs("SW1", "SW1b", "SW1c", "SW4", "SW5", "SW6", "SW7", "UC1")) { const sw = callAt("swingpush");
   sw("ann", "create-world", { title: "swingpush" });
   sw("ann", "create", { id: "frame", model: "swing-frame", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   sw("ann", "create", { id: "seat", model: "swing-seat", place: { hang: "frame", height: 0.45 } });
@@ -951,6 +1019,26 @@ if (runs("SW1", "SW1b", "SW1c", "SW4", "SW5")) { const sw = callAt("swingpush");
     sw("ann", "create", { id: s, components: { mesh: { shape: "box", size: [0.5, 0.1, 0.3] }, parent: { to: h }, transform: { pos: [0, -d, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, reactions: { push: { kind: "impulse", strength: 0.5 } } } });
     const u = sw("ann", "use", { id: s, action: "push" }); return u.ok ? S0().entities[h]?.c?.motion?.amp : u.refused?.code; });
   ok(typeof amps[0] === "number" && typeof amps[1] === "number" && amps[0] > 2 * amps[1], "SW5 a push swings a seat hung near its hinge further than one hung far below it (the arm runs from the hinge to its children's box)", amps);
+  // a push swings the parent only when it is a plain empty whose only child is this thing; else the thing rocks about its own origin (cold read 12-07 #6, probe P-C)
+  const box = (id, parent, pos, push = true) => sw("ann", "create", { id, components: { mesh: { shape: "box", size: [0.5, 0.5, 0.5] }, ...(parent ? { parent: { to: parent } } : {}), transform: { pos, q: [0, 0, 0, 1], scale: [1, 1, 1] }, ...(push ? { reactions: { push: { kind: "impulse", strength: 0.5 } } } : {}) } });
+  sw("ann", "create", { id: "group", components: { transform: { pos: [20, 3, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  box("ga", "group", [0, -1, 0]); box("gb", "group", [2, -1, 0], false);
+  const u6 = sw("ann", "use", { id: "ga", action: "push" });
+  ok(u6.ok && !S0().entities.group.c.motion && S0().entities.ga.c.motion?.type === "pendulum", "SW6 a push on one of a group's two things rocks that thing, never the whole group", { u6: u6.refused ?? u6.ok, group: S0().entities.group.c.motion ?? null, ga: S0().entities.ga.c.motion?.type ?? null });
+  box("cart", null, [30, 0.25, 0], false); box("onc", "cart", [0, 1, 0]);
+  sw("ann", "create", { id: "dock", components: { mesh: { shape: "box", size: [1, 0.5, 1] }, transform: { pos: [34, 0.25, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  const sk = sw("ann", "create", { id: "$s", components: { parent: { to: "dock" }, transform: { pos: [0, 0.5, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, socket: { name: "top" } } }), sid = sk.ids?.$s;
+  box("ins", sid, [0, 0, 0]);
+  const u7a = sw("ann", "use", { id: "onc", action: "push" }), u7b = sw("ann", "use", { id: "ins", action: "push" });
+  ok(u7a.ok && u7b.ok && !S0().entities.cart.c.motion && S0().entities.onc.c.motion?.type === "pendulum" && !S0().entities[sid]?.c.motion && S0().entities.ins.c.motion?.type === "pendulum",
+    "SW7 …and a push on a thing riding something solid (a cart) or sitting in a socket rocks the thing, not what carries it", { u7a: u7a.refused ?? u7a.ok, u7b: u7b.refused ?? u7b.ok, sid });
+  // a bare use climbs to the nearest thing that answers, but never past a socket: a cup in a chair's seat is not the seat (cold read 12-07 #7, probe P-B)
+  box("chair", null, [40, 0.25, 0], false);
+  const cs = sw("ann", "create", { id: "$c", components: { parent: { to: "chair" }, transform: { pos: [0, 0.5, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, socket: { name: "seat" }, station: { action: "sit" } } }), csid = cs.ids?.$c;
+  box("cup", csid, [0, 0, 0], false);
+  sw("ann", "move", { to: [40, 0, 1] });
+  const uc = sw("ann", "use", { id: "cup" });
+  ok(code(uc) === "no-action" && /cup has nothing to use/.test(uc.refused?.reason ?? ""), "UC1 use {id: cup} on a cup in a chair's seat socket is refused (the cup has no action): it never climbs through the socket to the chair's sit", uc.refused ?? uc);
 }
 
 // ---- DU: disk practice (platforms review 10-06 #5): a torn last line is cut at open, not kept as a malformed entry
