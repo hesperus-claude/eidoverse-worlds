@@ -35,11 +35,10 @@ function apply(id, bag, o, r, f) {
   }
   if (bag.motion?.type) return;
   const base = obj.userData.base; if (!base) return;
-  const pv = bag.pivot?.pos; const pivot = Array.isArray(pv) && pv.length === 3 ? pv : [0, 0, 0];
-  const sig = `${f}|${o.angle}|${o.axis}|${o.slide}|${pivot}|${obj.scale.x},${obj.scale.y},${obj.scale.z}`;
+  const sig = `${f}|${o.angle}|${o.axis}|${o.slide}|${obj.scale.x},${obj.scale.y},${obj.scale.z}`;
   if (r.obj === obj && r.base === base && r.sig === sig) return;
   if (f === 0 && !r.drawn && r.obj === obj && r.base === base) { r.sig = sig; return; }
-  const p = openPose(base, o, f, pivot, [obj.scale.x, obj.scale.y, obj.scale.z]);
+  const p = openPose(base, o, f, [obj.scale.x, obj.scale.y, obj.scale.z]);
   obj.position.set(...p.pos); obj.quaternion.set(...p.q);
   Object.assign(r, { obj, base, sig, drawn: f !== 0, f });
   if (f === r.to) reindexCollider(id);

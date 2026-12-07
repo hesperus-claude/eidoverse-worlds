@@ -151,7 +151,7 @@ function buildUndo(ctx, a, w) {
     if (hit) { const who = later.find((e) => opsQuiet(e).some((q) => q.id === hit))?.actor;
       skipped.push({ id: o.id, component: o.comp, why: `putting it back would land it on ${hit}, which ${said(who)} has placed since`, by: who }); groups.splice(i, 1); } }
   return { groups, skipped }; };
-  const isLift = (i) => { const e = E[i], c = E[e.cause]; return e.actor === "system" && isE(c) && c.kind === "request" && c.verb === "lift-sockets" && c.actor === "system"; };
+  const isLift = (i) => { const e = E[i], c = E[e.cause]; return e.actor === "system" && isE(c) && c.kind === "request" && (c.verb === "lift-sockets" || c.verb === "lift-pivots") && c.actor === "system"; };
   const liftedOps = (res) => { const lifts = X.changes.slice(firstAfter(X.changes, res.seq)).filter(isLift); if (!lifts.length) return [];
     const ops = opsQuiet(res), hit = [];
     ops.forEach((o, j) => { const whole = o.op === "create" || (o.op === "delete" && o.comp === undefined);

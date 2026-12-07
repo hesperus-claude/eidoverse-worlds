@@ -76,9 +76,6 @@ const DEFS = [
   { name: 'Transform', category: 'Core', builtin: true, summary: 'where it is: position, heading, size',
     params: paramsOf('Transform', { yaw: { ...deg, default: 0 } }),   // no rotOrder: the rotate order is the viewer's (spec/PROTOCOL.md §9.1; client/lib/edit/viewprefs.js)
     fallback: { text: 'at (x, y, z)' } },
-  { name: 'Pivot', category: 'Core', summary: 'where it turns and scales from (its own frame); never moves it',
-    params: paramsOf('Pivot', { pos: { default: [0, 0, 0] } }),
-    fallback: { text: 'turns about <pos>' } },
   { name: 'Model', category: 'Rendering', summary: 'a 3D model from the library',
     params: { lib: { t: 'asset', default: null, required: true } },
     fallback: { visual: 'placeholder box until the model loads', text: 'a <file stem>' } },
@@ -264,7 +261,6 @@ export function componentsOf(ent) {
     }
     if ((key === 'light' || key === 'collider') && isBag(data)) { out.push(compInstance(key === 'light' ? 'Light' : 'Collider', key, data)); continue; }
     if (key === 'mesh' && isBag(data)) { out.push({ type: 'Mesh', key, params: { ...data } }); continue; }
-    if (key === 'pivot' && isBag(data) && Array.isArray(data.pos) && data.pos.length === 3 && Object.keys(data).every((k) => k === 'pos')) { out.push({ type: 'Pivot', key, params: { pos: data.pos } }); continue; }
     const simple = { sockets: ['Sockets', 'slots'], reactions: ['Reactions', 'actions'], structure: ['Structure', 'plan'], captions: ['Captions', 'feed'], grabbable: ['Grabbable', 'spec'], openable: ['Openable', 'spec'] };
     if (simple[key]) { out.push({ type: simple[key][0], key, params: { [simple[key][1]]: data } }); continue; }
     if ((key === 'look-at' || key.startsWith('look-at:')) && isBag(data)) { out.push({ type: 'LookAt', key, params: { ...data } }); continue; }
@@ -307,7 +303,6 @@ export function entityOf({ components, stamps = {} }) {
       case 'Model': ent.model = p.lib; break;
       case 'Collider': if (inst.key != null) comp[inst.key] = compBag(inst); else ent.collide = p.shape; break;
       case 'Parent': ent.parent = { ...p }; break;
-      case 'Pivot': comp[inst.key ?? 'pivot'] = { pos: p.pos }; break;
       case 'Lock': case 'Hidden': comp[inst.key] = inst.wire?.value ?? true; break;
       case 'Label': comp[inst.key ?? 'label'] = p.text; break;
       case 'Description': comp[inst.key ?? 'description'] = p.text; break;

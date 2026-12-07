@@ -119,7 +119,7 @@ overriding the first by name:
    the spot where you stand and does the merging for you.
 
 **Named parts.** A node you might animate later (a door leaf, a lantern),
-pivoted where it would hinge or hang. `measure` lists named parts.
+with its origin where it would hinge or hang. `measure` lists named parts.
 
 ## 3. Checking your work
 

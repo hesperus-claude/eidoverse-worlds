@@ -45,10 +45,10 @@ const MUTANTS: [string, string, string | [string, string, string?][], string, st
   ["look shows the openable", "shared/protocol/authority/reads.js", "...(e.c.openable && typeof e.c.openable === \"object\" ? { openable: e.c.openable } : {})", "...({})", ["O4"]],
   ["the importer renames door", "tools/import-v1/translate-v1.js", "c[encName(k === \"door\" && !e.comp.openable ? \"openable\" : k)]", "c[encName(k)]", ["O5"]],
   ["the importer renames a reaction's door", "tools/import-v1/translate-v1.js", "} else if (h && typeof h === \"object\" && h.component === \"door\") out[k] = { ...h, component: \"openable\" };", "}", ["O5"]],
-  ["a turn keeps the hinge", "shared/motioneval.js", "const shift = qApply(q0, [pv[0] - rp[0], pv[1] - rp[1], pv[2] - rp[2]]);\n  return { pos: base.pos.map((v, i) => v + shift[i]), q: qMul(q0, q) };", "return { pos: [...base.pos], q: qMul(q0, q) };", ["O6"]],
+  ["a turn is about its own origin", "shared/motioneval.js", "  return { pos: [...base.pos], q: qMul(q0, q) };", "  return { pos: base.pos.map((v) => v + f), q: qMul(q0, q) };", ["O6"]],
   ["the tween eases from where it was", "shared/motioneval.js", "return tw.from + (tw.to - tw.from) * u * u * (3 - 2 * u);", "return tw.to;", ["O6"]],
   ["Add Openable brings its open action", "shared/editschema.js", "...(rx.open ? [] : [OP.set(id, 'reactions', { ...rx, open: { kind: 'toggle', unless: 'locked' } })])], errors: [] };", "], errors: [] };", ["O7"]],
-  ["the hinge button", "shared/editschema.js", "comps.set('pivot', { pos: [round(k === 'hingeL' ? box[0][0] : box[1][0], 4)", "comps.set('pivot', { pos: [round(0 && k === 'hingeL' ? box[0][0] : box[1][0], 4)", ["O7"]],
+  ["the hinge button", "shared/editschema.js", "const r = hingeOps(live.world, id, [round(k === 'hingeL' ? box[0][0] : box[1][0], 4)", "const r = hingeOps(live.world, id, [round(0 && k === 'hingeL' ? box[0][0] : box[1][0], 4)", ["O7"]],
   ["a handler's effect is checked at write", "shared/protocol/authority/checks.js", "handlerCheck(at, act, h); effectCheck(s, id, act, h); } }", "handlerCheck(at, act, h); } }", ["R2", "R3", "R4"]],
   ["…the value it would write", "shared/protocol/authority/checks.js", "else would(comp, field === undefined ? h.value : { ...c[comp], [field]: h.value });", "", ["R2"]],
   ["…a field needs its component", "shared/protocol/authority/checks.js", "if (field !== undefined && !isObj(c[comp])) refuse(\"no-target\"", "if (false) refuse(\"no-target\"", ["R3"]],
@@ -155,13 +155,11 @@ await C("O5", "the importer: a v1 `door` component is `openable`, a reaction's c
   const refusals = Object.entries(c).map(([k, v]) => D.schemaRefusal(k, v)).filter(Boolean);
   return [r.stats.divergences === 0 && c.openable?.open === false && !c.door && c.reactions?.open?.component === "openable" && !refusals.length, { c, refusals, div: r.stats.divergences }];
 });
-await C("O6", "every client's pose: a quarter turn about a hinge keeps the hinge still; a slide moves along its own frame; the tween eases and reverses from where it is", () => {
+await C("O6", "every client's pose: a quarter turn is about its own origin (a door's hinge is its parent), which stays still; a slide moves along its own frame; the tween eases and reverses from where it is", () => {
   const P = ME.openPose, F = ME.openFraction; if (!P || !F) return [false, "no openPose/openFraction"];
   const base = { pos: [2, 0, 3], q: [0, Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)] };   // turned 90° about y
-  const hinge = [-0.45, 0, 0];
-  const at = (p: any) => { const w = ME.qApply(p.q, hinge); return p.pos.map((v: number, i: number) => +(v + w[i]).toFixed(6)); };
-  const shut = P(base, { angle: Math.PI / 2 }, 0, hinge), open = P(base, { angle: Math.PI / 2 }, 1, hinge);
-  const hingeStill = JSON.stringify(at(shut)) === JSON.stringify(at(open));
+  const shut = P(base, { angle: Math.PI / 2 }, 0), open = P(base, { angle: Math.PI / 2 }, 1);
+  const hingeStill = JSON.stringify(shut.pos) === JSON.stringify(base.pos) && JSON.stringify(open.pos) === JSON.stringify(base.pos);
   const turned = Math.abs(ME.yawOfQuat(open.q) - ME.yawOfQuat(base.q)) > 1.5;
   const sl = P(base, { slide: [1, 0, 0] }, 1);   // its own +x, turned 90° about y, is world -z
   const slid = Math.abs(sl.pos[2] - 2) < 1e-9 && Math.abs(sl.pos[0] - 2) < 1e-9;
@@ -169,7 +167,7 @@ await C("O6", "every client's pose: a quarter turn about a hinge keeps the hinge
   const ease = F(tw, 0) === 0 && F(tw, 500) === 0.5 && F(tw, 1000) === 1 && F(tw, 250) < 0.25 && F({ from: 0.5, to: 0, t0: 0, dur: 500 }, 250) === 0.25;
   return [hingeStill && turned && slid && ease, { hingeStill, turned, slid, sl, ease }];
 });
-await C("O7", "the editor: Add Component offers Openable; it writes the openable and its open action (the authority takes them, a visitor opens it); the card has its fields; a hinge button puts the pivot on an edge; removing it takes its action along", () => {
+await C("O7", "the editor: Add Component offers Openable; it writes the openable and its open action (the authority takes them, a visitor opens it); the card has its fields; a hinge button puts the door under a hinge on an edge, the openable and its action moving up to it; removing it there takes its action along", () => {
   const ent = { model: "door", pos: [0, 0, 0] }; const sc = ES.inspectSchema(ent, "gate", {});
   const offered = (sc.sections?.add ?? []).some((a: any) => a.name === "Openable" && !a.blocked);
   const add = ES.addOps(ent, "gate", "Openable");
@@ -180,12 +178,15 @@ await C("O7", "the editor: Add Component offers Openable; it writes the openable
   const box = [[-0.45, 0, -0.03], [0.45, 2.1, 0.03]];
   const card = ES.inspectSchema(rec, "gate", { box }); const g = card.groups.find((x: any) => x.group === "openable");
   const keys = (g?.fields ?? []).map((f: any) => f.k);
-  const hinge = ES.editOps(rec, "gate", { "openable.hingeL": 1 }, { box }); const pv = hinge.ops.find((o: any) => o.args.component === "pivot")?.args.value.pos;
+  const hinge = ES.editOps(rec, "gate", { "openable.hingeL": 1 }, { box, world: { gate: rec } });
+  const pv = (hinge.ops[0]?.args?.requests ?? []).find((o: any) => o.verb === "create")?.args.components.transform.pos;
   const hs = W.sendAll(hinge.ops);
-  const rm = ES.editOps(rec, "gate", { "remove.openable": 1 }); const rs = W.sendAll(rm.ops);
-  const after = W.state().entities.gate.c;
-  return [offered && !add.errors.length && sent.ok && action?.kind === "toggle" && used.ok && opened && ["open", "locked", "by", "angle", "axis", "time", "hingeL"].every((k) => keys.includes(k)) && pv?.[0] === -0.45 && hs.ok && rs.ok && !after.openable && !after.reactions?.open,
-    { offered, add: add.errors, sent: why(sent), action, used: why(used), keys, pv, hs: why(hs), rs: why(rs), after: Object.keys(after) }];
+  const hid = W.state().entities.gate.c.parent?.to, hc = hid ? W.state().entities[hid]?.c : null;
+  const moved = !!hc?.openable && hc.reactions?.open?.kind === "toggle" && !W.state().entities.gate.c.openable && !W.state().entities.gate.c.reactions?.open;
+  const rm = hc ? ES.editOps({ pos: hc.transform.pos, openable: hc.openable, reactions: hc.reactions }, hid, { "remove.openable": 1 }) : { ops: [] }; const rs = W.sendAll(rm.ops);
+  const after = hid ? W.state().entities[hid]?.c ?? {} : {};
+  return [offered && !add.errors.length && sent.ok && action?.kind === "toggle" && used.ok && opened && ["open", "locked", "by", "angle", "axis", "time", "hingeL"].every((k) => keys.includes(k)) && pv?.[0] === -0.45 && hs.ok && moved && rs.ok && !after.openable && !after.reactions?.open,
+    { offered, add: add.errors, sent: why(sent), action, used: why(used), keys, pv, hs: why(hs), moved, rs: why(rs), after: Object.keys(after) }];
 });
 
 await C("O8", "a body walks through an open door, not a shut one (the authority's own body track, as an agent walks)", () => {

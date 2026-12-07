@@ -57,13 +57,12 @@ await tryRow('PA', () => {
   check('PA4 translate-v1@12 writes a mount\'s parent without order', JSON.stringify(t.final.translated.box?.parent) === '{"to":"cart"}' && !t.stats.divergences, [t.final.translated.box?.parent, t.stats.divergences]);
 });
 
-// ===================================================================== pivot: {pos} registered
+// ===================================================================== no pivot: a thing turns about its own origin
 await tryRow('PV', () => {
-  const P = COMPONENTS.pivot;
-  check('PV1 pivot registers {pos: vec3}: metres, own frame, ±1e4, and what absence means (its origin)', JSON.stringify(P.fields) === '{"pos":"vec3"}' && P.units?.pos === 'm' && P.ranges?.pos?.max === 1e4 && /origin/.test(P.absentMeans?.pos ?? '') && /origin/.test(pinOf().pivot.absentMeans?.pos ?? ''), P);
+  check('PV1 no pivot component is registered (a thing turns and scales about its own origin; Godot, Resonite)', !COMPONENTS.pivot && !pinOf().pivot);
   const W = scratchWorld('w2p-pivot').seed({ gate: { model: 'crate', pos: [0, 0, 0] } });
-  { const extra = W.call('set', { id: 'gate', component: 'pivot', value: { pos: [0, 0, 0], q: [0, 0, 0, 1] } });
-    check('PV2 the door still takes {pos} and refuses anything else', W.call('set', { id: 'gate', component: 'pivot', value: { pos: [0.5, 0, 0] } }).ok && code(extra) === 'shape' && /must be \{pos: \[x,y,z\]\}/.test(extra.refused?.reason ?? ''), extra.refused); }
+  const r = W.call('set', { id: 'gate', component: 'pivot', value: { pos: [0.5, 0, 0] } });
+  check('PV2 the door refuses a pivot and names the hinge: a parent at the point', code(r) === 'schema' && /parent there/.test(r.refused?.fix ?? ''), r.refused);
 });
 
 // ===================================================================== motion: trims, readings into the registry, one hinge
@@ -81,12 +80,12 @@ await tryRow('MO', async () => {
   r = W.call('set', { id: 'fan', component: 'motion', value: { type: 'spin', axis: 'x' } });
   check('MO4 a letter axis is stored as its vector', r.ok && JSON.stringify(C('fan').motion.axis) === '[1,0,0]', [r.refused, C('fan').motion]);
   r = W.call('set', { id: 'swing', component: 'motion', value: { type: 'pendulum', pivot: [0, 2, 0] } });
-  check('MO5 a whole motion\'s pivot is refused (not silently dropped): its hinge is the pivot component', code(r) === 'derived' && /pivot component|component: 'pivot'/.test(`${r.refused?.reason} ${r.refused?.fix}`), r.refused);
+  check('MO5 a whole motion\'s pivot is refused (not silently dropped): its hinge is a parent', code(r) === 'derived' && /own origin/.test(r.refused?.reason ?? '') && /parent there/.test(r.refused?.fix ?? ''), r.refused);
   r = W.call('set', { id: 'swing', component: 'motion:seat', value: { type: 'pendulum', pivot: [0, 0.6, 0] } });
   check('MO6 a part\'s motion keeps its pivot (in the part\'s frame)', r.ok && JSON.stringify(C('swing')['motion:seat'].pivot) === '[0,0.6,0]', [r.refused, C('swing')['motion:seat']]);
   const base = { pos: [0, 0, 0], yaw: 0 }; const m = { type: 'pendulum', axis: [1, 0, 0], amp: 0.5, period: 2, damp: 0, phase: 0, t0: 0 };
   const a = evalWholeMotion(base, m, 300), b = evalWholeMotion({ ...base, pivot: [0, 0, 0] }, m, 300);
-  check('MO7 a whole pendulum with no pivot component swings about its origin', a.ok && near(a.pos, b.pos) && near(a.pos, [0, 0, 0]), [a.pos, b.pos]);
+  check('MO7 a whole pendulum swings about its origin, whatever stray pivot a reader hands it', a.ok && near(a.pos, b.pos) && near(a.pos, [0, 0, 0]), [a.pos, b.pos]);
 
   const { repairComps } = await import('../../tools/import-v1/shapes.js');
   const R = repairComps({ motion: { type: 'pendulum', amplitude: 0.4, axis: 'z' }, collider: { shape: 'exact' } }).c;
@@ -97,7 +96,7 @@ await tryRow('MO', async () => {
   const P3 = repairComps({ motion: { type: 'spin', part: 'arm' }, 'motion:arm': { type: 'oscillate' } }).c;
   check('MO8 …an existing motion:<part> wins', !P3.motion && P3['motion:arm'].type === 'oscillate', P3);
   const P4 = repairComps({ motion: { type: 'spin', pivot: [0.1, 0.2, 0.3] } }).c;
-  check('MO8 …a whole motion\'s pivot field moves to the pivot component', !('pivot' in P4.motion) && JSON.stringify(P4.pivot) === '{"pos":[0.1,0.2,0.3]}', P4);
+  check('MO8 …a whole motion\'s pivot field moves to the pivot component (which the translation\'s tail lifts into a hinge: shape-import SI12)', !('pivot' in P4.motion) && JSON.stringify(P4.pivot) === '{"pos":[0.1,0.2,0.3]}', P4);
   const P5 = repairComps({ motion: { type: 'pendulum', period: 2, damp: 0.1, maxAmp: 0.9 }, pivot: { pos: [0, 1, 0] } });
   check('MO8 …a pendulum that already has its pivot and readings is left alone (a second run finds nothing)', P5.set.length === 0 && P5.del.length === 0, P5);
 

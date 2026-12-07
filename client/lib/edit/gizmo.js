@@ -1,6 +1,6 @@
 import { THREE, scene, camera, canvas } from '../core.js';
 import { bus } from '../base.js';
-import { entities, bagOf } from '../world.js';
+import { entities } from '../world.js';
 import { sendDrag } from '../net.js';
 import { registerSystem } from '../render/frameloop.js';
 import { sceneSelected } from '../scenegraph.js';
@@ -11,7 +11,8 @@ import { engage, release } from './keyhints.js';
 import { boxOf } from '../realize/models.js';
 import { foldRecord } from './inspect.js';
 import { editOps, inspectSchema, fieldAt, poseEdits } from '../../../shared/editschema.js';
-import * as OP from '../../../shared/requests.js';
+import { hingeOps, kindHint, childrenOf } from '../../../shared/hierarchy.js';
+import { state } from '../state.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { gripEditing } from './gripedit.js';
 
@@ -23,13 +24,14 @@ let start = null;
 let cancelled = false;
 let lastSent = 0;
 const proxy = new THREE.Object3D(); proxy.name = 'edit-gizmo-pivot';
-let viaProxy = false, offset = null;
-const _m = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3();
-const pivotOf = (id) => { const p = bagOf(id)?.pivot?.pos; return Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p : null; };
-function seatProxy(obj, piv) {
+let viaProxy = false;
+const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3();
+const loneHinge = (id) => { const w = state.st.entities ?? {}, to = w[id]?.parent?.to; return to && w[to] && kindHint(w[to]) === 'empty' && childrenOf(w, to).length === 1 ? to : null; };
+function seatProxy(obj, id) {
   obj.updateWorldMatrix(true, false);
   obj.matrixWorld.decompose(_pp, _pq, _ps);
-  proxy.position.copy(new THREE.Vector3(...piv).applyMatrix4(obj.matrixWorld));
+  const h = loneHinge(id) && entities.get(loneHinge(id));
+  if (h) { h.updateWorldMatrix(true, false); h.getWorldPosition(proxy.position); } else proxy.position.copy(_pp);
   proxy.quaternion.copy(_pq); proxy.scale.set(1, 1, 1);
   proxy.updateMatrixWorld(true);
 }
@@ -68,9 +70,9 @@ function sync() {
   const want = isBuilding() && !gripEditing() && id && MODE[getTool()] && editable(id, MODE[getTool()]) ? id : null;
   if (!want) { if (attachedId) { controls?.detach(); attachedId = null; viaProxy = false; } return; }
   const c = ensure();
-  const obj = entities.get(want); const piv = pivotOf(want) ?? (getTool() === 'pivot' ? [0, 0, 0] : null);
-  if (piv && !controls?.dragging) { if (!proxy.parent) scene.add(proxy); seatProxy(obj, piv); }
-  if (attachedId !== want || viaProxy !== !!piv) { c.attach(piv ? proxy : obj); attachedId = want; viaProxy = !!piv; }
+  const obj = entities.get(want); const piv = getTool() === 'pivot';
+  if (piv && !controls?.dragging) { if (!proxy.parent) scene.add(proxy); seatProxy(obj, want); }
+  if (attachedId !== want || viaProxy !== piv) { c.attach(piv ? proxy : obj); attachedId = want; viaProxy = piv; }
   const mode = MODE[getTool()];
   if (c.mode !== mode) c.setMode(mode);
   const sp = getSpace(getTool()) === 'object' ? 'local' : 'world';
@@ -81,7 +83,6 @@ function sync() {
 function beginDrag() {
   if (!attachedId) return;
   engage('gizmo');
-  if (viaProxy) { const obj = entities.get(attachedId); obj.updateWorldMatrix(true, false); proxy.updateMatrixWorld(true); offset = proxy.matrixWorld.clone().invert().multiply(obj.matrixWorld); }
   const rec = foldRecord(attachedId);
   start = rec ? { rec: JSON.parse(JSON.stringify(rec)), comps: Edits.compsOf(attachedId) } : null;
   cancelled = false;
@@ -90,12 +91,6 @@ function onChange() {
   const obj = attachedId && entities.get(attachedId); if (!obj) return;
   if (cancelled) { bus.emit('pose-revert', { id: attachedId }); return; }
   if (getTool() === 'pivot') { refreshOutline(); return; }
-  if (viaProxy && offset) {
-    proxy.updateMatrixWorld(true);
-    _m.multiplyMatrices(proxy.matrixWorld, offset);
-    if (obj.parent) { obj.parent.updateWorldMatrix(true, false); _m.premultiply(obj.parent.matrixWorld.clone().invert()); }
-    _m.decompose(obj.position, obj.quaternion, obj.scale);
-  }
   reindexCollider(attachedId); refreshOutline();
   const now = performance.now();
   if (now - lastSent >= 66) { lastSent = now; streamPose(attachedId, obj); }
@@ -121,10 +116,11 @@ function endPivotDrag() {
   if (box) { const s = obj.getWorldScale(new THREE.Vector3()); let best = null;
     for (const [name, h] of hotspots(box)) { const d = Math.hypot(...h.map((v, i) => (v - p[i]) * [s.x, s.y, s.z][i])); if (d < 0.15 && (!best || d < best.d)) best = { name, h, d }; }
     if (best) { p = best.h.map((v) => Math.round(v * 1e4) / 1e4); snapped = best.name; } }
-  const data = p.every((v) => v === 0) ? null : { pos: p };
-  Edits.sendOps([data ? OP.set(id, 'pivot', data) : OP.unset(id, 'pivot')], { what: `pivot of ${id}`, expect: false });
-  import('../ui/ui.js').then((m) => m.flashHint(snapped ? m.html`pivot → <b>${snapped}</b>` : data ? 'pivot moved — the thing stays where it is' : 'pivot back at the origin', 2200));
-  bus.emit('pivot-set', { id, pos: p, snapped });
+  const r = !loneHinge(id) && p.every((v) => v === 0) ? null : hingeOps(state.st.entities ?? {}, id, p);
+  if (r && !r.errors.length) Edits.sendOps(r.ops, { what: `hinge of ${id}`, expect: false });
+  const said = !r ? 'that is its own origin: it already turns about it' : r.errors.length ? r.errors[0] : r.hinge === '$hinge' ? 'hinge made: it turns about this point now' : 'hinge moved: the thing stays where it is';
+  import('../ui/ui.js').then((m) => m.flashHint(snapped && r && !r.errors.length ? m.html`${said} (<b>${snapped}</b>)` : said, 2200));
+  bus.emit('pivot-set', { id, pos: p, snapped, hinge: r?.hinge ?? null });
 }
 function endDrag() {
   release();
@@ -136,7 +132,7 @@ function endDrag() {
   const mode = { translate: 'move', rotate: 'rotate', scale: 'scale' }[controls.mode];
   const o = obj.quaternion;
   const pose = { pos: obj.position.toArray(), q: [o.x, o.y, o.z, o.w], scale: obj.scale.toArray() };
-  const set = viaProxy && mode !== 'move' ? { ...poseEdits(rec, id, 'move', pose), ...poseEdits(rec, id, mode, pose) } : poseEdits(rec, id, mode, pose);
+  const set = poseEdits(rec, id, mode, pose);
   const { ops, errors } = editOps(rec, id, set);
   if (errors.length || !ops.length) { start = null; bus.emit('pose-revert', { id }); streamPose(id, obj, true); return; }
   streamPose(id, obj, true);

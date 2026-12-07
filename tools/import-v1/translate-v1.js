@@ -11,7 +11,7 @@ import { COMPONENTS, registered } from "../../shared/protocol/componentspec.js";
 import { modernize as newParticles, hashSeed, isLegacy, derivedEffect, effectAddress, effectProblem, EFFECT_LIMITS } from "../../shared/particle_effects.js";
 import { CSS_NAMES } from "./cssnames.js";
 import { mapGrassArgs } from "../../shared/flora_args.js";
-import { repairComps, repairWorld, OLD_LIGHT_DECAY, legacyHosts, liftHostOps, renameFields } from "./shapes.js";
+import { repairComps, repairWorld, OLD_LIGHT_DECAY, legacyHosts, liftHostOps, pivotHosts, liftPivotOps, renameFields } from "./shapes.js";
 import { checkSocket, checkStation } from "../../shared/sockbody.js";
 const PERSON24 = /^u-[a-z2-7]{24}$/;
 import * as eidosim from "./eidosim-v1.js";
@@ -88,11 +88,11 @@ function newReactions(rx) {
   return out;
 }
 
-export const TRANSLATOR = "eidoverse/translate-v1@51";
+export const TRANSLATOR = "eidoverse/translate-v1@52";
 /** The version number in a translator name ("eidoverse/translate-v1@20" → 20), or NaN. Compare numbers, never a regex
  *  of version digits: `@(1[4-9])` quietly stopped matching at @20 and broke four suites (10-22). */
 export const translatorVersion = (name) => { const m = /@(\d+)$/.exec(String(name ?? "")); return m ? Number(m[1]) : NaN; };
-export const TRANSLATOR_SIM = "eidoverse/translate-v1@51";
+export const TRANSLATOR_SIM = "eidoverse/translate-v1@52";
 export const LAB_DOOR_KEY = "ed25519:rRoIPhqlc8rDxC1GZlfHOe1IBJYWQ8MDNg9QuZzMsic";
 const b64url = (bytes) => { let s = ""; for (const x of bytes) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 export function translatedGenesis(oldEntries, { key = LAB_DOOR_KEY, operator = key, nonce, provenance } = {}) {
@@ -483,7 +483,7 @@ const PERSON_REQUESTS = new Set(["grant", "ban", "unban"]);
 export const NAMESPACE = "imported";
 /** A world's name as a §3.1 namespace (lowercase letters, digits, '-', '.'), or the default. */
 export const namespaceOf = (name) => { const s = String(name ?? "").toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").replace(/\.{2,}/g, "."); return /^[a-z0-9]/.test(s) ? s.slice(0, 63).replace(/[-.]+$/, "") : NAMESPACE; };
-const V1_LIFTED = new Set(["sockets"]);
+const V1_LIFTED = new Set(["sockets", "pivot"]);
 function namespaceUnknown(c, ns) {
   for (const k of Object.keys(c)) { const base = k.split(":")[0];
     if (base.includes("/") || registered(base) || V1_LIFTED.has(base)) continue;
@@ -873,7 +873,10 @@ export function translate(oldEntries, { onDivergence, foldBuild, key, operator, 
         if (bad) throw new Error(`${h}'s v1 seat can't be a socket child: ${bad.reason ?? bad.code}. Nothing written`); }
       for (const o of ops) if (o.op === "create") ever.add(o.id);
       const lift = push({ kind: "request", actor: "system", verb: "lift-sockets", ts: clock(), body: { id: h, made, moved } });
-      push({ kind: "change", actor: "system", cause: lift, ts: clock(), ...changeBody(unNegZero(ops)) }); stats.change++; stats.ops += ops.length; stats.lifted = (stats.lifted ?? 0) + 1; } }
+      push({ kind: "change", actor: "system", cause: lift, ts: clock(), ...changeBody(unNegZero(ops)) }); stats.change++; stats.ops += ops.length; stats.lifted = (stats.lifted ?? 0) + 1; }
+    for (const id of pivotHosts(v4)) { const { ops, hinge } = liftPivotOps(v4, ever, id); if (hinge) ever.add(hinge);
+      const lift = push({ kind: "request", actor: "system", verb: "lift-pivots", ts: clock(), body: { id, hinge } });
+      push({ kind: "change", actor: "system", cause: lift, ts: clock(), ...changeBody(unNegZero(ops)) }); stats.change++; stats.ops += ops.length; stats.hinged = (stats.hinged ?? 0) + 1; } }
   stats.out = out.length;
   if (addr) { stats.modelsHashed = [...seenModels.values()].filter(Boolean).length; stats.modelsUnhashed = [...seenModels].filter(([, a]) => !a).map(([p]) => p); }
   const mapped = [...volumeMappings(v1), ...carriedMappings(v1), ...lampMappings(v1, lampsOf)]; if (mapped.length) stats.mapped = mapped;

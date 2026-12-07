@@ -39,9 +39,9 @@ export const VERBSPEC = {
     args: { id: ref("one thing (omit for the whole world)"), limit: { type: "int", doc: "acts per page (with id: default 5, at most 50; without: default 12)" }, before: { type: "int", doc: "continue from here: the previous reply's next (older than this seq)" },
       after: { type: "int", doc: "without id: newer than this seq, oldest first (the reply's next continues)" }, verbs: { type: "any", doc: "without id: only entries with one of these verbs or kinds (an imported entry matches its original verb: 'comp', 'mount')" } } },
   turn: {
-    doc: "rotate a thing by an angle about an axis: in its own axes (space 'object', the default), its parent's, or the world's; about its pivot when it has one (the pivot stays put), else its origin",
+    doc: "rotate a thing by an angle about an axis: in its own axes (space 'object', the default), its parent's, or the world's; about its own origin (to turn it about another point, turn a parent there)",
     args: { id: ref("the thing to turn"), axis: { type: "any", doc: "'x', 'y', 'z' or [x, y, z]" }, deg: { type: "number", doc: "degrees; positive = counter-clockwise looking down the axis" },
-      space: { type: "enum", values: ["object", "parent", "world"], doc: "whose axes: its own (default), its parent's, the world's" }, about: { type: "enum", values: ["pivot", "origin"], doc: "default: pivot if it has one" }, dry: { type: "bool", doc: "preview only" } },
+      space: { type: "enum", values: ["object", "parent", "world"], doc: "whose axes: its own (default), its parent's, the world's" }, dry: { type: "bool", doc: "preview only" } },
     required: ["id", "axis", "deg"], example: { id: "plank-1", axis: "x", deg: 30, space: "object" } },
   create: {
     doc: "make a new thing; optionally place it in the same step",

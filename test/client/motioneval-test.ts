@@ -65,37 +65,39 @@ console.log("\n━━ foundation: quaternion action ≡ rotation matrix ━━")
     near3(qApply(qAxisAngle(axis, th), v), mApply(rodrigues(axis, th), v))));
 }
 
-// ---- pendulum: nontrivial yaw, off-axis, off-origin pivot, damping ---------
+// ---- pendulum: nontrivial yaw, off-axis, damping; a whole thing turns about its own origin ---------
 console.log("\n━━ pendulum ━━");
 {
   const base = { pos: [3, 1, -2], yaw: 0.7 };
-  const m = { type: "pendulum", axis: [0, 0, 1], pivot: [0.3, 2, 0.1], amp: 0.6, period: 2.7, phase: 0.4, damp: 0.15, t0: T0 };
+  const m = { type: "pendulum", axis: [0, 0, 1], amp: 0.6, period: 2.7, phase: 0.4, damp: 0.15, t0: T0 };
   const t = 1.234;
   const th = 0.6 * Math.exp(-0.15 * t) * Math.cos((2 * Math.PI / 2.7) * t + 0.4);
-  const ref = refPivot(base, [0, 0, 1], [0.3, 2, 0.1], th);
+  const ref = refPivot(base, [0, 0, 1], [0, 0, 0], th);
   const r = evalWholeMotion(base, m, T0 + 1234);
   check("position matches the matrix reference", r.ok && near3(r.pos, ref.pos), JSON.stringify(r));
   check("rotation matches the matrix reference", r.ok && r.rot === true && quatMatchesM(r.quat, ref.Rtot));
   const r2 = evalWholeMotion(base, { ...m, damp: undefined }, T0 + 1234);
   const th2 = 0.6 * Math.cos((2 * Math.PI / 2.7) * t + 0.4);
-  check("missing damp = 0 (swings forever)", r2.ok && near3(r2.pos, refPivot(base, [0, 0, 1], [0.3, 2, 0.1], th2).pos));
-  const r3 = evalWholeMotion(base, { type: "pendulum", amplitude: 0.6, axis: "z", pivot: [0.3, 2, 0.1], period: 2.7, phase: 0.4, damp: 0.15, t0: T0 }, T0 + 1234);
+  check("missing damp = 0 (swings forever)", r2.ok && near3(r2.pos, refPivot(base, [0, 0, 1], [0, 0, 0], th2).pos));
+  const r3 = evalWholeMotion(base, { type: "pendulum", amplitude: 0.6, axis: "z", period: 2.7, phase: 0.4, damp: 0.15, t0: T0 }, T0 + 1234);
   check("the generous reader: `amplitude` + axis \"z\"", r3.ok && near3(r3.pos, ref.pos));
+  const r4 = evalWholeMotion({ ...base, pivot: [0.3, 2, 0.1] }, { ...m, pivot: [0.3, 2, 0.1] }, T0 + 1234);
+  check("a stray pivot (on the motion or the base) is read by nothing: it stands where it stands and turns about its origin", r4.ok && near3(r4.pos, base.pos) && quatMatchesM(r4.quat, ref.Rtot), JSON.stringify(r4));
 }
 
-// ---- spin: off-axis, off-origin pivot, rpm fallback, default axis/pivot ----
+// ---- spin: off-axis, rpm fallback, default axis ----
 console.log("\n━━ spin ━━");
 {
   const base = { pos: [-1, 0, 4], yaw: -0.3 };
   const t = 2.5;
   const th = 0.2 + (33 * Math.PI / 180) * t;
-  const ref = refPivot(base, [1, 1, 0], [0.5, 0, 0.5], th);
-  const r = evalWholeMotion(base, { type: "spin", axis: [1, 1, 0], pivot: [0.5, 0, 0.5], degPerSec: 33, phase: 0.2, t0: T0 }, T0 + 2500);
+  const ref = refPivot(base, [1, 1, 0], [0, 0, 0], th);
+  const r = evalWholeMotion(base, { type: "spin", axis: [1, 1, 0], degPerSec: 33, phase: 0.2, t0: T0 }, T0 + 2500);
   check("position matches the matrix reference", r.ok && near3(r.pos, ref.pos), JSON.stringify(r));
   check("rotation matches the matrix reference", r.ok && r.rot === true && quatMatchesM(r.quat, ref.Rtot));
   const rpm = evalWholeMotion(base, { type: "spin", rpm: 10, t0: T0 }, T0 + 2500);
-  const refRpm = refPivot(base, [0, 1, 0], [0, 0, 0], (10 * 6 * Math.PI / 180) * t);   // rpm → deg/s ×6; default axis y, pivot origin
-  check("rpm fallback (×6) with default axis/pivot", rpm.ok && near3(rpm.pos, refRpm.pos) && quatMatchesM(rpm.quat, refRpm.Rtot));
+  const refRpm = refPivot(base, [0, 1, 0], [0, 0, 0], (10 * 6 * Math.PI / 180) * t);   // rpm → deg/s ×6; default axis y
+  check("rpm fallback (×6) with default axis", rpm.ok && near3(rpm.pos, refRpm.pos) && quatMatchesM(rpm.quat, refRpm.Rtot));
 }
 
 // ---- orbit: face on/off, defaults ------------------------------------------
@@ -173,7 +175,6 @@ console.log("\n━━ refusals ━━");
     ["path with a null point (bot #333 253)", { type: "path", points: [null, [0, 0, 0]], t0: T0 }],
     ["path with a short point", { type: "path", points: [[0, 0], [1, 0, 0]], t0: T0 }],
     ["pendulum with period 0 (non-finite phase)", { type: "pendulum", amp: 1, period: 0, t0: T0 }],
-    ["pendulum with NaN pivot", { type: "pendulum", amp: 1, pivot: [NaN, 0, 0], t0: T0 }],
     ["no type at all", {}],
   ];
   for (const [label, m] of cases) {

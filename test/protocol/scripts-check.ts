@@ -1387,8 +1387,8 @@ console.log(JSON.stringify({ platform: process.platform, available: SANDBOX.avai
   // ---------------- M: v1 parity: the v1 SDK's three examples (today's kit: scripting/examples), ported to this API ----------------
   { id: "M1", what: "v1 parity: bellkeeper (use → a pendulum motion + say), greeter (enter → say, a count), lighthouse (a timer that speaks only if someone's here), ported", run(s) { cast(s);
       if (!D.presenceEvent) return { absent: true };
-      // bellkeeper: kv → a component in scope; emit('motion') → set motion (pivot is its own component now); emit('say') → say
-      s.call("bob", "create", { id: "bell1", model: "bell", components: { pivot: { pos: [0, 1.6, 0] } }, place: { at: [0, 0] } });
+      // bellkeeper: kv → a component in scope; emit('motion') → set motion (it swings about the bell's origin); emit('say') → say
+      s.call("bob", "create", { id: "bell1", model: "bell", place: { at: [0, 0] } });
       install(s, "bob", "bell1", "keeper", `world.on("use", (e) => {
   if (e.action !== "ring") return;
   const rings = (world.get("self", "t/bellkeeper")?.rings ?? 0) + 1;

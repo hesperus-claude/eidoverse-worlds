@@ -4,10 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 const base = (pos: number[], yaw = 0) => ({ pos, yaw });
 const T0 = 1_700_000_000_000;
 const motions: [string, any, any][] = [
-  ["pendulum default pivot", base([1, 2, 3], .4), { type: "pendulum", amp: .6, period: 2.5, phase: .3, t0: T0 }],
-  ["pendulum damped string axis", base([0, 0, 0]), { type: "pendulum", amplitude: 1.1, axis: "z", pivot: [0, 3, 1], damp: .2, t0: T0 }],
+  ["pendulum about its origin", base([1, 2, 3], .4), { type: "pendulum", amp: .6, period: 2.5, phase: .3, t0: T0 }],
+  ["pendulum damped string axis", base([0, 0, 0]), { type: "pendulum", amplitude: 1.1, axis: "z", damp: .2, t0: T0 }],
   ["spin rpm", base([5, 0, -2], 1.2), { type: "spin", rpm: 10, t0: T0 }],
-  ["spin deg/s tilted pivot", base([0, 1, 0]), { type: "spin", degPerSec: -45, axis: [1, 1, 0], pivot: [2, 0, 0], phase: .5, t0: T0 }],
+  ["spin deg/s tilted axis", base([0, 1, 0]), { type: "spin", degPerSec: -45, axis: [1, 1, 0], phase: .5, t0: T0 }],
   ["orbit facing", base([0, 4, 0]), { type: "orbit", center: [10, 5, -3], radius: 7, degPerSec: 20, phase: 1, t0: T0 }],
   ["orbit no face default center", base([2, 1, 2], .7), { type: "orbit", radius: 2, face: false, t0: T0 }],
   ["oscillate axis x", base([3, 3, 3], -.5), { type: "oscillate", axis: "-x", amp: .8, period: 3, phase: .2, t0: T0 }],

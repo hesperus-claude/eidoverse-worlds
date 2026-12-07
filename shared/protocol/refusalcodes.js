@@ -100,7 +100,6 @@ export const REFUSAL_CODES = Object.freeze({
   "beneath":        { meaning: "a body moves over it, not into it", when: "a contact push of a thing beneath the body" },
   "sideways":       { meaning: "that push is mostly sideways", when: "a push across a pendulum's swing plane" },
   "not-pushable":   { meaning: "a push doesn't change that motion", when: "an impulse to a thing whose motion isn't a pendulum" },
-  "no-pivot":       { meaning: "it swings but hangs from nothing", when: "a push to a pendulum with no hang point above" },
   "no-physics":     { meaning: "this world has no physics running", when: "throw, punt or launch in a world without physics-engine" },
   "unknown-engine": { meaning: "this server doesn't carry that engine", when: "setting physics-engine to an engine not in ENGINES" },
   "foreign-engine": { meaning: "the world runs an engine version this server doesn't carry", when: "what only that engine computes: a launch, or a grab or delete that would set a resting thing falling" },

@@ -402,10 +402,6 @@
    "meaning": "a push doesn't change that motion",
    "when": "an impulse to a thing whose motion isn't a pendulum"
   },
-  "no-pivot": {
-   "meaning": "it swings but hangs from nothing",
-   "when": "a push to a pendulum with no hang point above"
-  },
   "no-physics": {
    "meaning": "this world has no physics running",
    "when": "throw, punt or launch in a world without physics-engine"

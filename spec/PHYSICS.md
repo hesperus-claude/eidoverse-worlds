@@ -244,8 +244,9 @@ nothing.
   can carries it as a kinematic collider at its motion's pose; eidosim reads
   only the transform, so a thrown ball passes through a swinging pendulum
   today. Don't build on that pass-through. A whole thing's motion turns
-  about its `pivot` component (absent: its origin); a part's motion
-  (`motion:<part>`) carries its own `pivot`, in the part's frame.
+  about its own origin (to turn it about another point, put the motion on
+  a parent there); a part's motion (`motion:<part>`) carries its own
+  `pivot`, in the part's frame.
 - **`physics-joint:<name>` is reserved** (the constraint between two bodies;
   OMI_physics_joint's name, beside `physics` and `physics-engine`). Renamed
   from `joint` on 2026-10-16, when nothing stored it: `joint` is now the

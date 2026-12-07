@@ -96,13 +96,13 @@ for (const [id, e] of ents) {
     if (!owned.has(a) && !replaced && !(g.group === 'comp' && owned.has(`comp.${f.k}`))) probs.push(`${id}: ${a} is in no card`);
   }
 }
-// C8: every engine card the corpus may lack (openable, pivot, description, story, text, particles…) on one synthetic thing —
+// C8: every engine card the corpus may lack (openable, description, story, text, particles…) on one synthetic thing —
 // every value row of a typed card is claimed by its card (shared/descriptors.js claims it, or the card's own
 // extra), and nothing a typed card shows is doubled on the raw-JSON floor. Mutation (2026-10-12): drop `intensity` from
 // the Light descriptor's show → "light.intensity is in no card" on every lamp here and in the corpus.
 {
   const M = (k: string, x: any = {}) => materialize(k, x).value;
-  const every: any = { model: 'store/x.glb', pos: [0, 0, 0], yaw: 0, light: { ...M('light'), day: false, important: true }, collider: { shape: 'box' }, pivot: { pos: [0, 1, 0] },
+  const every: any = { model: 'store/x.glb', pos: [0, 0, 0], yaw: 0, light: { ...M('light'), day: false, important: true }, collider: { shape: 'box' },
     motion: { type: 'pendulum', amp: 0.2 }, 'motion:a': { type: 'spin' }, 'motion:b': { type: 'orbit' }, 'motion:c': { type: 'oscillate' }, 'motion:d': { type: 'path', points: [[0, 0, 0], [1, 1, 1]], duration: 2 },
     openable: { open: true, angle: 1 }, grabbable: { fits: ['key'] },
     particles: { effect: 'fire', params: { count: 10 } }, picture: { src: 'store/a.png' }, sound: { src: 'store/a.mp3' }, story: { title: 't', text: 'x' },

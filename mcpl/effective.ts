@@ -55,16 +55,15 @@ const socketOf = (e: { comp?: Record<string, any> } | undefined) => {
 
 type Swing = { ok: true; pos: number[]; quat: number[]; yaw: number; moving: string | null } | { ok: false; why: string };
 const ownSwing = (e: any, base: { pos: number[]; yaw: number; q?: number[] }, s3: number[], nowMs: number): Swing | null => {
-  const pv = e?.pivot?.pos; const pivot = Array.isArray(pv) && pv.length === 3 ? pv : null;
   const motion = e?.motion;
   if (motion && motion.type != null) {
-    const r = evalWholeMotion({ ...base, ...(pivot ? { pivot: pivot.map((v: number, i: number) => v * s3[i]) } : {}) }, motion, nowMs);
+    const r = evalWholeMotion(base, motion, nowMs);
     if (!r.ok) return { ok: false, why: r.why };
     return { ok: true, pos: r.pos, quat: r.quat, yaw: r.yaw, moving: typeof motion.part !== "string" ? String(motion.type) : null };
   }
   const o = e?.openable;
   if (!o || typeof o !== "object" || Array.isArray(o) || o.open !== true || o.part || e.livePose) return null;
-  const p = openPose(base, o, 1, pivot ?? [0, 0, 0], s3);
+  const p = openPose(base, o, 1, s3);
   if (!fin3(p.pos) || !fin4(p.q)) return { ok: false, why: "openable produced a non-finite transform" };
   return { ok: true, pos: p.pos, quat: p.q, yaw: yawOfQuat(p.q), moving: null };
 };

@@ -270,7 +270,7 @@ lives in whatever reads it — a renderer, the authority's checks, a script.
   is a component's meaning, and an authority answers `schema {component?}` with the same. Among them: `transform
   {pos, q, scale}`, `model` (a library path, stored as written; `model-hash`
   `sha256:<64 hex>` beside it when the server knows the bytes), `label`, `description`, `parent {to}`,
-  `pivot {pos}`, `light`, `mesh`, `motion` (a whole thing's; `motion:<slot> {node, …}` moves one node of its model: `node` is the node's name as the model file spells it, any characters, DATA and never part of a key; `<slot>` is a short local tag, and readers find the part by `node`), `socket {name, part?, accepts?, radius?}` (an attach point: a
+  `light`, `mesh`, `motion` (a whole thing's; `motion:<slot> {node, …}` moves one node of its model: `node` is the node's name as the model file spells it, any characters, DATA and never part of a key; `<slot>` is a short local tag, and readers find the part by `node`), `socket {name, part?, accepts?, radius?}` (an attach point: a
   child entity of the thing it is on, carrying `parent {to: <host>}`), `station {action, anim, anchor,
   exit?, leaveBy?, who?}` (what a person's body does at that socket, on the same entity; `anim`, like
   `grabbable.anim`, is an open name of a pose (one frame, only the bones it names) or a clip (more than one key):
@@ -450,7 +450,7 @@ lives in whatever reads it — a renderer, the authority's checks, a script.
 - **A load never writes to a stored value.** A world founded today is written in today's spelling from its first
   entry, so nothing repairs it. One write does happen when a server OPENS a world, and it is not a shape rewrite:
   holds left from before a restart are set down (`return-held`, the system's request; `settleOrphans`), the same
-  request a leave writes. A v1 world comes forward through the translator (`translate-v1@51`, §14), which writes today's spelling
+  request a leave writes. A v1 world comes forward through the translator (`translate-v1@52`, §14), which writes today's spelling
   (the shape audit's rules, `tools/import-v1/shapes.js`) and lifts v1's `sockets` maps into socket
   children with its own `lift-sockets {id, made, moved}` requests. The door takes a write in a spelling renamed
   before release (`grabbable.pose`/`station.pose` → `anim`, a grip's `fingers` → `grasp`, a motion's old type
@@ -1307,9 +1307,10 @@ keeps a TRS rather than a matrix (the authority's `worldPose`) is exact
 wherever every ancestor's scale is uniform and approximates otherwise
 (component-wise scale, Unity's `lossyScale`), and says so. A negative scale
 mirrors; physics reads a thing's size as |scale| (KHR_physics_rigid_bodies).
-Vectors name their frame (§9.2): a `pivot` and a part motion's `pivot` are in
-the thing's (or part's) own frame before scale; `motion.center` and
-`motion.points` in its parent's.
+Vectors name their frame (§9.2): a part motion's `pivot` is in the part's own
+frame before scale; `motion.center` and `motion.points` in its parent's. A
+whole thing turns and scales about its own origin; to turn it about another
+point, it goes under a parent there (Godot's and Resonite's rule).
 
 ## 10. Extending the protocol
 

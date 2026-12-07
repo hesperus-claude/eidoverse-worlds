@@ -28,7 +28,7 @@ const { ENGINE_CATALOGUE } = await import("../../server/modelcatalogue.ts");
 const { opsOf: _opsOf } = await import("../../shared/protocol/fold.js");
 const opsQuiet = (e: any) => { try { return _opsOf(e); } catch { return []; } };
 const { isSocketC } = await import("../../shared/protocol/authority/sockets.js");
-const { liftProjection } = await import("./shapes.js");
+const { liftProjection, isTailLift } = await import("./shapes.js");
 const { socketQ } = await import("../../shared/components.js");
 const FA = await import("../../shared/flora_args.js");
 const { directoryFileIn } = await import("../../server/keyfiles.ts");
@@ -194,7 +194,7 @@ export async function oracleWorld(given) {
   const r = translateV1World(dir, dest);
   const tTranslate = performance.now();
   const text = fs.readFileSync(path.join(dest, "world.jsonl"));
-  const all = readLog(text); const liftAt = all.findIndex((e: any) => e?.kind === "request" && e.verb === "lift-sockets" && e.actor === "system");
+  const all = readLog(text); const liftAt = all.findIndex(isTailLift);
   const preLift = liftAt >= 0 ? all.slice(0, liftAt) : all;
   const st = fold(preLift);
   if (st.status !== "ok") return { name, dir, error: `the translated world folds to ${st.status}` };

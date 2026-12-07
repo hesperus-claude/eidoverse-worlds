@@ -24,10 +24,9 @@ const SEC = { t: 'num', step: 0.1, dp: 2, softMin: 0.05 };
 const RATE_UI = { t: 'num', step: 5, dp: 1 };
 
 const DECIDED = {
-  'Pivot.pos': COMPONENTS.pivot.absentMeans.pos,
   'Collider.shape': COMPONENTS.collider.absentMeans.shape,
-  'Pendulum.pivot': 'a whole thing swings about its Pivot component, else its origin [0, 0, 0] (before 10-16: [0, 2, 0], written as its pivot by a stored world\'s maintenance command); a part about its own origin',
-  'Spin.pivot': 'it turns about its own Pivot component, else its origin [0, 0, 0]',
+  'Pendulum.pivot': 'a part swings about its own origin; a whole thing about its own origin (give it a parent where it should swing)',
+  'Spin.pivot': 'a part turns about its own origin; a whole thing about its own origin (give it a parent where it should turn)',
   'Path.points': 'no points: it stands still (the authority refuses a path with fewer than 2 points; the record\'s [] is the empty reading)',
   'Particles.at': '[0, 0, 0] in its own frame; in an older value, its origin (the registry says the same)',
   'Text.outlineColor': 'the edge takes the colour that contrasts with the text colour: black behind light text, white behind dark (the registry says the same)',
@@ -47,7 +46,6 @@ const MOTION = {
 const MOTION_EDITOR = { axis: { wire: AXIS, ui: { t: 'enum', def: false, own: true } }, degPerSec: { param: 'rate', wire: RATE, ui: { ...RATE_UI, clears: ['rpm', 'period'] } } };
 const CARDS = {
   Transform: { key: 'transform', hand: true, show: ['pos', 'q', 'scale'], editor: { scale: { wire: UNIFORM } } },
-  Pivot: { key: 'pivot', extra: ['x', 'y', 'z'] },
   Collider: { key: 'collider', editor: { shape: { ui: { t: 'enum', def: false } } } },
   Mesh: { key: 'mesh', show: ['shape'], extra: ['size.x', 'size.y', 'size.z'], editor: { shape: { ui: { t: 'enum' } } } },
   Light: { key: 'light', show: ['color', 'intensity', 'range', 'decay', 'important', 'daytime'], writeDp: null,

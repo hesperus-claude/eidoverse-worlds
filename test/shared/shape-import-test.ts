@@ -49,7 +49,11 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
   const lift = t.out.findIndex((e) => e?.verb === "lift-sockets"); const { fold } = await import("../../shared/protocol/fold.js");
   const g = Object.fromEntries(Object.entries(fold(t.out).entities).map(([id, e]) => [id, e.c])); const kids = Object.entries(g).filter(([, c]) => c?.parent?.to === "bench" && c?.socket?.name === "seat");
   check("SI6 a v1 sockets map is lifted by the translation itself: one lift-sockets act and its change at the tail, the seat a socket child with a station, the map gone",
-    lift > 0 && t.out[lift + 1]?.kind === "change" && t.out[lift + 1].cause === lift && kids.length === 1 && kids[0][1].station?.action === "sit" && g.bench?.sockets === undefined && !!f.bench?.sockets && t.stats.lifted === 1, [lift, kids, g.bench]); }
+    lift > 0 && t.out[lift + 1]?.kind === "change" && t.out[lift + 1].cause === lift && kids.length === 1 && kids[0][1].station?.action === "sit" && g.bench?.sockets === undefined && !!f.bench?.sockets && t.stats.lifted === 1, [lift, kids, g.bench]);
+  const pl = t.out.findIndex((e) => e?.verb === "lift-pivots"), H = g["cup-hinge"];
+  check("SI12 a v1 whole-thing pendulum swings from a hinge: one lift-pivots act and its change after the socket lifts, the empty at its old pivot (2 m up) carrying the swing, the cup under it where it stood, no pivot left",
+    pl > lift && t.out[pl + 1]?.cause === pl && t.out[pl].body?.hinge === "cup-hinge" && H?.motion?.type === "pendulum" && JSON.stringify(H.transform?.pos) === "[1,2,0]" && H.label === "hinge"
+      && g.cup?.parent?.to === "cup-hinge" && JSON.stringify(g.cup.transform?.pos) === "[0,-2,0]" && g.cup.motion === undefined && g.cup.pivot === undefined && t.stats.hinged === 1, [pl, H, g.cup]); }
 
 { const bad = [genesis, { seq: 1, ts: 2, actor: "ann", verb: "spawn", args: { id: "a-cart", lib: "crate", pos: [0, 0, 0] } },
     { seq: 2, ts: 3, actor: "ann", verb: "comp", args: { id: "a-cart", type: "sockets", data: { "front seat": { pos: [0, 0.5, 0], body: { action: "sit" } } } } }];

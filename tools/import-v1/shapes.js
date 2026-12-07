@@ -7,6 +7,7 @@ import { isSocketC } from "../../shared/protocol/authority/sockets.js";
 import { lifter, isLegacyParent } from "./sockets.js";
 import { emptyState, applyInPlace } from "../../shared/protocol/fold.js";
 import { isObj } from "../../shared/protocol/is.js";
+import { hingeSplit, hingeTurners } from "../../shared/hinge.js";
 export const OLD_LIGHT_DECAY = 1.7;
 export const OLD_LIGHT_INTENSITY = 16;
 export { AXIS_VECTORS };
@@ -126,14 +127,46 @@ export function liftHostOps(st, ever, h) {
   const mine = new Set([h, ...Object.values(made)]);
   return { ops: L.out, made, moved: [...new Set(L.out.map((o) => o.id).filter((id) => !mine.has(id)))] };
 }
-/** A projection ({id: components}) with every host lifted, in legacyHosts' order: what the translation's tail lifts make of
- *  it. `ever`: the ids its log made before the lifts. */
+/** A projection ({id: components}) with every host lifted, in legacyHosts' order, then every pivot (pivotHosts): what the
+ *  translation's tail lifts make of it. `ever`: the ids its log made before the lifts. */
 export function liftProjection(P, ever0) {
   const st = emptyState(); delete st.entities["@world"]; const ever = new Set(ever0);
   for (const [id, c] of Object.entries(P)) st.entities[id] = { born: 0, c: Object.assign(Object.create(null), JSON.parse(JSON.stringify(c))) };
   const hosts = legacyHosts(st);
   for (const h of hosts) { if (!st.entities[h]) continue; const { ops } = liftHostOps(st, ever, h); for (const o of ops) if (o.op === "create") ever.add(o.id); applyInPlace(st, ops, 1); }
-  return { lifted: Object.fromEntries(Object.entries(st.entities).map(([id, e]) => [id, JSON.parse(JSON.stringify(e.c))])), hosts };
+  const pivots = pivotHosts(st);
+  for (const id of pivots) { const { ops, hinge } = liftPivotOps(st, ever, id); if (hinge) ever.add(hinge); applyInPlace(st, ops, 1); }
+  return { lifted: Object.fromEntries(Object.entries(st.entities).map(([id, e]) => [id, JSON.parse(JSON.stringify(e.c))])), hosts, pivots };
+}
+
+/** Is this log entry one of a translation's tail lifts (sockets, then pivots), which answer no old entry? */
+export const isTailLift = (e) => e?.kind === "request" && e.actor === "system" && (e.verb === "lift-sockets" || e.verb === "lift-pivots");
+/** The things a projection stores a `pivot` on, in id order. */
+export const pivotHosts = (st) => Object.keys(st.entities).filter((k) => isObj(st.entities[k].c.pivot)).sort();
+const fine = (v) => +v.toPrecision(12) + 0;
+/** One thing's pivot lift: {ops, hinge (its new parent's id, or null)}. The thing goes under a new empty at its pivot
+ *  (shared/hinge.js), keeping its world pose; what turns it moves up to the empty. A dynamic body, which the engine
+ *  unparents when it moves it, only loses the pivot. `ever`: every id the world made (never reused). */
+export function liftPivotOps(st, ever, id) {
+  const c = st.entities[id].c, p = c.pivot?.pos, ops = [];
+  const set = (k, comp, v) => ops.push({ op: "set", id: k, comp, value: v }), del = (k, comp) => ops.push({ op: "delete", id: k, comp });
+  if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) || c.physics?.kind === "dynamic") { del(id, "pivot"); return { ops, hinge: null }; }
+  const { hinge, leaf } = hingeSplit({ ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) }, p);
+  const { up, reactions, lock } = hingeTurners(c);
+  const base = `${id.slice(0, 58)}-hinge`; let h = base;
+  for (let n = 2; st.entities[h] || ever.has(h); n++) h = `${base.slice(0, 64 - String(n).length)}${n}`;
+  ops.push({ op: "create", id: h });
+  set(h, "label", "hinge");
+  if (isObj(c.parent)) set(h, "parent", { ...c.parent });
+  set(h, "transform", { pos: hinge.pos.map(fine), q: hinge.q.map(fine), scale: hinge.scale });
+  for (const [k, v] of Object.entries(up)) set(h, k, JSON.parse(JSON.stringify(v)));
+  if (lock) set(h, "lock", true);
+  set(id, "parent", { to: h });
+  set(id, "transform", { pos: leaf.pos.map(fine), q: leaf.q, scale: leaf.scale });
+  for (const k of Object.keys(up)) if (k !== "reactions") del(id, k);
+  if (up.reactions) { if (reactions) set(id, "reactions", reactions); else del(id, "reactions"); }
+  del(id, "pivot");
+  return { ops, hinge: h };
 }
 
 export const RENAMED_FIELDS = Object.freeze({ grabbable: Object.freeze({ pose: "anim", "grips.*.fingers": "grasp" }), station: Object.freeze({ pose: "anim" }),

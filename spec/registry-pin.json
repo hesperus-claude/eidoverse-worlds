@@ -156,31 +156,6 @@
   "type": "bool",
   "on": "thing"
  },
- "pivot": {
-  "status": "trial",
-  "fields": {
-   "pos": "vec3"
-  },
-  "ranges": {
-   "pos": {
-    "min": -10000,
-    "max": 10000
-   }
-  },
-  "required": [
-   "pos"
-  ],
-  "absentMeans": {
-   "pos": "it turns and scales about its origin, [0, 0, 0]"
-  },
-  "docs": {
-   "pos": "the point it turns and scales about, [x, y, z] metres in its own frame before scale"
-  },
-  "units": {
-   "pos": "m"
-  },
-  "on": "thing"
- },
  "parent": {
   "status": "trial",
   "fields": {
@@ -522,7 +497,7 @@
    "damp": "0: it swings forever (an old value's reading; the default is 0.08)",
    "amp": "pendulum 0 (still); oscillate 0.3 m",
    "axis": "pendulum [1, 0, 0]; spin and oscillate [0, 1, 0]",
-   "pivot": "a part turns about its own origin; a whole thing (which never holds one) about its pivot component, else its origin [0, 0, 0]",
+   "pivot": "a part turns about its own origin; a whole thing never holds one",
    "phase": "0",
    "maxAmp": "1.1 rad (an old value's reading, the first protocol's push cap; the default is 0.9 rad)",
    "degPerSec": "spin 36°/s, orbit 12°/s (when no period either)",
@@ -547,7 +522,7 @@
    "t0": "when it started, epoch ms on the authority's clock (the authority stamps it)",
    "radius": "the circle's radius, metres",
    "degPerSec": "degrees a second (a lap of 30 s is 12°/s)",
-   "pivot": "a part's motion only: the point the part turns about, metres in the part's own frame (a whole thing turns about its pivot component)",
+   "pivot": "a part's motion only: the point the part turns about, metres in the part's own frame (a whole thing turns about its own origin: give it a parent where it should turn)",
    "center": "what it circles, in its parent's frame (absent: where it stands)",
    "node": "a keyed motion only (motion:<slot>): the node of its model it moves, its name exactly as the model file spells it (any characters: data, never part of the key; the key's <slot> is a short tag of your choosing, the editors' is partSlot of the name)",
    "face": "turns to face along the way it moves",

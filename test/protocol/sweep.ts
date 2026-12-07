@@ -24,7 +24,7 @@ import { sha256, sha256Portable, utf8Hex } from "../../shared/protocol/hash.js";
 import { partSlot } from "../../shared/protocol/names.js";   // the node-motion slot: a naming function, as encName is
 import { readLog, fold as replica, opsOf, applyInPlace, emptyState } from "../../shared/protocol/fold.js";
 import { translate as translateV1, DROPPED, hasEpoch, puntedLives, lifeTracker } from "../../tools/import-v1/translate-v1.js";
-import { liftProjection } from "../../tools/import-v1/shapes.js";
+import { liftProjection, isTailLift } from "../../tools/import-v1/shapes.js";
 import { translate as translateD3 } from "../../tools/import-v1/translate-d3.js";
 import { DEFAULT_ENGINE } from "../../shared/protocol/simlayer.js";
 import { simFold } from "../harness/labmodels.js";   // the sim over the lab table (its logs name lab models)
@@ -323,8 +323,8 @@ for (const p of logs.sort()) {
   const back = replica(readLog(text(r.out)));
   const m = back.diagnostics.filter(([, k]: any) => k.startsWith("malformed")); malformed += m.length;
   check(`${name}: strict read-back ok, 0 malformed`, back.status === "ok" && !m.length, JSON.stringify(m.slice(0, 3)));
-  // …with v1's socket maps lifted as the translation's tail lifts them (translate-v1@46), from the ids made before them
-  { const lift = r.out.findIndex((e: any) => e.kind === "request" && e.verb === "lift-sockets" && e.actor === "system"); const ever = new Set<string>();
+  // …with v1's socket maps and pivots lifted as the translation's tail lifts them (translate-v1@46, @52), from the ids made before them
+  { const lift = r.out.findIndex(isTailLift); const ever = new Set<string>();
     for (const e of lift < 0 ? r.out : r.out.slice(0, lift)) if (e.kind === "change") for (const o of opsOf(e)) if (o.op === "create") ever.add(o.id);
     check(`${name}: the read-back fold equals the translator's final projection, lifted`, back.status === "ok" && c(Object.fromEntries(Object.keys(back.entities).map((id) => [id, back.entities[id].c]))) === c(liftProjection(r.final.v1, ever).lifted)); }
   // the inverse, aligned by act: the k-th act/say in the log is the k-th non-genesis old entry
@@ -339,7 +339,7 @@ for (const p of logs.sort()) {
     for (const id of Object.keys(phys.restAt)) if (!phys.sim.bodies[id]) delete phys.restAt[id]; };
   const compareAt = (i: number) => { if (loss || i < 0) return; if (i % every && i !== body.length - 1) return; const x = lossAt(v1, now, phys); if (x) loss = { oldSeq: body[i].seq, ...x }; };
   for (let s = 1; s < r.out.length && !loss; s++) { const e = r.out[s];
-    if (e.kind === "request" && e.verb === "lift-sockets" && e.actor === "system") break;   // @46: the socket lifts at the tail answer no old entry, and the inverse reads v1's maps
+    if (isTailLift(e)) break;   // @46, @52: the socket and pivot lifts at the tail answer no old entry, and the inverse reads v1's maps
     if ((e.kind === "request" && e.verb !== "translated") || e.kind === "say") { // `translated` (genesis's companion, translate-v1@3) has no old entry
       if (phys && Number.isInteger(body[k + 1]?.ts)) settle(eidosim.tickOf(phys.sim, body[k + 1].ts));   // her rests up to the next act are logged before it
       compareAt(k); k++; alive.step(body[k]); foldEntry(v1, body[k]);

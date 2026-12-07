@@ -1,5 +1,6 @@
 import { bodyOf } from "../../components.js";
 import { inOccupyReach, OCCUPY_REACH } from "../../sockbody.js";
+import { geomE } from "./catalogue.js";
 import { grabOf } from "../../grab.js";
 import { REDACTED } from "../fold.js";
 import { COMPONENTS, PENDULUM, unitTransform } from "../componentspec.js";
@@ -7,7 +8,7 @@ import { r3 } from "../round.js";
 import { UP } from "./ctx.js";
 import { Refusal, refuse, said } from "./refuse.js";
 import { delOp, isE, lockedC, setOp } from "./storage.js";
-import { aabb, ancestors, qrot, worldT } from "./math.js";
+import { aabb, ancestors, descendants, qrot, worldT } from "./math.js";
 import { implicitOpens, isSocketC, socketsOf, toggleOf } from "./sockets.js";
 import { admits } from "./rights.js";
 import { whoWords } from "../roles.js";
@@ -26,10 +27,16 @@ const setOccupant = (...a) => UP.setOccupant(...a);
 const occupantOn = (...a) => UP.occupantOn(...a);
 const vec3s = (...a) => UP.vec3s(...a);
 
-function pivotOf(st, id) {
-  const pv = st.entities[id]?.c.pivot?.pos; if (Array.isArray(pv) && pv.length === 3) return pv.slice();
-  const t = worldT(st, id); const p = st.entities[id]?.c.parent?.to; const pb = p && aabb(st, p);
-  return pb && pb.max[1] > t.pos[1] ? [0, r3((pb.max[1] - t.pos[1]) / t.scale[1]), 0] : null;
+function swingerOf(st, id) {
+  const chain = [id, ...ancestors(st, id)].filter((k) => st.entities[k]);
+  const swinging = chain.find((k) => st.entities[k].c.motion?.type === "pendulum"); if (swinging) return swinging;
+  const p = st.entities[id]?.c.parent?.to, pe = p && st.entities[p];
+  return pe && !geomE(pe) && !isSocketC(pe.c) && !st.entities[id].c.motion ? p : id;
+}
+function armOf(st, id) {
+  const boxes = [id, ...descendants(st, id)].map((k) => aabb(st, k)).filter(Boolean); if (!boxes.length) return 0;
+  const c = [0, 1, 2].map((i) => (Math.min(...boxes.map((b) => b.min[i])) + Math.max(...boxes.map((b) => b.max[i]))) / 2), o = worldT(st, id).pos;
+  return Math.hypot(c[0] - o[0], c[1] - o[1], c[2] - o[2]);
 }
 function reactionCap(ctx, id, comp, action) {
   const implicit = !ctx.st.entities[id]?.c.reactions?.[action] && action === "open" && implicitOpens(ctx.st.entities[id]);
@@ -100,23 +107,22 @@ function buildUse(ctx, a) {
     return ops;
   }
   if (h?.kind === "impulse") {
-    if (e.c.motion && e.c.motion.type !== "pendulum") refuse("not-pushable", `${a.id} moves by '${e.c.motion.type}', which a push doesn't change`, "an impulse swings a pendulum (motion {type: 'pendulum'})");
-    const mo = { ...(e.c.motion?.type === "pendulum" ? e.c.motion : PENDULUM) }; delete mo.pivot;
-    if (!pivotOf(ctx.st, a.id)) refuse("no-pivot", `${a.id} swings but hangs from nothing above it`, `hang it first: place {id: '${a.id}', hang: <frame>}`);
-    const raw = a.args?.impulse ?? qrot(worldT(ctx.st, a.id).q, [0, 0, h.strength ?? 0.5]);
-    const fwd = qrot(worldT(ctx.st, a.id).q, [0, 0, 1]); const along = raw[0] * fwd[0] + raw[1] * fwd[1] + raw[2] * fwd[2];
+    const sid = swingerOf(ctx.st, a.id), se = ctx.st.entities[sid];
+    if (se.c.motion && se.c.motion.type !== "pendulum") refuse("not-pushable", `${sid} moves by '${se.c.motion.type}', which a push doesn't change`, "an impulse swings a pendulum (motion {type: 'pendulum'})");
+    const mo = { ...(se.c.motion?.type === "pendulum" ? se.c.motion : PENDULUM) }; delete mo.pivot;
+    const raw = a.args?.impulse ?? qrot(worldT(ctx.st, sid).q, [0, 0, h.strength ?? 0.5]);
+    const fwd = qrot(worldT(ctx.st, sid).q, [0, 0, 1]); const along = raw[0] * fwd[0] + raw[1] * fwd[1] + raw[2] * fwd[2];
     const mag = Math.hypot(...raw);
     if (mag > 0 && Math.abs(along) < 0.3 * mag) refuse("sideways", `${a.id} swings front-to-back; that push is mostly sideways`, `push along its front ${JSON.stringify(fwd.map(r3))} (or the opposite)`);
     const now = ctx.w.now(), w0 = (2 * Math.PI) / (mo.period ?? 3.5), damp = mo.damp ?? 0;
     const t = mo.t0 != null ? Math.max(0, (now - mo.t0) / 1000) : 0;
     const a0 = (mo.amp ?? 0) * Math.exp(-damp * t), ph = w0 * t + (mo.phase ?? 0);
-    const pv = pivotOf(ctx.st, a.id), sc = worldT(ctx.st, a.id).scale;
-    const L = Math.max(0.2, Math.hypot(pv[0] * sc[0], pv[1] * sc[1], pv[2] * sc[2]));
+    const L = Math.max(0.2, armOf(ctx.st, sid));
     const dw = a.args?.impulse == null && typeof h.angular === "number" ? h.angular : along / L;
     const th = a0 * Math.cos(ph), vel = -a0 * w0 * Math.sin(ph) + dw;
     const amp = Math.min(mo.maxAmp ?? ABSENT_MAX_AMP, Math.hypot(th, vel / w0)), phase = Math.atan2(-(vel / w0), th);
-    reactionCap(ctx, a.id, "motion", action);
-    ctx.refs.add(a.id); return [setOp(a.id, "motion", { ...mo, amp: r3(amp), phase: r3(phase), t0: now })];
+    reactionCap(ctx, a.id, "motion", action); if (sid !== a.id) ctx.cap = { ...ctx.cap, ids: [a.id, sid] };
+    ctx.refs.add(sid); return [setOp(sid, "motion", { ...mo, amp: r3(amp), phase: r3(phase), t0: now })];
   }
   if ((h?.kind === "set" && h.field !== undefined) || (h?.kind === "toggle" && toggleOf(h).field !== undefined)) { const comp = h.kind === "set" ? h.component : toggleOf(h).comp;
     if (!(e.c[comp] && typeof e.c[comp] === "object" && !Array.isArray(e.c[comp]))) refuse("no-handler", `${a.id} has no ${comp} any more, so '${action}' has nothing to change`, "someone who may edit it can add it back, or set its reactions again"); }
@@ -240,4 +246,4 @@ function scriptUse(w, sid, sponsor, cause, u) {
     worldHears(w, u.id, action, actor, r.act, u.args, null, null); return { ...out, status: "ran", act: r.act };
   } catch (e) { if (!(e instanceof Refusal)) throw e; return { ...out, status: "refused", code: e.code, why: e.reason }; }
 }
-export { USE_VERBS, actionsOf, offersFor, pivotOf, reactionCap, scriptUse, toggleOf };
+export { USE_VERBS, actionsOf, offersFor, reactionCap, scriptUse, toggleOf };

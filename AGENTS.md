@@ -390,10 +390,9 @@ The ones you'll reach for:
 | `label` | its display name (the id never changes) |
 | `description` | how it is described to anyone who reads rather than sees it (≤ 500); what it can do and its state are read out from its other components, so don't restate them. A visible nameplate is a child thing with `text {billboard: "yaw"}` |
 | `parent` | `{to}`: it rides another thing (to sit at a socket, parent it to the socket child) |
-| `pivot` | `{pos}`: where it turns and scales from |
 | `light` | `{kind: point\|spot\|directional, color, intensity, range, angle, inner, decay, daytime: dim\|full, important}` — on any thing, a model's or a mesh's too (components compose); a light on its own child (`parent {to: <the model>}`) has a pose of its own to aim and move; `daytime: "full"` burns at noon too, `important` claims a slot first (more such lights than slots: the nearest cast) |
 | `motion` | `{type: pendulum\|spin\|orbit\|oscillate\|path, …}`: spin `degPerSec` or `period`; oscillate `axis`, `amp` (m), `period`, `phase?` (back and forth along its axis, a sine; up by default); orbit `radius`, `center?`, `period` or `degPerSec`, `face?`; path `points`, `speed` or `duration`, `loop?`; the authority stamps `t0` |
-| `openable` | `{open, locked?, angle?, axis?, slide?, time?, part?}`: it opens and closes when used (a door, a gate, a lid); it turns about its `pivot`, or slides; every client animates it |
+| `openable` | `{open, locked?, angle?, axis?, slide?, time?, part?}`: it opens and closes when used (a door, a gate, a lid); it turns about its own origin, or slides; every client animates it. A door is an empty at the hinge line carrying `openable`, with the leaf under it: using the leaf opens it |
 | `socket`, `station` | an attachment point is a child entity: `socket {name, part?, accepts?, radius?}` (its pose is its transform, local to its host), and `station {action, anim, anchor, exit?, leaveBy?, who?}` on the same child makes it a place a body can sit, ride, stand (below); `anim` is an open name of a pose or a clip (one the body doesn't know is its default; absent, picked from the action). `sockets` isn't a component: a write of it is refused (`schema`, did you mean `socket`) |
 | `reactions` | `{<action>: handler}`: what `use {id, action}` does (below) |
 | `places` | `{<name>: {at} \| {min, max} \| null}`: named places to walk to, in its own frame (on `@world`: world coordinates); see "Named places" |
@@ -436,18 +435,20 @@ Anything else is a script.
 
 The swing, as a recipe (`test/protocol/authority-check.ts`, the HG checks,
 holds the hang). Ids are the authority's: each `create` answers with the id
-it minted, and `<frame>` / `<seat>` below stand for those ids.
+it minted, and `<frame>` / `<seat>` below stand for those ids; `<hinge>` is
+the one the hang's note names (`hinge.id`).
 
 ```
 act {verb: "create", args: {model: "<a swing frame model>", components: {label: "frame", transform: {pos: [0, 0, 0]}}}}
 act {verb: "create", args: {model: "<a seat model>", components: {label: "seat"}, place: {hang: "<frame>", height: 0.45}}}
-act {verb: "set", args: {id: "<seat>", component: "motion", value: {type: "pendulum", axis: [1, 0, 0], amp: 0.3, period: 3}}}
+act {verb: "set", args: {id: "<hinge>", component: "motion", value: {type: "pendulum", axis: [1, 0, 0], amp: 0.3, period: 3}}}
 act {verb: "create", args: {components: {parent: {to: "<seat>"}, transform: {pos: [0, 0.05, 0]}, socket: {name: "seat"}, station: {action: "sit"}}}}   # anim: the action's default, sitchair
 # now ANYONE — members included — can attach to it (sit) and swing on it
 ```
 
-`hang` writes the seat's pivot at the underside of what it hangs from, and
-the pendulum swings about it. Motion is a **function of time**: every
+A thing turns about its own origin. `hang` puts the seat under an empty (its
+hinge) at the underside of what it hangs from, and the pendulum on the hinge
+swings it from there. Motion is a **function of time**: every
 client evaluates the closed form at its own `now`, so one entry buys
 minutes of movement with zero traffic.
 

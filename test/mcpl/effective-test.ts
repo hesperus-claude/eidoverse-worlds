@@ -127,17 +127,18 @@ if (!EFF) {
   }
 
   // moving parent (pendulum) at two explicit nowMs.
-  // θ(t) = amp·e^{-damp·t}·cos(2π t/period + phase); axis x, pivot p, socket s.
-  // Swing shift = p − q·p (yaw 0); crate = swingPos + q·s.
+  // θ(t) = amp·e^{-damp·t}·cos(2π t/period + phase); axis x; the swing hangs 2.4 m under its hinge, socket s.
+  // crate = hingePos + q·(swing offset + s).
   //   t=0: θ=0.5 → y = 2.4 − 1.85·cos(0.5), z = 10 − 1.85·sin(0.5)
   //   t=1s (¼ period of 4s): θ = 0.5·cos(π/2) ≈ 0 → crate at rest point (10, 0.55, 10)
   {
     const ents = {
-      swing: { pos: [10, 0, 10], yaw: 0, motion: { type: "pendulum", axis: "x", pivot: [0, 2.4, 0], amp: 0.5, period: 4, damp: 0, t0: T0 } },
+      hinge: { pos: [10, 2.4, 10], yaw: 0, motion: { type: "pendulum", axis: "x", amp: 0.5, period: 4, damp: 0, t0: T0 } },
+      swing: { pos: [0, 0, 0], yaw: 0 },
       "swing.seat": { pos: [0, 0.55, 0], socket: { name: "seat" } },
       crate: { pos: [3, 0, 3], yaw: 0 },
     };
-    const v = view(ents, { "swing.seat": { to: "swing", offset: [0, 0.55, 0] }, crate: { to: "swing.seat" } });
+    const v = view(ents, { swing: { to: "hinge", offset: [0, -2.4, 0] }, "swing.seat": { to: "swing", offset: [0, 0.55, 0] }, crate: { to: "swing.seat" } });
     const r1 = eff("crate", v, T0);
     const r2 = eff("crate", v, T0 + 1000);
     const y1 = 2.4 - 1.85 * Math.cos(0.5), z1 = 10 - 1.85 * Math.sin(0.5);
@@ -350,9 +351,11 @@ console.log("\n━━ B1: sequencer-relative clock ━━");
   // optional-called so a pre-revision head FAILS the checks below by phase
   // rather than crashing the file — the control stays a control
   for (let i = 0; i < 3; i++) (a as any).noteServerTime?.(t0 + skew);
+  await fold(a, { verb: "spawn", args: { id: "hinge1", pos: [10, 2, 10], yaw: 0 } });
   await fold(a, { verb: "spawn", args: { id: "swing1", lib: "models/bench.glb", pos: [10, 0, 10], yaw: 0 } });
+  await fold(a, { verb: "mount", args: { id: "swing1", to: "hinge1", offset: [0, -2, 0] } });
   await fold(a, { verb: "comp", args: { id: "swing1", type: "sockets", data: { seat: { pos: [0, 0.55, 0] } } } });
-  await fold(a, { verb: "motion", args: { id: "swing1", type: "pendulum", axis: "x", pivot: [0, 2, 0], amp: 1, period: 20, damp: 0, t0 } });
+  await fold(a, { verb: "motion", args: { id: "hinge1", type: "pendulum", axis: "x", amp: 1, period: 20, damp: 0, t0 } });
   await fold(a, { verb: "spawn", args: { id: "crate1", lib: "models/crate.glb", pos: [3, 0, 3], yaw: 0 } });
   await fold(a, { verb: "mount", args: { id: "crate1", to: "swing1", slot: "seat" } });
   // crate = base + [0, 2 − 1.45·cosθ, −1.45·sinθ];  θ(7s) = cos(2π·7/20) ≈ −0.5878

@@ -24,6 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
+import { hingeTurners } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -209,7 +210,7 @@ function buildCreate(ctx, a) {
   if (!place) return made;
   admit(ctx.w, ctx.st, { actor: ctx.actor }, made);
   const placed = buildPlace({ ...ctx, st: scratch(ctx.st, made) }, { ...place, id, __made: true });
-  return [...made.filter((o) => !(o.op === "set" && (o.comp === "transform" || o.comp === "parent"))), ...placed.filter((o) => o.op === "set")];
+  return [...made.filter((o) => !(o.op === "set" && (o.comp === "transform" || o.comp === "parent"))), ...placed.filter((o) => o.op === "set" || (o.op === "create" && o.id !== id))];
 }
 
 const serverWritten = (at) => refuse("server-written", `${at} is written by the server (on a copy of a blueprint, a duplicate or a rebase), not by hand`, "create {from: <blueprint hash or a thing's id>} makes a copy that carries it; update {copy, to} moves a copy to a newer record");
@@ -301,16 +302,12 @@ function buildTurn(ctx, a) {
   if (space === "world" && e.c.parent?.to && st.entities[e.c.parent.to]) ax = qrot(qinv(worldT(st, e.c.parent.to).q), ax);
   const h = (a.deg * Math.PI / 180) / 2; const R = [ax[0] * Math.sin(h), ax[1] * Math.sin(h), ax[2] * Math.sin(h), Math.cos(h)];
   const q2 = space === "object" ? qmul(t.q, R) : qmul(R, t.q);
-  const piv = Array.isArray(e.c.pivot?.pos) ? e.c.pivot.pos : null;
-  const about = a.about ?? (piv ? "pivot" : "origin");
-  if (!["pivot", "origin"].includes(about)) refuse("shape", "about is 'pivot' or 'origin'", "");
-  if (about === "pivot" && !piv) refuse("shape", `${a.id} has no pivot`, `add one first: set {id: '${a.id}', component: 'pivot', value: {pos: [x, y, z]}}`);
-  let pos = t.pos;
-  if (about === "pivot") { const sp = piv.map((v, i) => v * t.scale[i]); const P = qrot(t.q, sp).map((v, i) => v + t.pos[i]); const off = qrot(q2, sp); pos = P.map((v, i) => v - off[i]); }
   ctx.refs.add(a.id);
-  return [setOp(a.id, "transform", { pos: pos.map((v) => Math.round(v * 1e4) / 1e4), q: q2.map((v) => Math.round(v * 1e9) / 1e9), scale: t.scale })];
+  return [setOp(a.id, "transform", { pos: t.pos.map((v) => Math.round(v * 1e4) / 1e4), q: q2.map((v) => Math.round(v * 1e9) / 1e9), scale: t.scale })];
 }
 
+function freshId(st, base) { const ever = CTX.mintW?.everIds() ?? new Set(); let id = base;
+  for (let n = 2; st.entities[id] || ever.has(id); n++) id = `${base.slice(0, 64 - String(n).length)}${n}`; return id; }
 function buildPlace(ctx, a) {
   const e = needThing(ctx, a.id);
   const m = geomE(e); if (!m) refuse("shape", modelOf(e.c.model) ? `${a.id}'s model hasn't been measured here, so it has no size to place` : `${a.id} has no model or mesh, so it has no size to place`, "set its transform directly");
@@ -425,24 +422,31 @@ function buildPlace(ctx, a) {
     const hit = free(pos[0], pos[1], pos[2], yaw, new Set()); if (hit) relaxed.push(`overlaps ${hit}: nothing nearer was free`); }
   const off = qrot(yawQ(yaw), C); const restsAt = pos[1];
   const wt = { pos: [pos[0] - off[0], pos[1] - lo[1], pos[2] - off[2]].map(r3), q: qr3(qmul(yawQ(yaw), tilt)), scale };
-  const ops = [];
-  if (a.attach && support !== "ground") {
-    ops.push(setOp(a.id, "parent", { to: support }));
-    const s2 = scratch(st, [setOp(a.id, "parent", { to: support })]);
-    ops.push(setOp(a.id, "transform", localFrom(s2, support, wt)));
-  } else {
-    if (e.c.parent) ops.push(delOp(a.id, "parent"));
-    ops.push(setOp(a.id, "transform", wt));
-  }
-  if (a.hang && !e.c.pivot) {
-    const tie = obbs(st, a.hang).map((o) => { const ext = [0, 1, 2].map((i) => o.ax.reduce((acc, axv, j) => acc + Math.abs(axv[i]) * o.h[j], 0)); return { min: o.c.map((v, i) => v - ext[i]), max: o.c.map((v, i) => v + ext[i]) }; })
+  const tie = a.hang ? obbs(st, a.hang).map((o) => { const ext = [0, 1, 2].map((i) => o.ax.reduce((acc, axv, j) => acc + Math.abs(axv[i]) * o.h[j], 0)); return { min: o.c.map((v, i) => v - ext[i]), max: o.c.map((v, i) => v + ext[i]) }; })
       .filter((b) => pos[0] >= b.min[0] - 1e-6 && pos[0] <= b.max[0] + 1e-6 && pos[2] >= b.min[2] - 1e-6 && pos[2] <= b.max[2] + 1e-6 && b.min[1] >= pos[1] + S[1] - 1e-6)
-      .reduce((best, b) => (best === null || b.min[1] < best ? b.min[1] : best), null);
-    if (tie !== null) {
-      const d = qrot(qinv(wt.q), [pos[0] - wt.pos[0], tie - wt.pos[1], pos[2] - wt.pos[2]]);
-      ops.push(setOp(a.id, "pivot", { pos: d.map((v, i) => r3(v / (scale[i] || 1))) }));
-      ctx.notes.push({ id: a.id, hinge: { y: r3(tie), why: `it swings from the underside of ${a.hang} right above it (its pivot)` } });
-    }
+      .reduce((best, b) => (best === null || b.min[1] < best ? b.min[1] : best), null) : null;
+  const hp = e.c.parent?.to, H0 = hp ? st.entities[hp] : null;
+  const ownHinge = H0 && !geomE(H0) && !isSocketC(H0.c) && !Object.keys(st.entities).some((k) => k !== a.id && st.entities[k].c.parent?.to === hp) ? hp : null;
+  const hinge = tie === null ? null : ownHinge ?? freshId(st, `${a.id.slice(0, 58)}-hinge`);
+  const mover = hinge ?? a.id, moverT = hinge ? { pos: [pos[0], tie, pos[2]].map(r3), q: wt.q, scale: [1, 1, 1] } : wt;
+  const ops = hinge && !ownHinge ? createOps(hinge, { label: "hinge" }) : [];
+  if (a.attach && support !== "ground") {
+    ops.push(setOp(mover, "parent", { to: support }));
+    const s2 = scratch(st, [...ops, setOp(mover, "parent", { to: support })]);
+    ops.push(setOp(mover, "transform", localFrom(s2, support, moverT)));
+  } else {
+    if ((hinge ? H0 && ownHinge && H0.c.parent : e.c.parent)) ops.push(delOp(mover, "parent"));
+    ops.push(setOp(mover, "transform", moverT));
+  }
+  if (hinge) {
+    if (!ownHinge) ops.push(setOp(a.id, "parent", { to: hinge }));
+    ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt)));
+    const { up, reactions, lock } = hingeTurners(e.c);
+    for (const [k, v] of Object.entries(up)) { ops.push(setOp(hinge, k, clone(v))); if (k !== "reactions") ops.push(delOp(a.id, k)); }
+    if (up.reactions) ops.push(reactions ? setOp(a.id, "reactions", reactions) : delOp(a.id, "reactions"));
+    if (lock) ops.push(setOp(hinge, "lock", true));
+    ctx.refs.add(hinge);
+    ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `it swings from the underside of ${a.hang} right above it: ${hinge} is there, and ${a.id} hangs under it; a swing (motion {type: 'pendulum'}) goes on ${hinge}` } });
   }
   ctx.notes.push({ id: a.id, placed: { pos: wt.pos, restsAt: r3(restsAt), ...(a.lying ? { lying: true } : {}), yawDeg: r3(yaw * 180 / Math.PI), on: support, ridesWith: a.attach && support !== "ground" ? support : null }, ...(relaxed.length ? { relaxed } : {}) });
   ctx.refs.add(a.id);

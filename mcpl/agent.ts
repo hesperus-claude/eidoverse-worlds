@@ -898,7 +898,7 @@ export class WorldAgent {
         this.ground.dropSupport(id);
         break;
       case "parent":
-        if (this.mounts.has(id)) this.ground.dropSupport(id); else this.ground.trackSupport(this.ground.syncSupport(id));
+        this.ground.trackSupport(this.ground.syncSupport(id));
         break;
       case "comp":
         if (comp === "particles" && live) {
@@ -906,7 +906,10 @@ export class WorldAgent {
           if (fx.ok) this.senses.noteEmitter(actor, id, was?.particles ?? null, now?.particles ?? null, fx.pos, ts);
           else this.noteEffGap(id, fx.why);
         }
-        if (comp === "motion" || comp?.startsWith("motion:") || comp === "openable" || comp === "pivot" || comp === "collider" || comp === "structure" || comp === "disabled") this.ground.trackSupport(this.ground.syncSupport(id));
+        if (comp === "motion" || comp?.startsWith("motion:") || comp === "openable" || comp === "collider" || comp === "structure" || comp === "disabled") {
+          this.ground.trackSupport(this.ground.syncSupport(id));
+          if (comp === "openable" || comp === "motion") for (const [k, m] of this.mounts) if (m.to === id) this.ground.trackSupport(this.ground.syncSupport(k));
+        }
         break;
     }
   }

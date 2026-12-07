@@ -58,14 +58,8 @@ export function pendulumTheta(m, t) {
   return ampOf(m) * Math.exp(-(m.damp ?? 0) * t) * Math.cos(w0 * t + (m.phase ?? 0));
 }
 
-function rotateAtPivot(base, axis, pivot, theta) {
-  const q = qAxisAngle(axis ?? [0, 1, 0], theta);
-  const qy = baseQuat(base);
-  const quat = qMul(qy, q);
-  const pv = pivot ?? [0, 0, 0];
-  const rp = qApply(q, pv);
-  const shift = qApply(qy, [pv[0] - rp[0], pv[1] - rp[1], pv[2] - rp[2]]);
-  return { pos: [base.pos[0] + shift[0], base.pos[1] + shift[1], base.pos[2] + shift[2]], quat };
+function rotateAtOrigin(base, axis, theta) {
+  return { pos: [...base.pos], quat: qMul(baseQuat(base), qAxisAngle(axis ?? [0, 1, 0], theta)) };
 }
 
 const pathLen = new WeakMap();
@@ -130,13 +124,12 @@ export function evalWholeMotion(base, m, nowMs) {
   switch (m?.type) {
     case 'pendulum':
       r = { ok: true, rot: true, yaw: null,
-        ...rotateAtPivot(base, axisOf(m, [1, 0, 0]), m.pivot ?? base.pivot ?? [0, 0, 0], pendulumTheta(m, t)) };
+        ...rotateAtOrigin(base, axisOf(m, [1, 0, 0]), pendulumTheta(m, t)) };
       break;
     case 'spin': {
       const rate = rateOf(m, 36);
       r = { ok: true, rot: true, yaw: null,
-        ...rotateAtPivot(base, axisOf(m, [0, 1, 0]), m.pivot ?? base.pivot ?? [0, 0, 0],
-          (m.phase ?? 0) + (rate * Math.PI / 180) * t) };
+        ...rotateAtOrigin(base, axisOf(m, [0, 1, 0]), (m.phase ?? 0) + (rate * Math.PI / 180) * t) };
       break;
     }
     case 'orbit': {
@@ -182,15 +175,13 @@ export function openFraction(tw, now) {
 }
 
 /** The pose at fraction f of the way open. base {pos, q?|yaw} is the rest pose (its parent's frame), o the openable,
- *  pivot its pivot (own frame, before scale), scale its own scale. A turn keeps the pivot where it is (a hinge). */
-export function openPose(base, o, f, pivot = [0, 0, 0], scale = [1, 1, 1]) {
+ *  scale its own scale (a slide is in its own frame). A turn is about its origin. */
+export function openPose(base, o, f, scale = [1, 1, 1]) {
   const q0 = Array.isArray(base.q) && base.q.length === 4 ? base.q : yawQuat(base.yaw);
   if (Array.isArray(o.slide)) {
     const d = qApply(q0, o.slide.map((v, i) => (+v || 0) * f * scale[i]));
     return { pos: base.pos.map((v, i) => v + d[i]), q: [...q0] };
   }
   const q = qAxisAngle(axisOf(o, [0, 1, 0]), (Number.isFinite(o.angle) ? o.angle : OPEN_DEFAULTS.angle) * f);
-  const pv = pivot.map((v, i) => v * scale[i]); const rp = qApply(q, pv);
-  const shift = qApply(q0, [pv[0] - rp[0], pv[1] - rp[1], pv[2] - rp[2]]);
-  return { pos: base.pos.map((v, i) => v + shift[i]), q: qMul(q0, q) };
+  return { pos: [...base.pos], q: qMul(q0, q) };
 }

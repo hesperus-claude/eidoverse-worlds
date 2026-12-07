@@ -15,9 +15,9 @@ import { INSTANCES, countInstances, describeInstances } from './instances.js';
 import { socketsIn } from './sockbody.js';
 import { grabOf, checkGrabbable, DEFAULTS as GRAB_DEFAULTS, WHO as GRAB_WHO, HOLDS as GRAB_HOLDS, HOLD_POSES as GRAB_HOLD_POSES, RELEASES as GRAB_RELEASES } from './grab.js';
 import { eulerFromQ, qFromEuler, rotOrderOf, ROT_MODES, QUAT_MODE } from './euler.js';
-import { qNorm, qHeading, qFromYaw, qWithHeading, qRotate } from './rot.js';
+import { qNorm, qHeading, qFromYaw, qWithHeading } from './rot.js';
 import { scale3, scaleWire, entScale } from './scale3.js';
-import { localOf, parentOps, childrenOf, worldPose } from './hierarchy.js';
+import { localOf, parentOps, hingeOps, childrenOf, worldPose } from './hierarchy.js';
 import { recordOf } from './protocol/view.js';
 import { partSlot, motionNode, rateOf } from './protocol/names.js';
 import { modelWord } from './eido.js';
@@ -352,17 +352,6 @@ export function inspectSchema(ent, id, live = {}) {
     { t: 'info', k: 'reads', label: 'reads as', value: (() => { const r = readOut(c, { name: typeof c.label === 'string' ? c.label : null, sockets: live.world ? socketsIn(live.world, id) : null }); return [r.name ? `«${r.name}»` : '(no name)', readLine(r, { max: 120 })].filter(Boolean).join(': ') || '—'; })() },
   ] });
 
-  if (isBag(c.pivot) && Array.isArray(c.pivot.pos)) {
-    const pp = c.pivot.pos; const box = live.box;
-    groups.push({ group: 'pivot', label: 'pivot', types: ['pivot'], fields: [
-      ...['x', 'y', 'z'].map((a, i) => ({ t: 'num', k: a, label: `pivot ${a}`, value: round(+pp[i] || 0), step: 0.05, dp: 2, unit: 'm', ...tf,
-        hint: tf.hint ?? 'in its own frame, before scale: 0 is its origin. Moving the pivot never moves the thing' })),
-      { t: 'btn', k: 'centre', label: 'centre', disabled: !box || !!tf.disabled, hint: box ? 'the middle of its model' : 'its model is still loading' },
-      { t: 'btn', k: 'base', label: 'base', disabled: !box || !!tf.disabled, hint: box ? 'the middle of its bottom face (where it stands)' : 'its model is still loading' },
-      { t: 'btn', k: 'reset', label: 'origin', disabled: !!tf.disabled, hint: 'back to the origin its author left (removes the pivot)' },
-    ] });
-  }
-
   const laKeys = Object.keys(c).filter((k) => (k === 'look-at' || k.startsWith('look-at:')) && isBag(c[k]));
   if (laKeys.length) {
     const AX = ['z', 'x', 'y'];
@@ -473,7 +462,7 @@ export function inspectSchema(ent, id, live = {}) {
     const fields = [
       O('open', { label: 'open', hint: 'its state now; anyone using it flips this (its reactions)' }),
       O('locked', { label: 'door locked', hint: "bars opening while on (an open handler with unless: 'locked'): the door's own lock, for the people using it. Pinning it in place is the Lock component's" }),
-      { t: 'enum', k: 'by', label: 'opens by', value: slides ? 'slide' : 'turn', def: 'turn', options: [['turn', 'turning about its pivot (a hinge)'], ['slide', 'sliding']].map(([v, label]) => ({ v, label })) },
+      { t: 'enum', k: 'by', label: 'opens by', value: slides ? 'slide' : 'turn', def: 'turn', options: [['turn', 'turning (a hinge)'], ['slide', 'sliding']].map(([v, label]) => ({ v, label })) },
     ];
     if (slides) ['x', 'y', 'z'].forEach((a, i) => fields.push({ t: 'num', k: `slide|${i}`, label: `slide ${a}`, value: +o.slide[i] || 0, def: 0, step: 0.05, dp: 2, ...limitsOf('openable', 'slide'), hint: SPEC.openable.docs.slide }));
     else {
@@ -481,8 +470,8 @@ export function inspectSchema(ent, id, live = {}) {
       const hx = axisName(o, 'y', POSITIVE_AXES), hopts = ['x', 'y', 'z'].map((v) => ({ v, label: v }));
       fields.push(O('axis', { label: 'hinge axis', value: hx, options: hopts.some((p) => p.v === hx) ? hopts : [...hopts, { v: hx, label: hx }], hint: 'y: an upright hinge (a door); x: a lid or a hatch' }));
       if (Array.isArray(box) && !o.part) {
-        fields.push({ t: 'btn', k: 'hingeL', label: 'hinge on its left edge', hint: 'puts its pivot on the -x edge of its box (it turns about the pivot)' });
-        fields.push({ t: 'btn', k: 'hingeR', label: 'hinge on its right edge', hint: 'puts its pivot on the +x edge of its box' });
+        fields.push({ t: 'btn', k: 'hingeL', label: 'hinge on its left edge', hint: 'puts it under a hinge (an empty) on the -x edge of its box, and its opening on the hinge: it turns about that edge' });
+        fields.push({ t: 'btn', k: 'hingeR', label: 'hinge on its right edge', hint: 'the same on the +x edge of its box' });
       }
     }
     fields.push(O('time', { label: 'takes', value: Number.isFinite(o.time) ? o.time : 1, hint: 'seconds to open or close' }));
@@ -665,7 +654,7 @@ export const ADD_WORDS = Object.freeze({
   Sound: ['music', 'audio', 'speaker', 'song'], Openable: ['door', 'gate', 'lid', 'hatch'], Grabbable: ['pick up', 'carry', 'hold', 'item', 'pickup'],
   Light: ['lamp', 'bulb', 'torch', 'glow'], LookAt: ['face', 'turn to', 'track', 'follow', 'watch'], Collider: ['solid', 'collide', 'walk on'],
   Particles: ['fire', 'smoke', 'sparks', 'fx', 'effect'], Spin: ['rotate', 'turn'], Oscillate: ['float', 'hover', 'bob', 'back and forth', 'piston', 'sine'], Story: ['description', 'info', 'plaque'],
-  Lock: ['pin', 'nail down', 'freeze'], Pivot: ['hinge', 'origin'],
+  Lock: ['pin', 'nail down', 'freeze'],
 });
 /** A library path as the inspector header shows it: the file stem, first three words. */
 export const libLabel = (lib) => modelWord(lib).split('_').slice(0, 3).join(' ');
@@ -738,7 +727,6 @@ function componentSections(ent, groups, live = {}, id = '?') {
         if (pre) sec.title = `LookAt · ${partLabel(inst.key.slice(8), live.parts)}`; break; }
       case 'Story': sec.fields = claims('Story', 'story'); sec.removable = true; break;
       case 'Text': sec.fields = claims('Text', 'text'); sec.removable = true; break;
-      case 'Pivot': sec.fields = claims('Pivot', 'pivot'); sec.removable = true; break;
       case 'Mesh': sec.fields = claims('Mesh', 'mesh'); sec.removable = true; break;
       default:
         if (MOTION_GROUP[inst.type]) {
@@ -886,7 +874,7 @@ function addOwnOps(ent, id, name, value) {
     if (c.motion) return { ops: [], errors: [`${id} already moves as a whole (${c.motion.type}) — remove it first, or add this one to a part`] };
     return { ops: [OP.set(id, 'motion', motion[name])], errors: [] };
   }
-  const simple = { Pivot: ['pivot', { pos: Array.isArray(value) && value.length === 3 && value.every(Number.isFinite) ? value : [0, 0, 0] }], Lock: ['lock', true], Hidden: ['hidden', true], Label: ['label', typeof value === 'string' && value.trim() ? value.trim().slice(0, 80) : 'unnamed'],
+  const simple = { Lock: ['lock', true], Hidden: ['hidden', true], Label: ['label', typeof value === 'string' && value.trim() ? value.trim().slice(0, 80) : 'unnamed'],
     Particles: ['particles', { effect: typeof value === 'string' && value ? value : 'fire' }], LookAt: ['look-at', { target: '@viewer' }], Story: ['story', { title: 'Untitled', text: 'Why is this here?' }], Text: ['text', { text: 'Hello' }], Reactions: ['reactions', {}], Stage: ['stage', {}] };
   if (simple[name]) { const [type, data] = simple[name]; if (c[type] != null) return { ops: [], errors: [`${id} already has ${name}`] }; return { ops: [OP.set(id, type, data)], errors: [] }; }
   if (name === 'Light') {
@@ -1010,7 +998,6 @@ export function editOps(ent, id, edits, live = {}) {
   const L = localOf(ent, live.world ?? null);
   const pv = L.mounted ? { ...ent, pos: L.pos, q: L.q ?? undefined, yaw: L.yaw } : ent;
   let moved = false;
-  let posTyped = false;
   let parented = null;
   const basePlace = () => (place ??= { id, pos: [...(pv.pos ?? [0, 0, 0])],
     ...(pv.q ? { q: [...pv.q] } : {}), yaw: pv.yaw ?? 0, scale: entScale(ent) ?? 1 });
@@ -1078,7 +1065,7 @@ export function editOps(ent, id, edits, live = {}) {
       if (r.confirm) asks.push({ kind: 'confirm', ...r.confirm, comp: r.confirm.key, key });
       return;
     }
-    const known = f || group === 'parent' || (group === 'pivot' && ['x', 'y', 'z', 'centre', 'base', 'reset'].includes(k)) || (group === 'comp' && k) || (group === 'sockets' && (k === 'del' || k.includes('|')))
+    const known = f || group === 'parent' || (group === 'comp' && k) || (group === 'sockets' && (k === 'del' || k.includes('|')))
       || ((group === 'picture' || group === 'sound') && !['upload'].includes(k));
     if (key === 'flags.guard') { errors.push('flags.guard: the guard flag no longer exists: when an old world is translated, each guard is merged into `lock`. To protect a thing now, set flags.lock (PROTOCOL §7 Locks)'); return; }
     if (!known) { errors.push(`${key}: no such field on ${id}`); return; }
@@ -1093,7 +1080,7 @@ export function editOps(ent, id, edits, live = {}) {
         if (k === 'yaw') { place.yaw = round(n, 4); delete place.q; headingSet = true; moved = true; }
         else if (k === 'scale') place.scale = round(n);
         else if (k === 'sx' || k === 'sy' || k === 'sz') { const v = [...scale3(place.scale)]; v['xyz'.indexOf(k[1])] = round(n); place.scale = scaleWire(v); }
-        else { place.pos['xyz'.indexOf(k)] = round(n); moved = true; posTyped = true; }
+        else { place.pos['xyz'.indexOf(k)] = round(n); moved = true; }
         break;
       }
       case 'parent': {
@@ -1160,7 +1147,10 @@ export function editOps(ent, id, edits, live = {}) {
       case 'openable': {
         const next = comps.get('openable') ?? JSON.parse(JSON.stringify(c.openable ?? {}));
         if (k === 'hingeL' || k === 'hingeR') { const box = live.box; if (!Array.isArray(box)) { errors.push(`${key}: its box isn't known yet`); break; }
-          comps.set('pivot', { pos: [round(k === 'hingeL' ? box[0][0] : box[1][0], 4), round(box[0][1], 4), round((box[0][2] + box[1][2]) / 2, 4)] }); break; }
+          if (!live.world) { errors.push(`${key}: a hinge needs the world's records (live.world)`); break; }
+          if (parented) { errors.push(`${key}: one parent edit at a time`); break; }
+          const r = hingeOps(live.world, id, [round(k === 'hingeL' ? box[0][0] : box[1][0], 4), round(box[0][1], 4), round((box[0][2] + box[1][2]) / 2, 4)]);
+          errors.push(...r.errors); if (!r.errors.length) parented = r; break; }
         if (k === 'by') { if (raw === 'slide') { delete next.angle; delete next.axis; next.slide = Array.isArray(next.slide) ? next.slide : [0.9, 0, 0]; } else if (raw === 'turn') { delete next.slide; next.angle = Number.isFinite(next.angle) ? next.angle : round(Math.PI / 2, 6); } else { errors.push(`${key}: turn or slide`); break; } }
         else if (k === 'axis') { const a = axisWrite(raw); if (a == null || (typeof a === 'string' && !POSITIVE_AXES[a])) { errors.push(`${key}: axis must be x, y, z or [x, y, z]`); break; } next.axis = a; }
         else if (k.startsWith('slide|')) { const n = num(f, raw); if (n == null) break; next.slide = [...(Array.isArray(next.slide) ? next.slide : [0, 0, 0])]; next.slide[+k.slice(6)] = round(n, 4); }
@@ -1244,18 +1234,6 @@ export function editOps(ent, id, edits, live = {}) {
         comps.set('collider', { ...(isBag(c.collider) ? c.collider : {}), shape: raw });
         break;
       }
-      case 'pivot': {
-        const cur = [...((comps.get('pivot') ?? c.pivot)?.pos ?? [0, 0, 0])];
-        const box = live.box;
-        if (k === 'reset') { comps.set('pivot', null); break; }
-        if (k === 'centre' || k === 'base') {
-          if (!box) { errors.push(`${key}: its model hasn't been measured yet`); break; }
-          const mid = [0, 1, 2].map((i) => round((box[0][i] + box[1][i]) / 2, 4));
-          comps.set('pivot', { pos: k === 'base' ? [mid[0], round(box[0][1], 4), mid[2]] : mid }); break;
-        }
-        const n = f ? num(f, raw) : (Number.isFinite(+raw) ? +raw : (errors.push(`${key}: not a number (${JSON.stringify(raw)})`), null)); if (n == null) break;
-        cur['xyz'.indexOf(k)] = round(n, 4); comps.set('pivot', { pos: cur }); break;
-      }
       case 'look-at': {
         const bar = k.lastIndexOf('|'); const part = bar >= 0 ? k.slice(0, bar) : null; const fk = bar >= 0 ? k.slice(bar + 1) : k;
         const ck = part ? `look-at:${part}` : 'look-at';
@@ -1334,14 +1312,6 @@ export function editOps(ent, id, edits, live = {}) {
     const n = type === 'picture' ? normalizePicture(b) : normalizeSound(b);
     if (!n.ok) { errors.push(`${type}: ${n.why}`); continue; }
     comps.set(type, type === 'picture' ? n.picture : n.sound);
-  }
-  const pivp = Array.isArray(c.pivot?.pos) && c.pivot.pos.length === 3 ? c.pivot.pos : null;
-  if (place && pivp && !posTyped) {
-    const q0 = qNorm(pv.q) ?? qFromYaw(pv.yaw ?? 0); const q1 = qNorm(place.q) ?? (headingSet && pv.q ? qWithHeading(pv.q, place.yaw) : qFromYaw(place.yaw ?? 0));
-    const s0 = scale3(entScale(ent) ?? 1), s1 = scale3(place.scale ?? 1);
-    const before = qRotate(q0, pivp.map((v, i) => v * s0[i])), after = qRotate(q1, pivp.map((v, i) => v * s1[i]));
-    const d = before.map((v, i) => v - after[i]);
-    if (d.some((v) => Math.abs(v) > 1e-9)) { place.pos = place.pos.map((v, i) => round(v + d[i])); moved = true; }
   }
   if (parented && place) { errors.push('parent: a parent edit goes alone — move it before or after, not in the same edit'); place = null; parented = null; }
   if (parented) ops.push(...parented.ops);

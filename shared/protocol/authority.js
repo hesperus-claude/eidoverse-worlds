@@ -45,7 +45,7 @@ export { effectiveIn, roleIn, inForceOf, banOf, isBanned, muteOf, sanctionsNow, 
 import { BODY_VERBS, bodyGate, forgetReaches, inboxPush, shieldOf } from "./authority/bodyconsent.js";
 export { reachAdmits, reachLetGo, noteRefused } from "./authority/bodyconsent.js";
 import { MOD_VERBS } from "./authority/moderation.js";
-import { USE_VERBS, actionsOf, offersFor, pivotOf, reactionCap, toggleOf } from "./authority/use.js";
+import { USE_VERBS, actionsOf, offersFor, reactionCap, toggleOf } from "./authority/use.js";
 import { buildCreateFrom, buildPublish, buildUpdate, thingSaid } from "./authority/blueprints.js";
 import { READ_VERBS } from "./authority/reads.js";
 import { actIndexOf, buildSky, buildUndo, buildWeather } from "./authority/undo.js";

@@ -40,7 +40,7 @@ import { helloOf } from '../../shared/protocol/hello.js';
 // R 10-17: the scene's names ride as placeholders and minted ids — bob's through IDS (node), the page's own through the page
 // helper (pageIds); every expression sent to the page reads the quoted names as ids (inPage)
 const IDS = idAliases();
-const NAMES = ["cup", "tbl", "plinth", "pebble", "pv", "pt", "ststool", "ststool-seat", "bell", "msa", "msb", "msc", "msd", "mse", "hphull", "hphull-helm", "clrung"];
+const NAMES = ["cup", "tbl", "plinth", "pebble", "pvh", "pv", "pt", "ststool", "ststool-seat", "bell", "msa", "msb", "msc", "msd", "mse", "hphull", "hphull-helm", "clrung"];
 const { cdp, evalJson: evalRaw, cleanup, die, BASE, SCRATCH } = await scratchBench("client", {
   prepare: (scratch) => {
     worldsDir = path.join(scratch, "worlds"); fs.mkdirSync(worldsDir, { recursive: true });
@@ -577,23 +577,25 @@ try {
   check("T4 …picking 'object axes' arms move in the thing's own axes", await waitFor(`import('/lib/edit/build.js').then((B) => B.getTool() === 'move' && B.getSpace('move') === 'object' && __gizmo().controls?.space === 'local')`), await evalJson(`import('/lib/edit/build.js').then((B) => ({ t: B.getTool(), s: B.getSpace('move'), g: __gizmo().controls?.space }))`));
   await page(`const B = await import('/lib/edit/build.js'); B.setSpace('move', 'world'); B.setSpace('rotate', 'world'); B.setTool('select'); return true;`);
 
-  // the pivot (research 52): handles sit at the pivot, and a turn goes ABOUT it (the thing swings round, not in place)
-  check("(setup) a crate 'pv' with its pivot 1 m along its own x", (await bobReq("create", { id: "pv", model: CRATE, components: { transform: { pos: [10, 0, 10], q: [0, 0, 0, 1], scale: [1, 1, 1] }, pivot: { pos: [1, 0, 0] } } })).ok);
-  await waitFor(`import('/lib/world.js').then((m) => !!m.entities.get('pv') && !!m.bagOf('pv')?.pivot)`, 12000);
-  await page(`(await import('/lib/scenegraph.js')).sceneSelect('pv'); (await import('/lib/edit/build.js')).setTool('rotate'); return true;`);
-  check("PV1 the rotate handles sit at the pivot (11, 0, 10), not the origin", await waitFor(`(() => { const g = __gizmo(); return g.attached === 'pv' && g.viaProxy && Math.abs(g.proxyPos[0] - 11) < 1e-6 && Math.abs(g.proxyPos[2] - 10) < 1e-6; })()`), await evalJson(`__gizmo().proxyPos`));
+  // a thing turns about its own origin; to turn it about another point it hangs under a parent there (an empty: a hinge), and
+  // turning the hinge swings it round
+  check("(setup) a crate 'pv' 1 m along the -x of an empty 'pvh' at (11, 0, 10)", (await bobReq("create", { id: "pvh", components: { transform: { pos: [11, 0, 10], q: [0, 0, 0, 1], scale: [1, 1, 1] } } })).ok
+    && (await bobReq("create", { id: "pv", model: CRATE, components: { parent: { to: "pvh" }, transform: { pos: [-1, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } })).ok);
+  await waitFor(`import('/lib/world.js').then((m) => !!m.entities.get('pv') && m.entities.get('pv').parent === m.entities.get('pvh'))`, 12000);
+  await page(`(await import('/lib/scenegraph.js')).sceneSelect('pvh'); (await import('/lib/edit/build.js')).setTool('rotate'); return true;`);
+  check("PV1 the hinge's rotate handles sit on the hinge itself (11, 0, 10)", await waitFor(`import('/lib/world.js').then((m) => { const g = __gizmo(); const p = m.entities.get('pvh').position; return g.attached === 'pvh' && !g.viaProxy && Math.abs(p.x - 11) < 1e-6 && Math.abs(p.z - 10) < 1e-6; })`), await evalJson(`__gizmo().attached`));
   const nPv = myActs().length;
   await evalJson(`(() => { const c = __gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
     c.object.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0, isVector3: true, clone() { return this; } }, Math.PI / 2); c.object.updateMatrixWorld(true);
     c.dispatchEvent({ type: 'objectChange' }); c.dispatchEvent({ type: 'dragging-changed', value: false }); return true; })()`);
-  check("PV2 a quarter turn about the pivot is ONE act", await waitDisk(() => myActs().length === nPv + 1), myActs().slice(nPv).map((a) => a.e.verb));
-  await waitDisk(() => { const p = disk().entities[IDS.of("pv")]?.c.transform?.pos; return !!p && (Math.abs(p[0] - 10) > 1e-3 || Math.abs(p[2] - 10) > 1e-3); });   // the request entry lands before the change (as D)
-  const pvT = disk().entities[IDS.of("pv")]?.c.transform;
-  check("PV3 …the crate swung round the pivot: its origin went from (10, 0, 10) to (11, 0, 11)", pvT && Math.abs(pvT.pos[0] - 11) < 1e-3 && Math.abs(pvT.pos[2] - 11) < 1e-3, pvT);
-  check("PV4 …and the pivot itself stayed where it was (11, 0, 10)", await waitFor(`(() => { const g = __gizmo(); return Math.abs(g.proxyPos[0] - 11) < 1e-3 && Math.abs(g.proxyPos[2] - 10) < 1e-3; })()`), await evalJson(`__gizmo().proxyPos`));
+  check("PV2 a quarter turn of the hinge is ONE act", await waitDisk(() => myActs().length === nPv + 1), myActs().slice(nPv).map((a) => a.e.verb));
+  await waitDisk(() => { const q = disk().entities[IDS.of("pvh")]?.c.transform?.q; return !!q && Math.abs(q[1]) > 0.5; });   // the request entry lands before the change (as D)
+  const hT = disk().entities[IDS.of("pvh")]?.c.transform, cT = disk().entities[IDS.of("pv")]?.c.transform;
+  check("PV3 …the hinge stayed where it was (11, 0, 10), and the crate under it keeps its place in the hinge's frame", hT && Math.abs(hT.pos[0] - 11) < 1e-3 && Math.abs(hT.pos[2] - 10) < 1e-3 && JSON.stringify(cT?.pos) === "[-1,0,0]", { hT, cT });
+  check("PV4 …so the crate swung round the hinge: its origin went from (10, 0, 10) to (11, 0, 11)", await waitFor(`import('/lib/world.js').then((m) => { const o = m.entities.get('pv'); o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return Math.abs(e[12] - 11) < 1e-3 && Math.abs(e[14] - 11) < 1e-3; })`), await evalJson(`import('/lib/world.js').then((m) => m.entities.get('pv').matrixWorld.elements.slice(12, 15))`));
   await page(`(await import('/lib/edit/build.js')).setTool('select'); return true;`);
 
-  // the pivot tool (P): drag the pivot itself; it snaps to the model's centre; the thing never moves
+  // the pivot tool (P): drag where it turns from; it snaps to the model's centre; the thing goes under a hinge there and never moves
   check("(setup) a crate 'pt' with no pivot", (await bobReq("create", { id: "pt", model: CRATE, components: { transform: { pos: [14, 0, 10], q: [0, 0, 0, 1], scale: [1, 1, 1] } } })).ok);
   await waitFor(`import('/lib/world.js').then((m) => !!m.entities.get('pt'))`, 12000);
   await page(`(await import('/lib/scenegraph.js')).sceneSelect('pt'); (await import('/lib/edit/build.js')).setTool('select'); return true;`);
@@ -607,8 +609,21 @@ try {
     const o = W.entities.get('pt'); o.updateWorldMatrix(true, false); const c = __gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
     c.object.position.set(mid[0] + 0.05, mid[1] + 0.03, mid[2]).applyMatrix4(o.matrixWorld); c.object.updateMatrixWorld(true);
     c.dispatchEvent({ type: 'objectChange' }); c.dispatchEvent({ type: 'dragging-changed', value: false }); return JSON.stringify(mid.map((v) => Math.round(v * 1e4) / 1e4));`);
-  check("PT2 releasing near the middle snaps the pivot to the model's centre: ONE pivot write", await waitDisk(() => myActs().length === nPt + 1 && JSON.stringify(disk().entities[IDS.of("pt")]?.c.pivot?.pos) === centre), { centre, pivot: disk().entities[IDS.of("pt")]?.c.pivot, acts: myActs().slice(nPt).map((a) => a.e.body?.args) });
-  check("PT3 …and the crate itself did not move", JSON.stringify(disk().entities[IDS.of("pt")].c.transform) === ptBefore, [ptBefore, disk().entities[IDS.of("pt")].c.transform]);
+  const hingeOf = () => { const h = disk().entities[IDS.of("pt")]?.c.parent?.to; return h ? { id: h, c: disk().entities[h]?.c } : null; };
+  const ptWorld = () => { const h = hingeOf(), t = disk().entities[IDS.of("pt")]?.c.transform; return h && t ? JSON.stringify(h.c.transform.pos.map((v: number, i: number) => Math.round((v + t.pos[i]) * 1e3) / 1e3)) : null; };
+  const ptStood = JSON.stringify(JSON.parse(ptBefore).pos);
+  check("PT2 releasing near the middle snaps to the model's centre: ONE act, which hangs the crate under a new empty (a hinge) there", await waitDisk(() => myActs().length === nPt + 1 && hingeOf()?.c?.label === "hinge"
+    && hingeOf()!.c.transform.pos.every((v: number, i: number) => Math.abs(v - JSON.parse(ptBefore).pos[i] - JSON.parse(centre)[i]) <= 5e-4 + 1e-9)), { centre, hinge: hingeOf(), acts: myActs().slice(nPt).map((a) => a.e.body?.args) });
+  check("PT3 …and the crate itself did not move", ptWorld() === ptStood, [ptStood, ptWorld()]);
+  const h1 = hingeOf()?.id, nPt2 = myActs().length;
+  await page(`const W = await import('/lib/world.js'); const o = W.entities.get('pt'); o.updateWorldMatrix(true, false); const c = __gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
+    c.object.position.set(0.3, 0, 0).applyMatrix4(o.matrixWorld); c.object.updateMatrixWorld(true);
+    c.dispatchEvent({ type: 'objectChange' }); c.dispatchEvent({ type: 'dragging-changed', value: false }); return true;`);
+  check("PT4 the pivot tool again moves that same hinge (no second one), and the crate still stands where it stood", await waitDisk(() => myActs().length === nPt2 + 1 && hingeOf()?.id === h1 && ptWorld() === ptStood
+    && Object.values<any>(disk().entities).filter((e) => e?.c?.label === "hinge").length === 1), { h1, hinge: hingeOf(), at: ptWorld() });
+  { const S = disk(); const t = JSON.parse(ptBefore), h = hingeOf()?.id;
+    const r = await bobReq("batch", { requests: [{ verb: "delete", args: { id: "pt", component: "parent" } }, { verb: "set", args: { id: "pt", component: "transform", value: t } }, ...(h ? [{ verb: "delete", args: { id: h } }] : [])] });
+    check("(setup) the crate goes back to standing on its own for the rows below", r.ok && await waitDisk(() => !disk().entities[IDS.of("pt")]?.c.parent), r.refused ?? S.entities[IDS.of("pt")]?.c.parent); }
   await page(`(await import('/lib/edit/build.js')).setTool('select'); return true;`);
 
   // ---- MS: the multi-selection Inspector and the Hierarchy's Ctrl / Shift clicks (R, gym 10-17 20:39-20:44) ----

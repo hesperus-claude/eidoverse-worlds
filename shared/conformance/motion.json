@@ -3,7 +3,7 @@
  "tolerance": 0.000001,
  "cases": [
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -38,7 +38,7 @@
    }
   },
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -73,7 +73,7 @@
    }
   },
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -108,7 +108,7 @@
    }
   },
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -143,7 +143,7 @@
    }
   },
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -178,7 +178,7 @@
    }
   },
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -213,7 +213,7 @@
    }
   },
   {
-   "name": "pendulum default pivot",
+   "name": "pendulum about its origin",
    "base": {
     "pos": [
      1,
@@ -261,11 +261,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -273,8 +268,8 @@
    "expect": {
     "ok": true,
     "pos": [
-     2.67362208018,
-     1.63921163572,
+     0,
+     0,
      0
     ],
     "yaw": 0,
@@ -301,11 +296,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -313,8 +303,8 @@
    "expect": {
     "ok": true,
     "pos": [
-     2.42749723082,
-     1.23725861388,
+     0,
+     0,
      0
     ],
     "yaw": 0,
@@ -341,11 +331,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -353,8 +338,8 @@
    "expect": {
     "ok": true,
     "pos": [
-     -1.74533863216,
-     0.55996043903,
+     0,
+     0,
      0
     ],
     "yaw": 0,
@@ -381,11 +366,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -393,8 +373,8 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.909938148548,
-     0.141326782261,
+     0,
+     0,
      0
     ],
     "yaw": 0,
@@ -421,11 +401,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -433,8 +408,8 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.277485653595,
-     0.0128606138901,
+     0,
+     0,
      0
     ],
     "yaw": 0,
@@ -461,11 +436,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -473,8 +443,8 @@
    "expect": {
     "ok": true,
     "pos": [
-     -0.0000158349648547,
-     4.17910150929e-11,
+     0,
+     0,
      0
     ],
     "yaw": 0,
@@ -501,11 +471,6 @@
     "type": "pendulum",
     "amplitude": 1.1,
     "axis": "z",
-    "pivot": [
-     0,
-     3,
-     1
-    ],
     "damp": 0.2,
     "t0": 1700000000000
    },
@@ -513,7 +478,7 @@
    "expect": {
     "ok": true,
     "pos": [
-     -6.04222306173e-313,
+     0,
      0,
      0
     ],
@@ -759,7 +724,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -776,11 +741,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -788,9 +748,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.12241743811,
-     0.87758256189,
-     0.678010098842
+     0,
+     1,
+     0
     ],
     "yaw": 0.368635479587,
     "quat": [
@@ -803,7 +763,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -820,11 +780,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -832,9 +787,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.0457486582503,
-     0.95425134175,
-     0.422857840814
+     0,
+     1,
+     0
     ],
     "yaw": 0.21804278629,
     "quat": [
@@ -847,7 +802,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -864,11 +819,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -876,9 +826,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.147515907453,
-     0.852484092547,
-     -0.739284616308
+     0,
+     1,
+     0
     ],
     "yaw": -0.409137456028,
     "quat": [
@@ -891,7 +841,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -908,11 +858,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -920,9 +865,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     1.87758256189,
-     -0.87758256189,
-     -0.678010098842
+     0,
+     1,
+     0
     ],
     "yaw": -2.772957174,
     "quat": [
@@ -935,7 +880,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -952,11 +897,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -964,9 +904,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.519885357601,
-     0.480114642399,
-     -1.24055627051
+     0,
+     1,
+     0
     ],
     "yaw": -0.912091792868,
     "quat": [
@@ -979,7 +919,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -996,11 +936,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -1008,9 +943,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     1.89193875215,
-     -0.891938752153,
-     0.639445482286
+     0,
+     1,
+     0
     ],
     "yaw": 2.79740266944,
     "quat": [
@@ -1023,7 +958,7 @@
    }
   },
   {
-   "name": "spin deg/s tilted pivot",
+   "name": "spin deg/s tilted axis",
    "base": {
     "pos": [
      0,
@@ -1040,11 +975,6 @@
      1,
      0
     ],
-    "pivot": [
-     2,
-     0,
-     0
-    ],
     "phase": 0.5,
     "t0": 1700000000000
    },
@@ -1052,9 +982,9 @@
    "expect": {
     "ok": true,
     "pos": [
-     0.12241743811,
-     0.87758256189,
-     0.678010098842
+     0,
+     1,
+     0
     ],
     "yaw": 0.368635479587,
     "quat": [
