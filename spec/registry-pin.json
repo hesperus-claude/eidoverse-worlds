@@ -171,6 +171,19 @@
   },
   "on": "thing"
  },
+ "hinge": {
+  "status": "trial",
+  "fields": {
+   "of": "ref"
+  },
+  "required": [
+   "of"
+  ],
+  "docs": {
+   "of": "the thing it is the hinge of: its only child, which turns about this empty's origin"
+  },
+  "on": "thing"
+ },
  "light": {
   "status": "trial",
   "fields": {

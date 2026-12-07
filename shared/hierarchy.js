@@ -6,7 +6,7 @@ import { socketQ, lightOf, isMeshBag } from './components.js';
 import { socketRole } from './sockbody.js';
 import { r3, r9 } from './protocol/round.js';
 import { modelWord } from './eido.js';
-import { hingeSplit, hingeWrites } from './hinge.js';
+import { hingeOf, hingeSplit, hingeWrites } from './hinge.js';
 
 const upright = (q) => Math.abs(q[0]) < 1e-9 && Math.abs(q[2]) < 1e-9;
 
@@ -168,8 +168,8 @@ export function parentOps(world, id, to) {
 }
 
 /** The requests that make `id` turn about point `p` (its own frame, before scale) WHERE IT STANDS: an empty at the point
- *  (shared/hinge.js) with `id` under it and what turns it moved up to the empty; or, when `id` already hangs alone under
- *  an empty, that empty moved to the point with `id` kept where it is, and what turns it moved up the same way. Either
+ *  (shared/hinge.js, marked hinge {of: id}) with `id` under it and what turns it moved up to the empty; or, when `id`
+ *  already hangs under its hinge (hinge.js hingeOf: the mark, never a guess), that empty moved to the point with `id` kept where it is, and what turns it moved up the same way. Either
  *  way its own orbit, path or oscillation is rewritten into its new frame (hinge.js reframeMotion), so it moves in the
  *  world as before; a motion that can't be kept is an error. One batch, one undo step. `hinge` is the empty's
  *  id, or '$hinge' for a new one (the reply's ids map names it). */
@@ -181,7 +181,7 @@ export function hingeOps(world, id, p) {
   const tf = (pos, qq, sc) => ({ pos: pos.map(r9), q: qq.map(r9), scale: sc.map(r9) });
   const to = ent.parent?.to ?? null, H = to ? world[to] : null;
   const thingOps = (w) => Object.entries(w.thing).map(([k, v]) => (v === null ? OP.unset(id, k) : OP.set(id, k, v)));
-  if (H && kindHint(H) === 'empty' && childrenOf(world, to).length === 1) {
+  if (H && hingeOf((k) => world[k], id) === to) {
     const d = qRotate(q, p.map((v, i) => v * s[i])).map((v, i) => v + L.pos[i]);
     const HL = localOf(H, world), hq = HL.q ?? qFromYaw(HL.yaw), hs = scale3(HL.scale);
     const hp = qRotate(hq, d.map((v, i) => v * hs[i])).map((v, i) => r3(v + HL.pos[i]));
@@ -194,7 +194,7 @@ export function hingeOps(world, id, p) {
   const { hinge, leaf } = hingeSplit({ pos: L.pos, q, scale: s }, p, r3);
   const w = hingeWrites(ent, null, { pos: hinge.pos, q: hinge.q });
   if (w.why) return { ops: [], errors: [`${id} can't turn about that point where it stands: ${w.why}`] };
-  const comps = { label: 'hinge', ...(to ? { parent: { to: enc(to) } } : {}), ...w.hinge };
+  const comps = { label: 'hinge', hinge: { of: enc(id) }, ...(to ? { parent: { to: enc(to) } } : {}), ...w.hinge };
   const ops = [OP.create('$hinge', { transform: tf(hinge.pos, hinge.q, hinge.scale), components: comps }), OP.set(id, 'parent', { to: '$hinge' }), OP.set(id, 'transform', tf(leaf.pos, leaf.q, leaf.scale)), ...thingOps(w)];
   return { ops: [OP.batch(ops)], errors: [], hinge: '$hinge' };
 }

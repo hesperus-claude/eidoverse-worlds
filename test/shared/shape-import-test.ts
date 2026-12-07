@@ -88,12 +88,12 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
     worst = Math.max(worst, Math.hypot(...a.pos.map((v, i) => v - b.pos[i])), 1 - Math.abs(a.q.reduce((x, v, i) => x + v * b.q[i], 0))); }
   const H = C(post, "lamp-hinge");
   check("SI13 a v1 pendulum with a pivot, on a turned and scaled thing (one riding a turned post, one on its own) swings the same through its hinge (every sampled moment within 1e-9)", C(pre, "lamp").pivot && C(pre, "lamp2").pivot && C(post, "lamp2").parent?.to === "lamp2-hinge" && H.motion?.type === "pendulum" && worst < 1e-9, { worst, H, lamp: C(post, "lamp") });
-  check("SI14 …its hinge rides the post, takes the lamp's lock and the push that drives the swing, and the lamp keeps neither swing nor push",
-    H.parent?.to === "post" && H.lock != null && JSON.stringify(H.lock) === JSON.stringify(C(pre, "lamp").lock) && H.reactions?.push?.kind === "impulse" && C(post, "lamp").parent?.to === "lamp-hinge" && !C(post, "lamp").motion && !C(post, "lamp").reactions?.push, { H, lamp: C(post, "lamp") });
+  check("SI14 …its hinge (marked hinge {of: lamp}) rides the post and takes the push that drives the swing; the lamp keeps its lock (which guards the hinge) and neither swing nor push",
+    H.parent?.to === "post" && H.hinge?.of === "lamp" && H.lock === undefined && C(post, "lamp").lock != null && H.reactions?.push?.kind === "impulse" && C(post, "lamp").parent?.to === "lamp-hinge" && !C(post, "lamp").motion && !C(post, "lamp").reactions?.push, { H, lamp: C(post, "lamp") });
   check("SI15 a dynamic body with a v1 pivot only loses the pivot: no hinge (the engine unparents what it moves), its swing its own", !post["ball-hinge"] && C(post, "ball").pivot === undefined && C(post, "ball").motion?.type === "pendulum" && !C(post, "ball").parent, C(post, "ball"));
   const sock = Object.keys(post).find((k) => C(post, k).socket?.name === "hook" && C(post, k).parent?.to === "bench"), ch = C(post, "chime-hinge"), wa = at(pre, "chime", 0, true), wb = at(post, "chime", 0, false);
   check("SI16 a v1 swing in a socket hangs its hinge in the socket (the hinge is what sits there, the swing under it), and stands where it stood",
-    !!sock && ch.parent?.to === sock && C(post, "chime").parent?.to === "chime-hinge" && ch.motion?.type === "pendulum" && Math.hypot(...wa.pos.map((v, i) => v - wb.pos[i])) < 1e-9, { sock, ch, chime: C(post, "chime") }); }
+    !!sock && ch.parent?.to === sock && ch.hinge?.of === "chime" && C(post, "chime").parent?.to === "chime-hinge" && ch.motion?.type === "pendulum" && Math.hypot(...wa.pos.map((v, i) => v - wb.pos[i])) < 1e-9, { sock, ch, chime: C(post, "chime") }); }
 
 { const bad = [genesis, { seq: 1, ts: 2, actor: "ann", verb: "spawn", args: { id: "a-cart", lib: "crate", pos: [0, 0, 0] } },
     { seq: 2, ts: 3, actor: "ann", verb: "comp", args: { id: "a-cart", type: "sockets", data: { "front seat": { pos: [0, 0.5, 0], body: { action: "sit" } } } } }];

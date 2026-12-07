@@ -11,7 +11,8 @@ import { engage, release } from './keyhints.js';
 import { boxOf } from '../realize/models.js';
 import { foldRecord } from './inspect.js';
 import { editOps, inspectSchema, fieldAt, poseEdits } from '../../../shared/editschema.js';
-import { hingeOps, kindHint, childrenOf } from '../../../shared/hierarchy.js';
+import { hingeOps } from '../../../shared/hierarchy.js';
+import { hingeOf } from '../../../shared/hinge.js';
 import { state } from '../state.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { gripEditing } from './gripedit.js';
@@ -26,7 +27,7 @@ let lastSent = 0;
 const proxy = new THREE.Object3D(); proxy.name = 'edit-gizmo-pivot';
 let viaProxy = false;
 const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3();
-const loneHinge = (id) => { const w = state.st.entities ?? {}, to = w[id]?.parent?.to; return to && w[to] && kindHint(w[to]) === 'empty' && childrenOf(w, to).length === 1 ? to : null; };
+const loneHinge = (id) => { const w = state.st.entities ?? {}; return hingeOf((k) => w[k], id); };
 function seatProxy(obj, id) {
   obj.updateWorldMatrix(true, false);
   obj.matrixWorld.decompose(_pp, _pq, _ps);

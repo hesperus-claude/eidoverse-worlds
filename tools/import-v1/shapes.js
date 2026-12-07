@@ -159,7 +159,7 @@ export function liftPivotOps(st, ever, id) {
   const base = `${id.slice(0, 58)}-hinge`; let h = base;
   for (let n = 2; st.entities[h] || ever.has(h); n++) h = `${base.slice(0, 64 - String(n).length)}${n}`;
   ops.push({ op: "create", id: h });
-  set(h, "label", "hinge");
+  set(h, "label", "hinge"); set(h, "hinge", { of: id });
   if (isObj(c.parent)) set(h, "parent", { ...c.parent });
   set(h, "transform", { pos: hinge.pos.map(fine), q: hinge.q.map(fine), scale: hinge.scale });
   for (const [k, v] of Object.entries(w.hinge)) set(h, k, v);

@@ -33,6 +33,12 @@ export const COMPONENTS = {
   disabled:  { on: "thing", type: "bool", help: "true: switched off. It stays in the record and the Hierarchy, but no client loads or draws it, it has no collider and no physics, and nothing may grab, punt, use or sit on it; what hangs under it is switched off with it. Delete it to switch the thing back on; false reads the same as absent" },
   parent:    { status: "trial", on: "thing", fields: { to: "ref", socket: "string" }, required: ["to"], legacy: ["socket"], dropped: { order: "sibling order: read by nothing (every stored value was \"a0\")" },
     docs: { to: "the thing it rides: its transform becomes local to this parent", socket: "the old spelling of a socket attachment: parent to the socket child instead" }, help: "{to: id}; its transform becomes local to the parent. To attach at a socket, parent to the socket (a child entity of its host). socket: the old spelling, read in old logs and lifted at the door" },
+  // the mark a hinge empty carries (Resonite's ObjectRoot, which marks a slot as the root of what it holds): this empty is
+  // where `of` turns, so a place of `of` carries it, a push on `of` swings it, the pivot tool moves it, and `of`'s lock
+  // gates it. An unmarked parent is never guessed to be a hinge (cold read 12-07 round 2)
+  hinge:     { status: "trial", on: "thing", fields: { of: "ref" }, required: ["of"],
+               docs: { of: "the thing it is the hinge of: its only child, which turns about this empty's origin" },
+               help: "{of: <id>}: this empty is the hinge of that thing (its child), the point it turns about; the swing (motion) or opening (openable) goes on the empty. place {hang}, the inspector's hinge buttons and the pivot tool write it. A place of the thing takes its hinge along; a push on it swings the hinge; its lock guards the hinge too" },
   // the punctual light every engine shares (glTF KHR_lights_punctual): a spot's cone is HALF-angles in radians, shining
   // along the thing's local -Z. decay is part of the value (2 = inverse square, so intensity is candela); a light stored
   // before decay existed fell off as 1.7, which a translation writes on it (tools/import-v1) so it keeps its look.

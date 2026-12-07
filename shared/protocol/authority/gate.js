@@ -16,6 +16,7 @@ import { installCheck, particlesCheck, pauseOnly, pausedBy, scriptRights, sponso
 import { vacateWhy, vacatesFor } from "./occupants.js";
 import { capacityCheck } from "./capacity.js";
 import { colliderRules, restCheck, valueCheck, zoneRules } from "./checks.js";
+import { hingeOf } from "../../hinge.js";
 const guess = (...a) => UP.guess(...a);
 const occupyRights = (...a) => UP.occupyRights(...a);
 const serverWritten = (...a) => UP.serverWritten(...a);
@@ -99,7 +100,9 @@ function admit(w, st, who, ops) {
     else if (!fu && !made.has(op.id) && !["rest", "system"].includes(cap?.kind) && !(op.comp === "lock" && lockedC(s.entities[op.id]?.c))
       && (cap?.kind !== "reaction" || op.comp === undefined || RELOCATES.has(op.comp))) {
       const held = cap?.kind === "handle" && cap.ids.includes(op.id);
-      const own = lockedC(s.entities[op.id]?.c) ? op.id : null; const anc = held ? null : ancestors(st, op.id).find((k) => lockedC(st.entities[k]?.c));
+      // a marked hinge (hinge {of}) is guarded by its thing's lock too: moving the hinge moves the thing (cold read 12-07 round 2, C)
+      const leafLock = (k) => { const of = st.entities[k]?.c.hinge?.of; return typeof of === "string" && hingeOf((x) => st.entities[x]?.c, of) === k && lockedC(st.entities[of]?.c) ? of : null; };
+      const own = lockedC(s.entities[op.id]?.c) ? op.id : leafLock(op.id); const anc = held ? null : ancestors(st, op.id).map((k) => (lockedC(st.entities[k]?.c) ? k : leafLock(k))).find(Boolean);
       const k = own ?? anc;
       if (k) lockCheck(w, st, who, role, k, op, at); }
     if (op.op === "set" && op.comp.startsWith("script:")) prevOf.set(op, s.entities[op.id]?.c[op.comp]);
@@ -130,7 +133,8 @@ function lockCheck(w, st, who, role, k, op, at) {
   const mayUnlock = !who.cap && !miss && !below;
   if (CTX.through && mayUnlock) return;
   const by = lastSetterOf(w, k, "lock"); const whose = by && !by.deleted ? ` (locked by ${said(by.by)} at ${by.seq})` : "";
-  const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change` : `${op.id} is attached to ${k}, which is locked${whose}, so ${at} can't change`;
+  const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change` : st.entities[op.id]?.c.hinge?.of === k ? `${op.id} is the hinge of ${k}, which is locked${whose}, so ${at} can't change`
+    : `${op.id} is attached to ${k}, which is locked${whose}, so ${at} can't change`;
   const fix = CTX.through && who.cap ? `only your own edits can go through a lock, not a handler, a held thing or a script acting for you. To lift the lock, ask someone who may unlock it; the request: delete {id: '${k}', component: 'lock'}`
     : below ? `this lock can be lifted by ${lockWord(strength, wcOf(st))}, and you are ${role}. To unlock it, ask someone at that rank or above who may edit the thing; the request: delete {id: '${k}', component: 'lock'}`
     : mayUnlock ? `send the same request with throughLock: true, or unlock it first: delete {id: '${k}', component: 'lock'}. A lock stops accidents; history shows who lifted it`

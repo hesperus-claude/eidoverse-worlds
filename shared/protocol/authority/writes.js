@@ -24,7 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
-import { hingeWrites } from "../../hinge.js";
+import { hingeOf, hingeWrites } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -426,14 +426,16 @@ function buildPlace(ctx, a) {
       .filter((b) => pos[0] >= b.min[0] - 1e-6 && pos[0] <= b.max[0] + 1e-6 && pos[2] >= b.min[2] - 1e-6 && pos[2] <= b.max[2] + 1e-6 && b.min[1] >= pos[1] + S[1] - 1e-6)
       .reduce((best, b) => (best === null || b.min[1] < best ? b.min[1] : best), null) : null;
   const hp = e.c.parent?.to, H0 = hp ? st.entities[hp] : null;
-  const ownHinge = H0 && !geomE(H0) && !isSocketC(H0.c) && !Object.keys(st.entities).some((k) => k !== a.id && st.entities[k].c.parent?.to === hp) ? hp : null;
-  // a thing alone under its own hinge moves with it: the hinge goes where the thing goes (to the tie a hang finds, else
-  // keeping where it sits from the thing), so its swing and opening travel with it (cold read 12-07 #2)
+  const ownHinge = hingeOf((k) => st.entities[k]?.c, a.id);
+  // a thing under its hinge (marked hinge {of}: hinge.js hingeOf, never a guess) moves with it: the hinge goes where the
+  // thing goes, keeping the thing's place and turn inside it (to the tie a hang finds, else where it sits from the thing),
+  // so its swing and opening travel with it. An unmarked parent is left, as main's place always did
   const hinge = ownHinge ?? (tie === null ? null : freshId(st, `${a.id.slice(0, 58)}-hinge`));
   const carryT = () => { const Hw = worldT(st, hinge), Lw = worldT(st, a.id), iq = qinv(Lw.q), d = qrot(iq, Hw.pos.map((v, i) => v - Lw.pos[i]));
     return { pos: qrot(wt.q, d).map((v, i) => r3(v + wt.pos[i])), q: qr3(qmul(wt.q, qmul(iq, Hw.q))), scale: Hw.scale }; };
-  const mover = hinge ?? a.id, moverT = !hinge ? wt : tie !== null ? { pos: [pos[0], tie, pos[2]].map(r3), q: wt.q, scale: [1, 1, 1] } : carryT();
-  const ops = hinge && !ownHinge ? createOps(hinge, { label: "hinge" }) : [];
+  const mover = hinge ?? a.id, moverT = !hinge ? wt : !ownHinge ? { pos: [pos[0], tie, pos[2]].map(r3), q: wt.q, scale: [1, 1, 1] }
+    : tie !== null ? { ...carryT(), pos: [pos[0], tie, pos[2]].map(r3) } : carryT();
+  const ops = hinge && !ownHinge ? createOps(hinge, { label: "hinge", hinge: { of: a.id } }) : [];
   if (a.attach && support !== "ground") {
     ops.push(setOp(mover, "parent", { to: support }));
     const s2 = scratch(st, [...ops, setOp(mover, "parent", { to: support })]);
@@ -443,8 +445,8 @@ function buildPlace(ctx, a) {
     ops.push(setOp(mover, "transform", moverT));
   }
   if (hinge) {
-    if (!ownHinge) ops.push(setOp(a.id, "parent", { to: hinge }));
-    ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt)));
+    // a new hinge takes the thing under it where it now stands; under its own hinge it keeps its place there exactly
+    if (!ownHinge) { ops.push(setOp(a.id, "parent", { to: hinge })); ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt))); }
     ctx.refs.add(hinge);
     if (tie !== null) {
       // its own motion was in the frame it now leaves for the hinge's: a plain place would keep it in the mover's frame,

@@ -1,6 +1,6 @@
 import { bodyOf } from "../../components.js";
 import { inOccupyReach, OCCUPY_REACH } from "../../sockbody.js";
-import { geomE } from "./catalogue.js";
+import { hingeOf } from "../../hinge.js";
 import { grabOf } from "../../grab.js";
 import { REDACTED } from "../fold.js";
 import { COMPONENTS, PENDULUM, unitTransform } from "../componentspec.js";
@@ -30,9 +30,8 @@ const vec3s = (...a) => UP.vec3s(...a);
 function swingerOf(st, id) {
   const chain = [id, ...ancestors(st, id)].filter((k) => st.entities[k]);
   const swinging = chain.find((k) => st.entities[k].c.motion?.type === "pendulum"); if (swinging) return swinging;
-  const p = st.entities[id]?.c.parent?.to, pe = p && st.entities[p];
-  const alone = pe && !Object.keys(st.entities).some((k) => k !== id && st.entities[k].c.parent?.to === p);
-  return alone && !geomE(pe) && !isSocketC(pe.c) && !st.entities[id].c.motion ? p : id;
+  const h = hingeOf((k) => st.entities[k]?.c, id);
+  return h && !st.entities[id].c.motion ? h : id;
 }
 function armOf(st, id) {
   const boxes = [id, ...descendants(st, id)].map((k) => aabb(st, k)).filter(Boolean); if (!boxes.length) return 0;

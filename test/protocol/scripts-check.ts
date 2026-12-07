@@ -1104,6 +1104,16 @@ console.log(JSON.stringify({ platform: process.platform, available: SANDBOX.avai
       const A = AU ? AU.auditScripts(s.entries(), s.w().getBlob, { run: SB.runScript }) : null;
       return { r: st(s, r), open: comp(s, "gate", "openable")?.open ?? null, used: use?.body?.args?.id ?? null, audit: A ? `${A.reran}/${A.acts} ${A.flags.map((f: any) => f.check).join(",")}` : "no auditor" }; },
     good: (o) => o.r === "ran" && o.open === true && o.used === "gate" && (o.audit === "1/1 " || o.audit === "no auditor") },
+  { id: "W8", what: "…and the climb is the scope's to judge, not the name: a script scoped to [self, gate] may use the panel, since the panel's 'open' goes up to the gate (intended: a door's leaf is a way to name its hinge)", run(s) { cast(s);
+      s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
+      s.call("bob", "set", { id: "gate", component: "reactions", value: { open: { kind: "toggle", component: "openable", field: "open" } } });
+      s.call("bob", "create", { id: "panel", model: "crate", components: { parent: { to: "gate" }, transform: { pos: [0, 0, 0] } } });
+      s.call("bob", "create", { id: "lever", model: "crate", place: { at: [2, 0] } });
+      install(s, "bob", "lever", "pull", onUse(`world.use("panel", "open");`), { scope: { ids: ["self", "gate"], comps: [] }, on: ["use"] });
+      s.call("bob", "set", { id: "lever", component: "reactions", value: { pull: { kind: "script", script: "pull" } } });
+      const r = useSteady(s, "vic", { id: "lever", action: "pull" });
+      return { r: st(s, r), open: comp(s, "gate", "openable")?.open ?? null }; },
+    good: (o) => o.r === "ran" && o.open === true },
   { id: "W7", what: "…and checked again where it lands after the script's own writes: a script that takes the panel's own 'ring' away and then uses it is refused for that use (the ring would go up to the gate, outside its scope), and the gate stays as it was", run(s) { cast(s);
       s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
       s.call("bob", "set", { id: "gate", component: "reactions", value: { ring: { kind: "toggle", component: "openable", field: "open" } } });

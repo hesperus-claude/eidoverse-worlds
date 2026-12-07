@@ -17,7 +17,7 @@ export function hingeSplit(t, p, round = (v) => v) {
 
 /** The components (a thing's bag `c`) that turn it about its origin, which go up to its hinge: a whole-thing spin or
  *  pendulum, an openable that turns, and the reactions that drive them. `up` moves; `reactions` is what stays (null: none
- *  do); `lock`: the thing's lock (true or {rank}), which the hinge takes too, or null. */
+ *  do). A lock stays on the thing: a marked hinge is guarded by its thing's lock (authority/gate.js). */
 export function hingeTurners(c) {
   const up = {};
   if (isBag(c?.motion) && typeof c.motion.part !== 'string' && (c.motion.type === 'spin' || c.motion.type === 'pendulum')) up.motion = c.motion;
@@ -28,7 +28,15 @@ export function hingeTurners(c) {
     const moved = Object.entries(reactions).filter(([, h]) => drives(h));
     if (moved.length) { up.reactions = Object.fromEntries(moved); const kept = Object.entries(reactions).filter(([, h]) => !drives(h)); reactions = kept.length ? Object.fromEntries(kept) : null; }
   }
-  return { up, reactions, lock: c?.lock === true || isBag(c?.lock) ? c.lock : null };
+  return { up, reactions };
+}
+
+/** The thing's hinge: its parent, when that parent is marked as the hinge of this very thing (hinge {of}), else null. The
+ *  one rule every reader uses (place carries it, a push swings it, the pivot tool moves it, a lock guards it); an unmarked
+ *  parent is never guessed to be one. `bagOf(id)`: a thing's components (the authority's c, or a view's record). */
+export function hingeOf(bagOf, id) {
+  const p = bagOf(id)?.parent?.to; if (typeof p !== 'string') return null;
+  const h = bagOf(p)?.hinge; return isBag(h) && h.of === id ? p : null;
 }
 
 const fine = (v) => +v.toPrecision(12) + 0;
@@ -58,13 +66,14 @@ export function reframeMotion(m, T) {
 
 /** What putting a thing (its bag `c`) under its hinge writes, beside the two transforms: `hinge` {component: value} on the
  *  empty, and `thing` {component: value, or null to delete} on the thing. What turns it (hingeTurners) moves up; `hc` is
- *  the hinge's own bag when the empty already exists (its reactions stay beside the ones that come up; null for a new
- *  one). A pivot an older world left on the thing goes. `T` (reframeMotion's) is the thing's frame change, when its parent
+ *  the hinge's own bag when the empty already exists (its reactions stay beside the ones that come up, and a motion or
+ *  openable of its own is never overwritten: {why}; null for a new one). A pivot an older world left on the thing goes. `T` (reframeMotion's) is the thing's frame change, when its parent
  *  changes: its own motion is rewritten so it moves in the world as before. `turn`: the thing's turn in the hinge's frame,
  *  when it isn't none (an empty it already hangs under): the axes that come up are turned by it, so it swings and opens
  *  about the same line. {hinge, thing}, or {why} (reframeMotion's). */
 export function hingeWrites(c, hc = null, T = null, turn = null) {
-  const { up, reactions, lock } = hingeTurners(c), hinge = {}, thing = {};
+  const { up, reactions } = hingeTurners(c), hinge = {}, thing = {};
+  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { why: `its hinge already has its own ${k}; take one of them off first (delete {component: '${k}'} on the hinge or on the thing)` };
   for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = clone(v); thing[k] = null; }
   if (Array.isArray(turn) && turn.length === 4 && (Math.abs(turn[0]) > 1e-12 || Math.abs(turn[1]) > 1e-12 || Math.abs(turn[2]) > 1e-12)) {
     const axis = (v, d) => qRotate(turn, Array.isArray(v) && v.length === 3 ? v : typeof v === 'string' && AXES[v.toLowerCase()] ? AXES[v.toLowerCase()] : d).map(fine);
@@ -72,7 +81,6 @@ export function hingeWrites(c, hc = null, T = null, turn = null) {
     if (hinge.openable) hinge.openable.axis = axis(hinge.openable.axis, [0, 1, 0]);
   }
   if (up.reactions) { hinge.reactions = { ...(isBag(hc?.reactions) ? clone(hc.reactions) : {}), ...clone(up.reactions) }; thing.reactions = reactions ? clone(reactions) : null; }
-  if (lock && hc?.lock == null) hinge.lock = clone(lock);
   if (c?.pivot !== undefined) thing.pivot = null;
   if (T && isBag(c?.motion) && !up.motion) { const r = reframeMotion(c.motion, T); if (r.why) return { why: r.why }; if (r.motion !== c.motion) thing.motion = r.motion; }
   return { hinge, thing };

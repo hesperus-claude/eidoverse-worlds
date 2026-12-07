@@ -1310,7 +1310,11 @@ mirrors; physics reads a thing's size as |scale| (KHR_physics_rigid_bodies).
 Vectors name their frame (§9.2): a part motion's `pivot` is in the part's own
 frame before scale; `motion.center` and `motion.points` in its parent's. A
 whole thing turns and scales about its own origin; to turn it about another
-point, it goes under a parent there (Godot's and Resonite's rule).
+point, it goes under a parent there (Godot's and Resonite's rule). That parent
+is marked `hinge {of: <the thing>}` (Resonite's ObjectRoot is the same kind of
+mark): a place of the thing takes its hinge along, a push on it swings the
+hinge, and the thing's lock guards the hinge too. Nothing treats an unmarked
+parent as a hinge.
 
 ## 10. Extending the protocol
 

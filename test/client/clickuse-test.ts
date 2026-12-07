@@ -112,6 +112,12 @@ const UPm: any = await import('../../client/lib/ui/useprompt.js');
 UPm.initUsePrompt({ myPos: () => new THREE.Vector3(0, 0, 0), camera: core.camera, editing: () => false, busy: () => false });
 world.bags.leaf.label = 'door';
 check('the E prompt names the leaf in view, "door", not the hinge whose opening it uses', UPm.usePromptHint() === '<kbd>E</kbd> open leaf' && UPm.usable()?.id === 'hinge', UPm.usePromptHint());
+// …but never a labelled thing behind a socket: what sits in a seat isn't how you name the door (a cushion in the leaf's seat socket)
+const sockE = new THREE.Group(); sockE.userData.entityId = 'sockE'; sockE.userData.socket = true; leaf.add(sockE);
+const cushion = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.3)); cushion.position.set(0, 0, 0.1); cushion.userData.entityId = 'cushion'; sockE.add(cushion); hinge.updateMatrixWorld(true);
+world.entities.set('sockE', sockE); world.entities.set('cushion', cushion); world.bags.sockE = { socket: { name: 'seat' } }; world.bags.cushion = { label: 'cushion', mesh: { shape: 'box' } };
+check('…and never a labelled thing sitting in a socket inside it (the prompt names the hinge, as the use goes)', UPm.usePromptHint() === '<kbd>E</kbd> open hinge', UPm.usePromptHint());
+leaf.remove(sockE); world.entities.delete('sockE'); world.entities.delete('cushion'); delete world.bags.sockE; delete world.bags.cushion;
 delete world.bags.leaf.label;
 check('…and the hinge when the leaf has no name', UPm.usePromptHint() === '<kbd>E</kbd> open hinge', UPm.usePromptHint());
 cuG.acts = { leaf: [{ action: 'open', verb: 'open' }] };
