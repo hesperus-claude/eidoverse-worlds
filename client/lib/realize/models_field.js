@@ -80,7 +80,7 @@ export function mountsTouching(stEntities, touchedId, childrenOf = null) {
 
 
 /** Does this entity's collision belong to somebody else? Then no box is inferred for it here:
- *  - mounted cargo collides as its carrier (models.js execMount).
+ *  - mounted cargo collides as its carrier (models.js execMount), unless the carrier is an empty.
  *  - a `structure` entity's collision is declared by the structure realizer (exact wall/floor/corner boxes); the
  *    entity is only an anchor whose mesh is hidden, and a box inferred from it would be an invisible obstacle.
  *

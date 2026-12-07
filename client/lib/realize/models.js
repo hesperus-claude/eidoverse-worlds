@@ -271,10 +271,10 @@ function runPromoteTail(id, obj) {
   const cur = state.st.entities[id];
   if (!cur) return;
   registerCaster(id, obj);
-  if (obj.userData.tier !== 'lod' && !collisionOwnedElsewhere(cur, obj.userData.mountedTo)) {
+  if (obj.userData.tier !== 'lod' && !collisionOwnedElsewhere(cur, sharesCarrier(obj))) {
     fitCollider(id, obj, {
       collide: colliderOf(cur), scale: cur.scale || 1,
-      lib: shareableLib(id, cur), localFrame: true,
+      lib: shareableLib(id, cur), localFrame: true, rigid: ridesEmpty(obj),
     });
     if (colliders.get(id)?.interior) bus.emit('entity', { id, kind: 'collider' });
   }
@@ -363,7 +363,7 @@ function syncParts(id) {
 function partsChanged(id, obj, ent) {
   if (isPlaceholder(obj) || obj.userData.tier === 'lod' || promoteTail.has(id)) return;
   if (obj.userData.empty) { if (colliders.has(id)) removeCollider(id); releaseCaster(id); return; }
-  if (!collisionOwnedElsewhere(ent, obj.userData.mountedTo)) fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true });
+  if (!collisionOwnedElsewhere(ent, sharesCarrier(obj))) fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true, rigid: ridesEmpty(obj) });
   registerCaster(id, obj);
   bus.emit('entity', { id, kind: 'place' });
 }
@@ -445,10 +445,13 @@ function syncCompLight(id) {
   cl.gizmo?.material?.color?.set?.(L.color);
 }
 
+const ridesEmpty = (obj) => { const to = obj?.userData?.mountedTo; return !!to && entities.get(to)?.userData?.empty === true; };
+const sharesCarrier = (obj) => !!obj?.userData?.mountedTo && !ridesEmpty(obj);
+
 function applyColliderPref(id) {
   const ent = state.st.entities[id], obj = entities.get(id);
-  if (collisionOwnedElsewhere(ent, obj?.userData?.mountedTo)) { if (colliders.has(id)) removeCollider(id); return; }
-  if (!colliders.has(id) && obj && !isPlaceholder(obj) && obj.userData.tier !== 'lod' && !obj.userData.empty) { fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true }); bus.emit('entity', { id, kind: 'place' }); return; }
+  if (collisionOwnedElsewhere(ent, sharesCarrier(obj))) { if (colliders.has(id)) removeCollider(id); return; }
+  if (!colliders.has(id) && obj && !isPlaceholder(obj) && obj.userData.tier !== 'lod' && !obj.userData.empty) { fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true, rigid: ridesEmpty(obj) }); bus.emit('entity', { id, kind: 'place' }); return; }
   const e = colliders.get(id);
   if (!e) return;
   e.pref = colliderOf(state.st.entities[id]);
@@ -571,7 +574,8 @@ function execMount(id) {
   child.userData.mountedTo = rel.to;
   child.userData.mountRel = relKey;
   indexSceneMount(id, rel.to);
-  removeCollider(id);
+  if (ridesEmpty(child) && !child.userData.empty && !isPlaceholder(child) && child.userData.tier !== 'lod' && !promoteTail.has(id) && !collisionOwnedElsewhere(ent)) fitCollider(id, child, { collide: colliderOf(ent), localFrame: true, rigid: true });
+  else removeCollider(id);
   bus.emit('mount', { id, to: rel.to });
   if (!parent.userData.standIn) pruneStandIn(rel.to);
 }

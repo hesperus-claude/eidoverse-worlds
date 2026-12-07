@@ -11,9 +11,15 @@ export const colliders = new Map();
 const HIP = 0.95;
 
 const NON_SOLID = Object.freeze({ nonSolid: true });
-function buildExact(obj) {
+const _gP = new THREE.Vector3(), _gQ = new THREE.Quaternion(), _gS = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+function frameInv(obj, rigid, out = new THREE.Matrix4()) {
   obj.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  if (!rigid) return out.copy(obj.matrixWorld).invert();
+  obj.matrixWorld.decompose(_gP, _gQ, _gS);
+  return out.compose(_gP, _gQ, ONE).invert();
+}
+function buildExact(obj, rigid = false) {
+  const inv = frameInv(obj, rigid);
   const geoms = [];
   let meshes = 0;
   obj.traverse((o) => {
@@ -55,9 +61,8 @@ export const colliderCacheStats = () => {
 const _lbInv = new THREE.Matrix4();
 const _lbRel = new THREE.Matrix4();
 const _lbBox = new THREE.Box3();
-function localBox(obj) {
-  obj.updateMatrixWorld(true);
-  _lbInv.copy(obj.matrixWorld).invert();
+function localBox(obj, rigid = false) {
+  frameInv(obj, rigid, _lbInv);
   const box = new THREE.Box3();
   obj.traverse((o) => {
     const g = o.geometry;
@@ -130,12 +135,11 @@ function hasFloor(bvh, box, s) {
   return hits / n >= 0.35;
 }
 
-export function topLie(obj, box) {
+export function topLie(obj, box, rigid = false) {
   const w = box.max.x - box.min.x, d = box.max.z - box.min.z;
   const acc = gridAccumulator(box.min.x, box.min.z, w, d);
   if (!acc) return 0;
-  obj.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const inv = frameInv(obj, rigid);
   const rel = new THREE.Matrix4();
   const v = new THREE.Vector3();
   obj.traverse((o) => {
@@ -160,7 +164,7 @@ function decide(entry, s, fresh = false) {
   if (floorShaped && entry.lie == null) {
     if (shared && shared.lie != null) entry.lie = shared.lie;
     else {
-      entry.lie = topLie(entry.obj, box);
+      entry.lie = topLie(entry.src ?? entry.obj, box, !!entry.src);
       if (shared && fresh) shared.lie = entry.lie;
     }
   }
@@ -170,7 +174,7 @@ function decide(entry, s, fresh = false) {
   if (exact && !entry.exact) {
     if (shared?.exact) entry.exact = shared.exact;
     else {
-      const built = buildExact(entry.obj);
+      const built = buildExact(entry.src ?? entry.obj, !!entry.src);
       if (built === NON_SOLID) { if (shared && fresh) shared.exact = built; }
       else if (built) {
         built.interior = hasFloor(built.bvh, box, s);
@@ -188,11 +192,12 @@ function decide(entry, s, fresh = false) {
 /** `lib` opts in to the per-lib shared derivations, only for a pristine clone (see the lib-cache header; models.js's
  *  promote tail and mcpl/physics.ts pass it). `localFrame` computes the box root-local at any current transform; every
  *  product caller passes it, and the setFromObject default is for test fits at identity. */
-export function fitCollider(id, obj, { collide, scale = 1, lib = null, localFrame = false } = {}) {
-  const box = localFrame ? localBox(obj) : new THREE.Box3().setFromObject(obj);
+export function fitCollider(id, obj, { collide, scale = 1, lib = null, localFrame = false, rigid = false } = {}) {
+  const box = rigid ? localBox(obj, true) : localFrame ? localBox(obj) : new THREE.Box3().setFromObject(obj);
   if (box.isEmpty()) return;
   removeCollider(id);
-  const entry = { obj, box, pref: collide, pillar: false, exact: null, cells: [],
+  if (rigid) { scale = 1; lib = null; }
+  const entry = { obj: rigid ? rigidFrame(obj) : obj, ...(rigid ? { src: obj } : {}), box, pref: collide, pillar: false, exact: null, cells: [],
     camGhost: !!obj.userData?.noCamCollide, cacheKey: lib };
   if (lib) {
     const c = libCache.get(lib) ?? { refs: 0 };
@@ -205,7 +210,28 @@ export function fitCollider(id, obj, { collide, scale = 1, lib = null, localFram
     return;
   }
   colliders.set(id, entry);
+  if (rigid) rigidIds.add(id);
   if (!suspended.has(id)) bucketAdd(id, entry);
+}
+
+const rigidIds = new Set();
+function rigidFrame(src, f = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rotation: new THREE.Euler(), scale: new THREE.Vector3(1, 1, 1) }) {
+  src.updateWorldMatrix(true, false);
+  src.matrixWorld.decompose(f.position, f.quaternion, _gS);
+  f.rotation.setFromQuaternion(f.quaternion);
+  return f;
+}
+function carriesFrom(src, id) {
+  for (let o = src.parent; o; o = o.parent) if (o.userData?.entityId === id) return true;
+  return false;
+}
+function refreshRiders(id) {
+  for (const rid of rigidIds) {
+    const e = colliders.get(rid);
+    if (!e?.src || (rid !== id && !carriesFrom(e.src, id))) continue;
+    rigidFrame(e.src, e.obj);
+    if (!suspended.has(rid)) { bucketRemove(rid, e); bucketAdd(rid, e); }
+  }
 }
 
 /** Register a support collider from data rather than a loaded mesh: the headless door for a model an agent process
@@ -324,7 +350,9 @@ export const structureBoxIds = (ownerId) => structureIds.get(ownerId) ?? [];
  *  becomes walkable-inside) and re-buckets with the scaled footprint. */
 export function refitCollider(id) {
   const e = colliders.get(id);
-  if (!e) return;
+  if (e?.src) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }
+  refreshRiders(id);
+  if (!e || e.src) return;
   bucketRemove(id, e);
   decide(e, e.obj.scale?.x || 1);
   if (!suspended.has(id)) bucketAdd(id, e);
@@ -340,6 +368,7 @@ export function removeCollider(id) {
     }
   }
   colliders.delete(id);
+  rigidIds.delete(id);
 }
 /** A thing in a hand or in the air (thingphysics.js) isn't where its collider was: take it out of the walking world's grid
  *  while it is (on = true), and put it back where it is now (on = false). The entry itself is kept. The suspension is the
@@ -350,13 +379,15 @@ export function suspendCollider(id, on) {
   const e = colliders.get(id);
   if (on) { if (suspended.has(id)) return; suspended.add(id); if (e) { bucketRemove(id, e); e.cells = []; } return; }
   if (!suspended.delete(id) || !e) return;
+  if (e.src) rigidFrame(e.src, e.obj);
   bucketAdd(id, e);
 }
 export const isSuspended = (id) => suspended.has(id);
 /** Call after moving an entity so its bucket registration follows it. */
 export function reindexCollider(id) {
+  refreshRiders(id);
   const e = colliders.get(id);
-  if (!e || suspended.has(id)) return;
+  if (!e || e.src || suspended.has(id)) return;
   bucketRemove(id, e);
   bucketAdd(id, e);
 }
