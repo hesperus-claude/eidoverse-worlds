@@ -7,7 +7,7 @@
 //       still on the event for the console
 //   W   a write the authority warns about (it floats) shows the warning to the person, by label
 //   V   in a headset (renderer.xr presenting, emulated), a moderator's warning rides the XR quad, not the DOM card
-//   E   the editor: the Inspector's Openable card (its rows; a hinge button writes the pivot), and Add Component finds
+//   E   the editor: the Inspector's Openable card (its rows; a hinge button hangs it under a hinge), and Add Component finds
 //       Openable by 'door' and adding it writes its state and open action (a visitor opening one is D's)
 //   …and some thirty more stages, most from R's gym reports (WB, VP, VA, CU, FL, HP, HT, …, NP): each stage's own comment
 //   says what it holds. STAGES=HT,HP runs a subset.
@@ -112,7 +112,7 @@ try {
   const me = await evalJson(`import('/lib/player/controller.js').then((m) => m.myState.pos.toArray())`);
   const at = [me[0] + 1.2, me[2]];
   await stage("D", async () => {
-  const made = await page(`const m = await import('/lib/net.js'); return await m.sendRequest('create', { id: 'gate', model: '${CRATE}', components: { label: 'Gate', pivot: { pos: [-0.5, 0, 0] }, openable: { open: false, locked: false, angle: ${Math.PI / 2}, time: 1.2 }, reactions: { open: { kind: 'toggle', unless: 'locked' } }, transform: { pos: [${at[0]}, ${me[1]}, ${at[1]}], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });`);
+  const made = await page(`const m = await import('/lib/net.js'); return await m.sendRequest('create', { id: 'gate', model: '${CRATE}', components: { label: 'Gate', openable: { open: false, locked: false, angle: ${Math.PI / 2}, time: 1.2 }, reactions: { open: { kind: 'toggle', unless: 'locked' } }, transform: { pos: [${at[0]}, ${me[1]}, ${at[1]}], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });`);
   check("(setup) a gate beside me (openable + its open action)", made?.ok, made);
   await needModel(`import('/lib/world.js').then((m) => !!m.entities.get('gate') && !!m.entities.get('gate').userData.base)`, 'gate and gate');
   check("D1 the hint bar offers it: E open “Gate”", await waitFor(`/E\\s*open\\s*“Gate”/.test(${hint})`, 6000), await evalJson(hint));
@@ -268,7 +268,9 @@ try {
   check("E1 the Inspector shows an Openable card with its rows (open, door locked, opens by, turns, hinge axis, takes)", await waitFor(`(() => { const c = ${card}; if (!c) return false; const L = [...c.querySelectorAll('.sp-label')].map((l) => l.textContent); return ['open', 'door locked', 'opens by', 'turns', 'hinge axis', 'takes'].every((x) => L.includes(x)); })()`, 6000),
     { rows: await evalJson(`[...(${card}?.querySelectorAll('.sp-label') ?? [])].map((l) => l.textContent)`), groups: await evalJson(`[...(${insp}?.querySelectorAll('.sp-group') ?? [])].map((g) => g.textContent.slice(0, 60))`), sel: await evalJson(`import('/lib/scenegraph.js').then((m) => m.sceneSelected())`) });
   const clicked = await evalJson(cardBtn("/hinge on its right edge/"));
-  check("E2 'hinge on its right edge' puts its pivot on the +x edge of its box (one act)", clicked && await waitDisk(() => (disk().entities[N("gate")]?.c.pivot?.pos?.[0] ?? -1) > 0.2), { clicked, pivot: disk().entities[N("gate")]?.c.pivot });
+  const hingeOf = () => { const g = disk().entities[N("gate")]?.c, h = g?.parent?.to; return h ? { g, h: disk().entities[h]?.c } : null; };
+  check("E2 'hinge on its right edge' hangs it under a hinge (an empty) on the +x edge of its box, its opening moved up to the hinge (one act)",
+    clicked && await waitDisk(() => { const x = hingeOf(); return !!x?.h?.openable && x.h.label === "hinge" && !x.g.openable && x.g.transform.pos[0] < -0.2; }), { clicked, hinge: hingeOf() });
   await page(`(await import('/lib/scenegraph.js')).sceneSelect('box1'); return true;`);
   await waitFor(`import('/lib/scenegraph.js').then((m) => m.sceneSelected() === 'box1')`);
   await waitFor(`![...${insp}.querySelectorAll('.sp-group')].some((g) => /Openable/.test(g.textContent))`); // the Inspector has left the gate (box1 has no Openable yet)
