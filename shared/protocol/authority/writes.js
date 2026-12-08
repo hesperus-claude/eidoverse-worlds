@@ -10,7 +10,7 @@ import { refuse, said } from "./refuse.js";
 import { modelOf, boxOfM, geomE } from "./catalogue.js";
 import { CHANGE, clone, createOps, delOp, followUp, lockedC, nonce16, qr3, scratch, setOp, versionSeq } from "./storage.js";
 import { NONE, aabb, ancestors, descendants, hits, localFrom, obbs, qYaw, qinv, qmul, qrot, inRect, surfacesOf, worldT, yawQ } from "./math.js";
-import { familyOf, groundReady, hitsIx, near, spatial, spend, supportBelow } from "./spatial.js";
+import { kidsMap, familyOf, groundReady, hitsIx, near, spatial, spend, supportBelow } from "./spatial.js";
 import { isSocketC } from "./sockets.js";
 import { madeBy, roleOf } from "./rights.js";
 import { inboxPush } from "./bodyconsent.js";
@@ -426,7 +426,7 @@ function buildPlace(ctx, a) {
       .filter((b) => pos[0] >= b.min[0] - 1e-6 && pos[0] <= b.max[0] + 1e-6 && pos[2] >= b.min[2] - 1e-6 && pos[2] <= b.max[2] + 1e-6 && b.min[1] >= pos[1] + S[1] - 1e-6)
       .reduce((best, b) => (best === null || b.min[1] < best ? b.min[1] : best), null) : null;
   const hp = e.c.parent?.to, H0 = hp ? st.entities[hp] : null;
-  const ownHinge = hingeIn(st, a.id);
+  const ownHinge = hingeIn(st, a.id, (p) => kidsMap(st).get(p) ?? []);
   // a thing under its hinge (marked hinge {of}: hinge.js hingeOf, never a guess) moves with it: the hinge goes where the
   // thing goes, keeping the thing's place and turn inside it (to the tie a hang finds, else where it sits from the thing),
   // so its swing and opening travel with it. An unmarked parent is left, as main's place always did

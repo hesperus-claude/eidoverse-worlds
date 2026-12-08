@@ -1051,7 +1051,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   const h10 = hw("ann", "place", { id: "s10", hang: "frame4", height: 0.45 }), z10 = [own10(), swing10()];
   const y10 = h10.notes?.find((n) => n.placed)?.placed?.yawDeg, fw10 = qApply(worldT(W(), "s10").q, [0, 0, 1]), at10 = Math.atan2(fw10[0], fw10[2]) * 180 / Math.PI;
   const same3 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-3);
-  ok(b10.ok && h10.ok && same3(a10[0], a10[1]) && same3(z10[0], z10[1]) && typeof y10 === "number" && Math.abs(((at10 - y10 + 540) % 360) - 180) < 0.2, "HG10 a hang after the hinge button moved the seat's swing up keeps the seat's turn inside its hinge: the swing still runs about the seat's own x, not sideways, and the seat faces the way the hang says it does", { y10, at10, b10: b10.refused ?? b10.ok, h10: h10.refused ?? h10.ok, a10, z10 }); 
+  ok(b10.ok && h10.ok && same3(a10[0], a10[1]) && same3(z10[0], z10[1]) && typeof y10 === "number" && Math.abs(((at10 - y10 + 540) % 360) - 180) < 0.2, "HG10 a hang after the hinge button moved the seat's swing up keeps the seat's turn inside its hinge: the swing still runs about the seat's own x, not sideways, and the seat faces the way the hang says it does", { y10, at10, b10: b10.refused ?? b10.ok, h10: h10.refused ?? h10.ok, a10, z10 });
   hw("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
   // a duplicate of a hinged, locked door comes with a hinge of its own (Godot duplicates the subtree, Resonite the object
   // root): it is free to move, and the original's place leaves it behind (cold read round 3, #1)

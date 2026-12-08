@@ -16,7 +16,7 @@ import { installCheck, particlesCheck, pauseOnly, pausedBy, scriptRights, sponso
 import { vacateWhy, vacatesFor } from "./occupants.js";
 import { capacityCheck } from "./capacity.js";
 import { colliderRules, restCheck, valueCheck, zoneRules } from "./checks.js";
-import { hingeIn, hingeProblem } from "../../hinge.js";
+import { hingeIn, hingeProblem, scanKids } from "../../hinge.js";
 const guess = (...a) => UP.guess(...a);
 const occupyRights = (...a) => UP.occupyRights(...a);
 const serverWritten = (...a) => UP.serverWritten(...a);
@@ -124,7 +124,7 @@ function admit(w, st, who, ops) {
   if (!CTX.forking) { const bad = colliderRules(s, new Set(norm.map((o) => o.id))); if (bad) refuse(bad.code, bad.reason, bad.fix); }
   // a hinge mark written now must hold where the batch leaves it (hinge.js hingeProblem); one that stops holding later is read as none
   for (const id of new Set(norm.filter((o) => o.op === "set" && o.comp === "hinge").map((o) => o.id))) { if (!s.entities[id]) continue;
-    const why = hingeProblem((k) => s.entities[k]?.c, Object.keys(s.entities), id);
+    const b = (k) => s.entities[k]?.c, why = hingeProblem(b, scanKids(() => Object.keys(s.entities), b), id);
     if (why) refuse("shape", `${id} can't be marked a hinge: ${why}`, "a hinge is an empty holding only the thing it turns: place {id, hang}, the hinge buttons and the pivot tool make one"); }
   rolesCheck(st, s, norm);
   for (const op of norm) if (op.op === "set" && op.comp.startsWith("script:") && !pauseOnly(op.value, prevOf.get(op))) installCheck(w, st, s, who, op);

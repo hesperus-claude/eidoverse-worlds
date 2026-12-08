@@ -34,12 +34,13 @@ export function hingeTurners(c) {
 
 /** Why the thing `hid` can't be a hinge as it stands (its hinge {of} mark), or null: a hinge is an empty (no model,
  *  mesh, socket or structure) whose only child is the thing its mark names. `bagOf(id)`: a thing's components (the
- *  authority's c, or a view's record); `ids`: every id there is (its children are counted). */
-export function hingeProblem(bagOf, ids, hid) {
+ *  authority's c, or a view's record); `kidsOf(id)`: its children's ids, asked only of a marked empty (an unmarked parent
+ *  costs no scan). */
+export function hingeProblem(bagOf, kidsOf, hid) {
   const c = bagOf(hid), of = c?.hinge?.of;
   if (!isBag(c?.hinge) || typeof of !== 'string') return `${hid}'s hinge mark names no thing ({of: <its child's id>})`;
   for (const k of ['model', 'mesh', 'socket', 'structure']) if (c[k] != null) return `${hid} has a ${k}: a hinge is an empty (a point the thing turns about), not a thing of its own`;
-  const kids = []; for (const k of ids) if (bagOf(k)?.parent?.to === hid) kids.push(k);
+  const kids = [...kidsOf(hid)];
   const named = (k) => k === of || (dec(of) ?? of) === k;
   if (!kids.some(named)) return `${of} doesn't hang under ${hid}: a hinge is the parent of the thing it turns`;
   if (kids.length > 1) return `${hid} holds ${kids.length} things: a hinge holds only the thing it turns (${kids.filter((k) => !named(k)).slice(0, 3).join(', ')} would go along)`;
@@ -50,14 +51,16 @@ export function hingeProblem(bagOf, ids, hid) {
  *  empty whose only child it is), else null. The one rule every reader uses (place carries it, a push swings it, the
  *  pivot tool moves it, a lock guards it); an unmarked parent is never guessed to be one, and a mark that no longer
  *  holds (a second child came, the thing left) counts for nothing. The mark's id may be escaped (a view's records). */
-export function hingeOf(bagOf, id, ids) {
+export function hingeOf(bagOf, id, kidsOf) {
   // a sound mark on the parent names its only child, and `id` is a child of it: so it names `id`
   const p = bagOf(id)?.parent?.to; if (typeof p !== 'string') return null;
-  return hingeProblem(bagOf, ids, p) ? null : p;
+  return hingeProblem(bagOf, kidsOf, p) ? null : p;
 }
-/** hingeOf on the authority's state, and on a view's records ({id: record}). */
-export const hingeIn = (st, id) => hingeOf((k) => st.entities[k]?.c, id, Object.keys(st.entities));
-export const hingeInView = (world, id) => hingeOf((k) => world?.[k], id, Object.keys(world ?? {}));
+/** Children by scanning every record (for a caller with no index of them). */
+export const scanKids = (ids, bagOf) => (p) => { const out = []; for (const k of ids()) if (bagOf(k)?.parent?.to === p) out.push(k); return out; };
+/** hingeOf on the authority's state (`kidsOf`: its children index, when the caller has one), and on a view's records. */
+export const hingeIn = (st, id, kidsOf = null) => { const b = (k) => st.entities[k]?.c; return hingeOf(b, id, kidsOf ?? scanKids(() => Object.keys(st.entities), b)); };
+export const hingeInView = (world, id) => { const b = (k) => world?.[k]; return hingeOf(b, id, scanKids(() => Object.keys(world ?? {}), b)); };
 
 const fine = (v) => +v.toPrecision(12) + 0;
 const clone = (v) => JSON.parse(JSON.stringify(v));
