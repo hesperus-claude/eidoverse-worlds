@@ -24,7 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
-import { hingeIdBase, hingeIn, hingeWrites, withoutPivots } from "../../hinge.js";
+import { hingeIdBase, hingeIn, hingeTurners, hingeWrites, withoutPivots } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -462,6 +462,9 @@ function buildPlace(ctx, a) {
       // its own motion was in the frame it now leaves for the hinge's: a plain place would keep it in the mover's frame,
       // which is where the new hinge stands (hinge.js reframeMotion)
       const T = ownHinge ? null : ops.find((o) => o.op === "set" && o.id === hinge && o.comp === "transform").value;
+      const up = hingeTurners(e.c).up, hs = moverT.scale ?? [1, 1, 1];   // a turn on an unevenly scaled hinge would stretch it as it turns (bot review #45, as hierarchy.js hingeOps)
+      if (ownHinge && (up.motion || up.openable) && !(Math.abs(hs[0] - hs[1]) < 1e-9 && Math.abs(hs[1] - hs[2]) < 1e-9))
+        refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. Its hinge ${hinge} is scaled unevenly, so a swing or an opening there would stretch ${a.id} as it turns.`, `Scale ${hinge} evenly first, and then hang ${a.id} again.`);
       const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T, ownHinge ? e.c.transform?.q ?? null : null);   // its axes turn with it into the hinge's frame (#10)
       if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. ${hw.why}`, hw.clash === "openable" ? `Delete one of the two openables first, and then hang ${a.id} again so that the hinge holds just one.`
         : `Delete its motion first with the request delete {id: '${a.id}', component: 'motion'}. Then hang ${a.id}, and set the motion again: it will run in the hinge's frame.`);

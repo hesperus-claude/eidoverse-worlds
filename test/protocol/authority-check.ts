@@ -941,7 +941,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR9u", "BR9v", "BR9w", "BR9x", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -978,6 +978,25 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const hc = b("ann", "place", { id: "sc", hang: "frc", height: 0.45 }), placed = hc.notes?.find((n) => n.placed)?.placed, sw = E("hc")?.motion, sax = sw && qApply(worldT(S(), "hc").q, sw.axis), ownN = qApply(worldT(S(), "sc").q, [1, 0, 0]);
   ok(hc.ok && E("sc").parent?.to === "hc" && sw?.type === "pendulum" && sax.every((v, i) => Math.abs(v - ownN[i]) < 1e-3), "BR8 a hang that re-ties a seat's own hinge brings its swing up about the seat's own x, turned with the seat in the hinge", { sax, ownN, own0 });
   ok(hc.ok && placed && [0, 2].every((i) => Math.abs(worldT(S(), "sc").pos[i] - placed.pos[i]) < 2e-3), "BR9 …and the seat stands where the hang's note says, not off by its old place in the hinge", { at: worldT(S(), "sc").pos, placed });
+  // #45: a hang that re-ties its own hinge refuses to bring a turn up onto an unevenly scaled hinge, as the pivot tool and hinge buttons do (hierarchy.js hingeOps)
+  b("ann", "create", { id: "fru", model: "swing-frame", components: { transform: T([90, 0, 0]) } });
+  b("ann", "batch", { requests: [{ verb: "create", args: { id: "hu", components: { transform: T([90, 2, 6], [0, 0, 0, 1], [2, 1, 1]), hinge: { of: "su" } } } },
+    { verb: "create", args: { id: "su", model: "swing-seat", components: { parent: { to: "hu" }, transform: T([0, -1.6, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } } }] });
+  const hu0 = JSON.stringify(E("hu")), su0 = JSON.stringify(E("su")), hu = b("ann", "place", { id: "su", hang: "fru", height: 0.45 });
+  ok(code(hu) === "shape" && /scaled unevenly/.test(hu.refused?.reason ?? "") && JSON.stringify(E("hu")) === hu0 && JSON.stringify(E("su")) === su0,
+    "BR9u a hang that would bring a seat's swing up onto its own unevenly scaled hinge is refused, and neither moves", { r: hu.refused ?? hu.ok, hu: E("hu")?.motion ?? null });
+  b("ann", "delete", { id: "su", component: "motion" }); const hu2 = b("ann", "place", { id: "su", hang: "fru", height: 0.45 });
+  ok(hu2.ok && E("su").parent?.to === "hu", "BR9v control: with no turn to bring up, the same seat hangs from its unevenly scaled hinge", hu2.refused ?? hu2.ok);
+  // …uneven in z alone, and an opening rather than a swing, are refused the same way
+  const hangUneven = (k, x, scale, comps) => { b("ann", "create", { id: `fr${k}`, model: "swing-frame", components: { transform: T([x, 0, 0]) } });
+    b("ann", "batch", { requests: [{ verb: "create", args: { id: `h${k}`, components: { transform: T([x, 2, 6], [0, 0, 0, 1], scale), hinge: { of: `s${k}` } } } },
+      { verb: "create", args: { id: `s${k}`, model: "swing-seat", components: { parent: { to: `h${k}` }, transform: T([0, -1.6, 0]), ...comps } } }] });
+    const h0 = JSON.stringify(E(`h${k}`)), s0 = JSON.stringify(E(`s${k}`)), r = b("ann", "place", { id: `s${k}`, hang: `fr${k}`, height: 0.45 });
+    return { r: r.refused ?? r.ok, same: JSON.stringify(E(`h${k}`)) === h0 && JSON.stringify(E(`s${k}`)) === s0 }; };
+  const w9 = hangUneven("w", 100, [1, 1, 2], { motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } });
+  ok(w9.r?.code === "shape" && /scaled unevenly/.test(w9.r.reason ?? "") && w9.same, "BR9w …a hinge scaled [1, 1, 2], uneven only in z, is refused the same way", w9);
+  const x9 = hangUneven("x", 110, [2, 1, 1], { openable: { open: false } });
+  ok(x9.r?.code === "shape" && /scaled unevenly/.test(x9.r.reason ?? "") && x9.same, "BR9x …and so is a seat that brings up an opening rather than a swing", x9);
   // #13: a push goes to the thing's own motion first; nothing past its hinge swings
   b("ann", "create", { id: "fr10", model: "swing-frame", components: { transform: T([60, 0, 0]) } });
   b("ann", "create", { id: "s10", model: "swing-seat", place: { hang: "fr10", height: 0.45 } }); const h10 = E("s10").parent.to;
