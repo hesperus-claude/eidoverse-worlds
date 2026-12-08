@@ -1,11 +1,12 @@
 import { THREE, camera, canvas } from '../core.js';
 import { outOfMyView } from '../edit/myview.js';
-import { bagOf, entities, socketsOn } from '../world.js';
+import { bagOf, childrenOf, entities, socketsOn } from '../world.js';
 import { contextMenu, closeContextMenu } from '../edit/fieldpanels.js';
 import { flashHint } from '../ui/ui.js';
 import { xrActive } from '../xr/xrask.js';
 import { nameOf } from '../ui/plainwords.js';
 import { bodyOf } from '../../../shared/components.js';
+import { hingeProblem } from '../../../shared/hinge.js';
 import { physicsApi } from '../thingphysics.js';
 import { actionsOf, useThing } from '../ui/useprompt.js';
 import { trySitOn } from './localbody.js';
@@ -53,14 +54,19 @@ export function pick(clientX, clientY) {
   const targets = [];
   const through = (id) => bagOf(id)?.clickthrough === true;
   const holding = physicsApi.mine().length > 0;
-  const offers = (id) => holding || canGrab(id) || actionsOf(id).length || occupiableOf(id) || physicsApi.mine().includes(id);
-  for (const [id, o] of entities) if (o && !through(id) && offers(id)) targets.push(o);
+  const offers = (id) => canGrab(id) || actionsOf(id).length || occupiableOf(id) || physicsApi.mine().includes(id);
+  for (const [id, o] of entities) if (o && !through(id) && (holding || offers(id))) targets.push(o);
   if (!targets.length) return null;
-  let root = ray.intersectObjects(targets, true).find((h) => h.distance > NEAR && !outOfMyView(h.object))?.object, hit = null;
-  while (root && !(root.userData.entityId && offers(root.userData.entityId))) {
-    if (root.userData.entityId) { if (root.userData.socket) return null; hit ??= root.userData.entityId; }   // a socket answers nothing and passes nothing up, hit first or not (bot review #39)
+  let root = ray.intersectObjects(targets, true).find((h) => h.distance > NEAR && !outOfMyView(h.object))?.object, hit = null, first = null;
+  while (root) {
+    const k = root.userData.entityId;
+    if (k) {
+      if (holding && first !== null && hingeProblem(bagOf, childrenOf, k, true)) { root = null; break; }   // a full hand climbs only through the hit thing's own hinges, as main's door owned its open (R 12-08)
+      if (offers(k)) break;
+      first ??= k; if (root.userData.socket) { root = null; break; } hit ??= k; }   // a socket answers nothing and passes nothing up, hit first or not (bot review #39)
     root = root.parent; }
-  return root ? { id: root.userData.entityId, hit: hit ?? root.userData.entityId } : null;
+  if (root) return { id: root.userData.entityId, hit: hit ?? root.userData.entityId };
+  return holding && first ? { id: first, hit: first } : null;   // a full hand climbs for a real offer first, then puts on what it hit (bot review #17)
 }
 
 const WALK_MAX = 14;

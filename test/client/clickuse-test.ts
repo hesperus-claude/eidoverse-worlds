@@ -15,7 +15,7 @@ const STUBS: Record<string, string> = {
     const L = {}; export const canvas = { style: {}, addEventListener: (k, f) => { (L[k] ??= []).push(f); }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), _fire: (k, e) => { for (const f of L[k] ?? []) f(e); } };
     globalThis.__cu.core = { THREE, camera, canvas };`,
   'edit/myview': `export const outOfMyView = () => false;`,
-  world: `export const entities = new Map(); export const bags = {}; export const bagOf = (id) => bags[id]; export const socketsOn = () => []; globalThis.__cu.world = { entities, bags };`,
+  world: `export const entities = new Map(); export const bags = {}; export const bagOf = (id) => bags[id]; export const socketsOn = () => []; export const childrenOf = (id) => Object.keys(bags).filter((k) => bags[k]?.parent?.to === id); globalThis.__cu.world = { entities, bags };`,
   'edit/fieldpanels': `export const menus = []; export function contextMenu(x, y, items) { menus.push(items); } export function closeContextMenu() {} globalThis.__cu.panels = { menus };`,
   'ui/ui': `export const flashHint = () => {};`,
   'xr/xrask': `export const xrActive = () => false;`,
@@ -95,12 +95,30 @@ check('holding nothing, the crate offers pick up', keys(cu.offersOf('crate')).in
 const cuG = (globalThis as any).__cu;
 const hinge = new THREE.Group(); hinge.position.set(-0.5, 0, -2); hinge.userData.entityId = 'hinge'; scene.add(hinge);
 const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 1.6, 0.1)); leaf.position.set(0.5, 0.8, 0); leaf.userData.entityId = 'leaf'; hinge.add(leaf); hinge.updateMatrixWorld(true);
-world.entities.set('hinge', hinge); world.bags.hinge = { openable: { open: false } };
+world.entities.set('hinge', hinge); world.bags.hinge = { openable: { open: false }, hinge: { of: 'leaf' } };
 world.entities.set('leaf', leaf); world.bags.leaf = { mesh: { shape: 'box', size: [1, 1.6, 0.1] }, parent: { to: 'hinge' } };
 cuG.acts = { hinge: [{ action: 'open', verb: 'open' }] };
 check('a click on a door leaf whose hinge opens picks the hinge', cu.thingAt(50, 50) === 'hinge', cu.thingAt(50, 50));
 cuG.uses = []; click(0); await new Promise((r) => setImmediate(r));
 check('a left-click on that leaf opens the door', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]', JSON.stringify(cuG.uses));
+// bot review #17: holding a crate, the same click still opens the door, as on main where the door owned its open; the crate is not put on the leaf
+tp.held.splice(0, Infinity, 'crate'); cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
+check('holding a crate, a left-click on a door leaf whose hinge opens opens the door and puts nothing down', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]' && !tp.calls.some((c: any[]) => c[0] === 'put'), JSON.stringify([cuG.uses, tp.calls]));
+panels.menus.length = 0; click(2); const hm17 = panels.menus.at(-1)?.map((i: any) => i.k) ?? null;
+check('…and its right-click menu offers to open the door and to put the crate on it', !!hm17 && hm17.includes('use:open') && hm17.includes('puton'), JSON.stringify(hm17));
+// …but only through its own marked hinge: under the same parent unmarked, a full hand puts the crate on the leaf, as main did
+delete world.bags.hinge.hinge; cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
+check('holding a crate, a left-click on a leaf under an unmarked parent that opens puts the crate on the leaf', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate'), JSON.stringify([cuG.uses, tp.calls]));
+world.bags.hinge.hinge = { of: 'leaf' };
+// …and a leaf whose id is escaped ("Front Door"): the page reads it decoded, the hinge's mark holds the stored spelling (cold read r16 F4)
+{ const { enc } = await import('../../shared/protocol/names.js');
+  world.entities.delete('leaf'); leaf.userData.entityId = 'Front Door'; world.entities.set('Front Door', leaf);
+  world.bags['Front Door'] = world.bags.leaf; delete world.bags.leaf; world.bags.hinge.hinge = { of: enc('Front Door') };
+  cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
+  check('holding a crate, a left-click on a leaf with an escaped id ("Front Door") under its marked hinge opens the door', enc('Front Door') !== 'Front Door' && JSON.stringify(cuG.uses) === '[["hinge","open","open"]]' && !tp.calls.some((c: any[]) => c[0] === 'put'), JSON.stringify([enc('Front Door'), cuG.uses, tp.calls]));
+  world.entities.delete('Front Door'); leaf.userData.entityId = 'leaf'; world.entities.set('leaf', leaf);
+  world.bags.leaf = world.bags['Front Door']; delete world.bags['Front Door']; world.bags.hinge.hinge = { of: 'leaf' }; }
+tp.held.splice(0, Infinity);
 // R 12-07 13:11: the offer names the thing that carries the name: the clicked leaf if it has one, else the door it opens
 world.bags.hinge.label = 'hinge'; world.bags.leaf.label = 'door';
 panels.menus.length = 0; click(2);
@@ -123,6 +141,19 @@ check('…and the hinge when the leaf has no name', UPm.usePromptHint() === '<kb
 cuG.acts = { leaf: [{ action: 'open', verb: 'open' }] };
 check('control: a leaf that opens itself is the thing the click picks', cu.thingAt(50, 50) === 'leaf', cu.thingAt(50, 50));
 scene.remove(hinge); world.entities.delete('hinge'); world.entities.delete('leaf'); delete world.bags.hinge; delete world.bags.leaf;
+
+// a full hand climbs only through the hit thing's own hinges (R 12-08: main's door owned its open, and a hinge is that pivot
+// moved up one level): a table inside a room that has a reaction takes the crate, as on main; an empty hand climbs to the room
+const room = new THREE.Group(); room.position.set(0, 0, -2.2); room.userData.entityId = 'room'; scene.add(room);
+const table = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8)); table.position.set(0, 0.4, 0); table.userData.entityId = 'table'; room.add(table); room.updateMatrixWorld(true);
+world.entities.set('room', room); world.bags.room = { reactions: { lights: { kind: 'toggle', component: 'light', field: 'on' } } };
+world.entities.set('table', table); world.bags.table = { mesh: { shape: 'box' }, parent: { to: 'room' } };
+cuG.acts = { room: [{ action: 'lights', verb: 'switch' }] };
+tp.held.splice(0, Infinity, 'crate'); cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
+check('holding a crate, a left-click on a table inside a room that has a reaction puts the crate on the table, as on main', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate'), JSON.stringify([cuG.uses, tp.calls]));
+tp.held.splice(0, Infinity); cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
+check('control: with an empty hand, the same click climbs to the room and uses it', JSON.stringify(cuG.uses) === '[["room","lights","switch"]]', JSON.stringify([cuG.uses, tp.calls]));
+scene.remove(room); world.entities.delete('room'); world.entities.delete('table'); delete world.bags.room; delete world.bags.table;
 
 // a cup sitting in a chair's seat socket offers nothing itself: the click stops at the socket and never sits you in the
 // chair (the authority's use climbs the same way, use.js answererOf; cold read 12-07 #7)
