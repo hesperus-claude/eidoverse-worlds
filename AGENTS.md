@@ -453,7 +453,8 @@ takes its marked hinge along, swing and all; an unmarked parent stays behind.
 A `use` a thing can't answer goes up to the nearest thing above it that can (a
 door leaf with no `open` of its own opens the hinge it hangs under), but never
 past a socket: a cup in a chair's seat is not the chair. A push swings the
-seat's hinge when it has one; otherwise the seat rocks about its own origin.
+seat's hinge when it has one and no motion of its own; otherwise the seat rocks
+about its own origin.
 The seat's lock guards its hinge too. Motion is a **function of time**: every
 client evaluates the closed form at its own `now`, so one entry buys
 minutes of movement with zero traffic.

@@ -11,8 +11,7 @@ import { engage, release } from './keyhints.js';
 import { boxOf } from '../realize/models.js';
 import { foldRecord } from './inspect.js';
 import { editOps, inspectSchema, fieldAt, poseEdits } from '../../../shared/editschema.js';
-import { hingeOps } from '../../../shared/hierarchy.js';
-import { hingeOf } from '../../../shared/hinge.js';
+import { pivotDrop, pivotHinge } from './pivotdrop.js';
 import { state } from '../state.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { gripEditing } from './gripedit.js';
@@ -27,7 +26,7 @@ let lastSent = 0;
 const proxy = new THREE.Object3D(); proxy.name = 'edit-gizmo-pivot';
 let viaProxy = false;
 const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3();
-const loneHinge = (id) => { const w = state.st.entities ?? {}; return hingeOf((k) => w[k], id); };
+const loneHinge = (id) => pivotHinge(state.st.entities ?? {}, id);
 function seatProxy(obj, id) {
   obj.updateWorldMatrix(true, false);
   obj.matrixWorld.decompose(_pp, _pq, _ps);
@@ -117,9 +116,8 @@ function endPivotDrag() {
   if (box) { const s = obj.getWorldScale(new THREE.Vector3()); let best = null;
     for (const [name, h] of hotspots(box)) { const d = Math.hypot(...h.map((v, i) => (v - p[i]) * [s.x, s.y, s.z][i])); if (d < 0.15 && (!best || d < best.d)) best = { name, h, d }; }
     if (best) { p = best.h.map((v) => Math.round(v * 1e4) / 1e4); snapped = best.name; } }
-  const r = !loneHinge(id) && p.every((v) => v === 0) ? null : hingeOps(state.st.entities ?? {}, id, p);
+  const { r, said } = pivotDrop(state.st.entities ?? {}, id, p);
   if (r && !r.errors.length) Edits.sendOps(r.ops, { what: `hinge of ${id}`, expect: false });
-  const said = !r ? 'that is its own origin: it already turns about it' : r.errors.length ? r.errors[0] : r.hinge === '$hinge' ? 'hinge made: it turns about this point now' : 'hinge moved: the thing stays where it is';
   import('../ui/ui.js').then((m) => m.flashHint(snapped && r && !r.errors.length ? m.html`${said} (<b>${snapped}</b>)` : said, 2200));
   bus.emit('pivot-set', { id, pos: p, snapped, hinge: r?.hinge ?? null });
 }

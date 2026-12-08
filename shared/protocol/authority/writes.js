@@ -24,7 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
-import { hingeOf, hingeWrites } from "../../hinge.js";
+import { hingeIn, hingeWrites } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -426,7 +426,7 @@ function buildPlace(ctx, a) {
       .filter((b) => pos[0] >= b.min[0] - 1e-6 && pos[0] <= b.max[0] + 1e-6 && pos[2] >= b.min[2] - 1e-6 && pos[2] <= b.max[2] + 1e-6 && b.min[1] >= pos[1] + S[1] - 1e-6)
       .reduce((best, b) => (best === null || b.min[1] < best ? b.min[1] : best), null) : null;
   const hp = e.c.parent?.to, H0 = hp ? st.entities[hp] : null;
-  const ownHinge = hingeOf((k) => st.entities[k]?.c, a.id);
+  const ownHinge = hingeIn(st, a.id);
   // a thing under its hinge (marked hinge {of}: hinge.js hingeOf, never a guess) moves with it: the hinge goes where the
   // thing goes, keeping the thing's place and turn inside it (to the tie a hang finds, else where it sits from the thing),
   // so its swing and opening travel with it. An unmarked parent is left, as main's place always did

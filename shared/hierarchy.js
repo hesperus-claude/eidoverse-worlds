@@ -6,7 +6,7 @@ import { socketQ, lightOf, isMeshBag } from './components.js';
 import { socketRole } from './sockbody.js';
 import { r3, r9 } from './protocol/round.js';
 import { modelWord } from './eido.js';
-import { hingeOf, hingeSplit, hingeWrites } from './hinge.js';
+import { hingeInView, hingeSplit, hingeWrites } from './hinge.js';
 
 const upright = (q) => Math.abs(q[0]) < 1e-9 && Math.abs(q[2]) < 1e-9;
 
@@ -181,7 +181,7 @@ export function hingeOps(world, id, p) {
   const tf = (pos, qq, sc) => ({ pos: pos.map(r9), q: qq.map(r9), scale: sc.map(r9) });
   const to = ent.parent?.to ?? null, H = to ? world[to] : null;
   const thingOps = (w) => Object.entries(w.thing).map(([k, v]) => (v === null ? OP.unset(id, k) : OP.set(id, k, v)));
-  if (H && hingeOf((k) => world[k], id) === to) {
+  if (H && hingeInView(world, id) === to) {
     const d = qRotate(q, p.map((v, i) => v * s[i])).map((v, i) => v + L.pos[i]);
     const HL = localOf(H, world), hq = HL.q ?? qFromYaw(HL.yaw), hs = scale3(HL.scale);
     const hp = qRotate(hq, d.map((v, i) => v * hs[i])).map((v, i) => r3(v + HL.pos[i]));

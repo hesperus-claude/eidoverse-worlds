@@ -6,6 +6,7 @@ import { UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
 import { clone, createOps, delOp, setOp } from "./storage.js";
 import { descendants, worldT } from "./math.js";
+import { hingeIn } from "../../hinge.js";
 import { creatorOf } from "./rights.js";
 const guess = (...a) => UP.guess(...a);
 const mint = (...a) => UP.mint(...a);
@@ -155,7 +156,10 @@ function buildCreateFrom(ctx, a) {
 function buildDuplicate(ctx, a) {
   const st = ctx.st, src = a.from;
   if (src === "@world" || !st.entities[src]) refuse("not-found", `no thing called '${src}' to copy`, "from takes a blueprint hash (sha256:…) or the id of a thing here", { didYouMean: guess(String(src), Object.keys(st.entities)) });
-  const all = [src, ...descendants(st, src)];
+  // a thing under its hinge is copied with its hinge, as Godot duplicates a subtree and Resonite an object root: the copy
+  // turns about a hinge of its own, never as a second child under the original's (its mark's `of` rebinds below)
+  const hinge = hingeIn(st, src), root = hinge ?? src;
+  const all = [root, ...descendants(st, root)];
   const sc = st.entities[src].c;
   const id = a.id ?? mint(st);
   if (!isEntityId(id) || id === "@world") refuse("shape", `'${id}' isn't an id you can make`, "§3.1: a–z, 0–9 and '-', up to 64; or leave id out");
@@ -167,10 +171,10 @@ function buildDuplicate(ctx, a) {
     for (const k of Object.keys(orig)) if (orig[k] === REDACTED) delete c[k];
     if (c.parent && typeof c.parent.to === "string") c.parent = { ...c.parent, to: ids.get(c.parent.to) ?? c.parent.to };
     rebindAll(c, (x, at) => { if (ids.has(x)) return ids.get(x); keptLinks.push({ from: `${ids.get(sid)}.${at}`, to: x, why: `${x} wasn't copied` }); return x; });
-    if (sid === src) { const t = { ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) };
+    if (sid === root) { const t = { ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) };
       c.transform = resolve(ctx, id, "transform", a.at ?? { pos: [t.pos[0] + 0.5, t.pos[1], t.pos[2]] }, t); }
     ops.push(...createOps(ids.get(sid), c)); ctx.refs.add(ids.get(sid)); }
-  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
+  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `${src} turns about ${hinge}, so the copy has its own hinge, ${ids.get(hinge)}` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
   return ops;
 }
 

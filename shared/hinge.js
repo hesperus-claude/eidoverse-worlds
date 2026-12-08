@@ -1,5 +1,6 @@
 import { qRotate, qConj } from './rot.js';
 import { AXES } from './axes.js';
+import { dec } from './protocol/names.js';
 
 const isBag = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const vec3 = (v, d) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v : d);
@@ -31,13 +32,32 @@ export function hingeTurners(c) {
   return { up, reactions };
 }
 
-/** The thing's hinge: its parent, when that parent is marked as the hinge of this very thing (hinge {of}), else null. The
- *  one rule every reader uses (place carries it, a push swings it, the pivot tool moves it, a lock guards it); an unmarked
- *  parent is never guessed to be one. `bagOf(id)`: a thing's components (the authority's c, or a view's record). */
-export function hingeOf(bagOf, id) {
-  const p = bagOf(id)?.parent?.to; if (typeof p !== 'string') return null;
-  const h = bagOf(p)?.hinge; return isBag(h) && h.of === id ? p : null;
+/** Why the thing `hid` can't be a hinge as it stands (its hinge {of} mark), or null: a hinge is an empty (no model,
+ *  mesh, socket or structure) whose only child is the thing its mark names. `bagOf(id)`: a thing's components (the
+ *  authority's c, or a view's record); `ids`: every id there is (its children are counted). */
+export function hingeProblem(bagOf, ids, hid) {
+  const c = bagOf(hid), of = c?.hinge?.of;
+  if (!isBag(c?.hinge) || typeof of !== 'string') return `${hid}'s hinge mark names no thing ({of: <its child's id>})`;
+  for (const k of ['model', 'mesh', 'socket', 'structure']) if (c[k] != null) return `${hid} has a ${k}: a hinge is an empty (a point the thing turns about), not a thing of its own`;
+  const kids = []; for (const k of ids) if (bagOf(k)?.parent?.to === hid) kids.push(k);
+  const named = (k) => k === of || (dec(of) ?? of) === k;
+  if (!kids.some(named)) return `${of} doesn't hang under ${hid}: a hinge is the parent of the thing it turns`;
+  if (kids.length > 1) return `${hid} holds ${kids.length} things: a hinge holds only the thing it turns (${kids.filter((k) => !named(k)).slice(0, 3).join(', ')} would go along)`;
+  return null;
 }
+
+/** The thing's hinge: its parent, when that parent is a sound hinge of this very thing (hinge {of}, hingeProblem: an
+ *  empty whose only child it is), else null. The one rule every reader uses (place carries it, a push swings it, the
+ *  pivot tool moves it, a lock guards it); an unmarked parent is never guessed to be one, and a mark that no longer
+ *  holds (a second child came, the thing left) counts for nothing. The mark's id may be escaped (a view's records). */
+export function hingeOf(bagOf, id, ids) {
+  // a sound mark on the parent names its only child, and `id` is a child of it: so it names `id`
+  const p = bagOf(id)?.parent?.to; if (typeof p !== 'string') return null;
+  return hingeProblem(bagOf, ids, p) ? null : p;
+}
+/** hingeOf on the authority's state, and on a view's records ({id: record}). */
+export const hingeIn = (st, id) => hingeOf((k) => st.entities[k]?.c, id, Object.keys(st.entities));
+export const hingeInView = (world, id) => hingeOf((k) => world?.[k], id, Object.keys(world ?? {}));
 
 const fine = (v) => +v.toPrecision(12) + 0;
 const clone = (v) => JSON.parse(JSON.stringify(v));

@@ -269,7 +269,8 @@ lives in whatever reads it — a renderer, the authority's checks, a script.
   `registry-pin.json` beside this document (the field's `docs` and `units`): that pin
   is a component's meaning, and an authority answers `schema {component?}` with the same. Among them: `transform
   {pos, q, scale}`, `model` (a library path, stored as written; `model-hash`
-  `sha256:<64 hex>` beside it when the server knows the bytes), `label`, `description`, `parent {to}`,
+  `sha256:<64 hex>` beside it when the server knows the bytes), `label`, `description`, `parent {to}`, `hinge {of}` (on an
+  empty whose only child is `of`: the point that child turns about; §9.2),
   `light`, `mesh`, `motion` (a whole thing's; `motion:<slot> {node, …}` moves one node of its model: `node` is the node's name as the model file spells it, any characters, DATA and never part of a key; `<slot>` is a short local tag, and readers find the part by `node`), `socket {name, part?, accepts?, radius?}` (an attach point: a
   child entity of the thing it is on, carrying `parent {to: <host>}`), `station {action, anim, anchor,
   exit?, leaveBy?, who?}` (what a person's body does at that socket, on the same entity; `anim`, like
@@ -896,8 +897,10 @@ refuses the whole batch with that child's code and its index (`index`), never bu
 - the stamped asker (and, later, the grant it cites);
 - the components the writes change, with old and new values (deleting a
   component counts as changing it);
-- locks on the thing and its ancestors, and the target body's consent for
-  any act that names a body;
+- locks on the thing and its ancestors (and, on a sound hinge, the lock of
+  the thing it is the hinge of; a write of a `hinge` mark is an edit of the
+  thing it names, before and after), and the target body's consent for any act
+  that names a body;
 - where the change lands (bounds, solids, reach);
 - sanity: finite, bounded values, checked against the component's schema
   (an unknown field is refused with a "did you mean");
@@ -1045,7 +1048,12 @@ placed on top are open too. A lock binds authoring, not motion. A lock's
 strength is the rank its setter holds **now**, read from the log when it is
 checked: anyone at that rank or above who may delete the `lock` component may
 lift it, re-set it, or send a request with `throughLock: true` (the log
-records only the edit); anyone lower is refused. A setter who is demoted takes
+records only the edit); anyone lower is refused. A thing's lock also binds its
+hinge (an empty marked `hinge {of: <the thing>}` whose only child is that
+thing): moving or changing the hinge moves the thing, so it is guarded as the
+thing is. Only the hinge itself: anything else above the thing is bound by its
+own lock alone. Setting or deleting a `hinge` mark that names a locked thing,
+before the write or after it, is an edit of that thing. A setter who is demoted takes
 their locks' strength down with them; a lock whose setter is unknown is
 builder strength. In a world with no owner every lock is member strength
 (nobody is above builder there, §7 "Roles"), so no lock outlasts the reach of anyone who may build. It is a soft barrier, not ownership: clients ask before
