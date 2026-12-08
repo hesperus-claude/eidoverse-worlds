@@ -87,7 +87,7 @@ function activate(w, id, name, ev) {
   if (res.says.length && muteOf(w, sp.sponsor, "chat")) return mark("muted", `its sponsor ${said(sp.sponsor)} is muted in this world's chat; nothing ran`);
   for (const b of res.bodies) if (!(v.scope?.bodies ?? []).includes(b.kind)) return mark("scope", `${key} doesn't declare bodies: ['${b.kind}']`);
   const aimed = uses.map((u) => ({ ...u, id: answererOf(st, u.id, u.action) }));
-  for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark("scope", `${key} on ${id} may use only ${cap.ids.join(", ") || "nothing"}, not ${u.id}${u.id !== uses[i].id ? ` (${uses[i].id} can't answer '${u.action ?? "use"}', so the use goes up to ${u.id})` : ""}`);
+  for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark("scope", `${key} on ${id} may use only ${cap.ids.join(", ") || "nothing"}, not ${u.id}${u.id !== uses[i].id ? `. ${uses[i].id} can't answer '${u.action ?? "use"}', so the use goes up to ${u.id}.` : ""}`);
   { const why = overBudget(st, B, cfg, key, sp.sponsor, 1 + (ops.length ? 1 : 0) + res.says.length + uses.length); if (why) return mark("budget", why); }
   let plan = null;
   if (ops.length) try { plan = admit(w, st, { actor: `script:${id}`, cap }, ops); } catch (e) { if (!(e instanceof Refusal)) throw e; return mark(e.code, e.reason); }

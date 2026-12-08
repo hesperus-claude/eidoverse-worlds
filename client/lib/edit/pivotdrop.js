@@ -9,6 +9,8 @@ export const pivotHinge = (world, id) => hingeInView(world, id);
  *  and the line the tool says. Its own origin is no change for a thing with no hinge; with one, it moves the hinge there. */
 export function pivotDrop(world, id, p) {
   const r = !pivotHinge(world, id) && p.every((v) => v === 0) ? null : hingeOps(world, id, p);
-  const said = !r ? 'that is its own origin: it already turns about it' : r.errors.length ? r.errors[0] : r.hinge === '$hinge' ? 'hinge made: it turns about this point now' : 'hinge moved: what turns it went along, and the thing stays where it is';
+  const said = !r ? "The handle is at the thing's own origin. The thing already turns about its origin, so the pivot tool changed nothing."
+    : r.errors.length ? r.errors[0] : r.hinge === '$hinge' ? 'The pivot tool made a hinge at this point, so the thing now turns about it.'
+    : 'The pivot tool moved the hinge to this point. The swing or opening moved with the hinge, and the thing stayed where it is.';
   return { r, said };
 }

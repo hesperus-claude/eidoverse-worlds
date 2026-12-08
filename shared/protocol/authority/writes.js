@@ -453,11 +453,11 @@ function buildPlace(ctx, a) {
       // which is where the new hinge stands (hinge.js reframeMotion)
       const T = ownHinge ? null : ops.find((o) => o.op === "set" && o.id === hinge && o.comp === "transform").value;
       const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T);
-      if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang}: ${hw.why}`, `take its motion off first (delete {id: '${a.id}', component: 'motion'}), hang it, then give it back`);
+      if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. ${hw.why}`, `To keep its motion, delete it first ({id: '${a.id}', component: 'motion'}), hang ${a.id}, and then set the motion again.`);
       for (const [k, v] of Object.entries(hw.hinge)) ops.push(setOp(hinge, k, v));
       for (const [k, v] of Object.entries(hw.thing)) ops.push(v === null ? delOp(a.id, k) : setOp(a.id, k, v));
-      ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `it swings from the underside of ${a.hang} right above it: ${hinge} is there, and ${a.id} hangs under it; a swing (motion {type: 'pendulum'}) goes on ${hinge}` } });
-    } else ctx.notes.push({ id: a.id, hinge: { id: hinge, why: `${a.id} hangs alone under ${hinge}, so ${hinge} moved with it, and what turns it (a swing, an opening) went along` } });
+      ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `${a.id} hangs from the underside of ${a.hang}, under a hinge named ${hinge}. A pendulum motion on ${hinge} makes ${a.id} swing.` } });
+    } else ctx.notes.push({ id: a.id, hinge: { id: hinge, why: `The hinge ${hinge} moved with ${a.id}, because ${a.id} hangs under it.` } });
   }
   ctx.notes.push({ id: a.id, placed: { pos: wt.pos, restsAt: r3(restsAt), ...(a.lying ? { lying: true } : {}), yawDeg: r3(yaw * 180 / Math.PI), on: support, ridesWith: a.attach && support !== "ground" ? support : null }, ...(relaxed.length ? { relaxed } : {}) });
   ctx.refs.add(a.id);

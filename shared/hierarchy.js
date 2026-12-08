@@ -152,7 +152,7 @@ export function treeRows(world, { collapsed = new Set(), matches = null, extra =
 export function parentOps(world, id, to) {
   const errors = [];
   const ent = world?.[id];
-  if (!ent) return { ops: [], errors: [`${id} is not in the world`] };
+  if (!ent) return { ops: [], errors: [`There is no thing called ${id} in this world.`] };
   to = to == null || to === '' ? null : String(to);
   const was = ent.parent?.to ?? null;
   if (to === was) return { ops: [], errors: [to ? `${id} is already under ${to}` : `${id} already has no parent`] };
@@ -175,8 +175,8 @@ export function parentOps(world, id, to) {
  *  id, or '$hinge' for a new one (the reply's ids map names it). */
 export function hingeOps(world, id, p) {
   const ent = world?.[id];
-  if (!ent) return { ops: [], errors: [`${id} is not in the world`] };
-  if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) return { ops: [], errors: ['the point is [x, y, z] in its own frame'] };
+  if (!ent) return { ops: [], errors: [`There is no thing called ${id} in this world.`] };
+  if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) return { ops: [], errors: ["The point must be [x, y, z] in the thing's own frame."] };
   const L = localOf(ent, world), q = L.q ?? qFromYaw(L.yaw), s = scale3(L.scale);
   const tf = (pos, qq, sc) => ({ pos: pos.map(r9), q: qq.map(r9), scale: sc.map(r9) });
   const to = ent.parent?.to ?? null, H = to ? world[to] : null;
@@ -187,13 +187,13 @@ export function hingeOps(world, id, p) {
     const hp = qRotate(hq, d.map((v, i) => v * hs[i])).map((v, i) => r3(v + HL.pos[i]));
     const dr = qRotate(conj(hq), hp.map((v, i) => v - HL.pos[i])).map((v, i) => v / (hs[i] || 1));
     const w = hingeWrites(ent, H, { pos: dr, q: [0, 0, 0, 1] }, q);
-    if (w.why) return { ops: [], errors: [`${id} can't turn about that point where it stands: ${w.why}`] };
+    if (w.why) return { ops: [], errors: [`${id} can't get a hinge at that point. ${w.why}`] };
     return { ops: [OP.batch([OP.set(to, 'transform', tf(hp, hq, hs)), OP.set(id, 'transform', tf(L.pos.map((v, i) => r3(v - dr[i])), q, s)),
       ...Object.entries(w.hinge).map(([k, v]) => OP.set(to, k, v)), ...thingOps(w)])], errors: [], hinge: to };
   }
   const { hinge, leaf } = hingeSplit({ pos: L.pos, q, scale: s }, p, r3);
   const w = hingeWrites(ent, null, { pos: hinge.pos, q: hinge.q });
-  if (w.why) return { ops: [], errors: [`${id} can't turn about that point where it stands: ${w.why}`] };
+  if (w.why) return { ops: [], errors: [`${id} can't get a hinge at that point. ${w.why}`] };
   const comps = { label: 'hinge', hinge: { of: enc(id) }, ...(to ? { parent: { to: enc(to) } } : {}), ...w.hinge };
   const ops = [OP.create('$hinge', { transform: tf(hinge.pos, hinge.q, hinge.scale), components: comps }), OP.set(id, 'parent', { to: '$hinge' }), OP.set(id, 'transform', tf(leaf.pos, leaf.q, leaf.scale)), ...thingOps(w)];
   return { ops: [OP.batch(ops)], errors: [], hinge: '$hinge' };

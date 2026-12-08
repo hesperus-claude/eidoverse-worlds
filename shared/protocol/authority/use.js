@@ -235,7 +235,7 @@ function worldHears(w, id, action, by, act, args, held, ran) {
  *  and only inside the script's scope `ids` (scriptrun.js checked the same climb before it ran). */
 function scriptUse(w, sid, sponsor, cause, u, ids) {
   const to = answererOf(w.state(), u.id, u.action);
-  if (ids && !ids.includes(to)) return { id: to, action: u.action, status: "refused", code: "scope", why: `script:${sid} may use only ${ids.join(", ") || "nothing"}, not ${to} (where '${u.action ?? "use"}' on ${u.id} goes)` };
+  if (ids && !ids.includes(to)) return { id: to, action: u.action, status: "refused", code: "scope", why: `script:${sid} may use only ${ids.join(", ") || "nothing"}, not ${to}. A use of '${u.action ?? "use"}' on ${u.id} goes up to ${to}.` };
   u = { ...u, id: to };
   const actor = `script:${sid}`, req = { id: u.id, action: u.action, ...(u.args !== undefined ? { args: u.args } : {}) }, out = { id: u.id, action: u.action };
   try {

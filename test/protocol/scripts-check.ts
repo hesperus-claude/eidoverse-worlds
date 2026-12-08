@@ -1092,7 +1092,7 @@ console.log(JSON.stringify({ platform: process.platform, available: SANDBOX.avai
       s.call("bob", "set", { id: "lever", component: "reactions", value: { pull: { kind: "script", script: "pull" } } }); const n0 = s.entries().length;
       const r = useSteady(s, "vic", { id: "lever", action: "pull" });
       return { r: st(s, r), why: r.script?.why, open: comp(s, "gate", "openable")?.open ?? null, scripted: s.entries().slice(n0).filter((e: any) => isScriptActor(e.actor)).length }; },
-    good: (o) => o.r === "refused scope" && /not gate \(panel can't answer 'open'/.test(o.why ?? "") && o.open === false && o.scripted === 0 },
+    good: (o) => o.r === "refused scope" && /not gate\. panel can't answer 'open', so the use goes up to gate\./.test(o.why ?? "") && o.open === false && o.scripted === 0 },
   { id: "W6", what: "…and with the gate in its scope the same script's use of the panel opens the gate (the climb a person's use makes), logged as a use of the gate", run(s) { cast(s);
       s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
       s.call("bob", "set", { id: "gate", component: "reactions", value: { open: { kind: "toggle", component: "openable", field: "open" } } });

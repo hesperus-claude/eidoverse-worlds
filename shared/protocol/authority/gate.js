@@ -140,8 +140,8 @@ function lockCheck(w, st, who, role, k, op, at) {
   const mayUnlock = !who.cap && !miss && !below;
   if (CTX.through && mayUnlock) return;
   const by = lastSetterOf(w, k, "lock"); const whose = by && !by.deleted ? ` (locked by ${said(by.by)} at ${by.seq})` : "";
-  const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change` : op.comp === "hinge" ? `a hinge mark is an edit of the thing it names, and ${k} is locked${whose}, so ${at} can't change`
-    : st.entities[op.id]?.c.hinge?.of === k ? `${op.id} is the hinge of ${k}, which is locked${whose}, so ${at} can't change`
+  const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change` : op.comp === "hinge" ? `${op.id}'s hinge mark names ${k}, and ${k} is locked${whose}. Changing that mark counts as an edit of ${k}, so ${at} can't change.`
+    : st.entities[op.id]?.c.hinge?.of === k ? `${op.id} is the hinge of ${k}. ${k} is locked${whose}, so ${at} can't change.`
     : `${op.id} is attached to ${k}, which is locked${whose}, so ${at} can't change`;
   const fix = CTX.through && who.cap ? `only your own edits can go through a lock, not a handler, a held thing or a script acting for you. To lift the lock, ask someone who may unlock it; the request: delete {id: '${k}', component: 'lock'}`
     : below ? `this lock can be lifted by ${lockWord(strength, wcOf(st))}, and you are ${role}. To unlock it, ask someone at that rank or above who may edit the thing; the request: delete {id: '${k}', component: 'lock'}`

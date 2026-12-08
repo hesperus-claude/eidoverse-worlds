@@ -50,10 +50,11 @@ const sayOf = (st, c) => { const lines = saysOf(c, { nameOf: (x) => (st.entities
 const staleHinges = (st, ids) => ids.flatMap((id) => { const c = st.entities[id]?.c; if (!c || c.hinge === undefined) return [];
   const why = hingeProblem((k) => st.entities[k]?.c, (p) => kidsMap(st).get(p) ?? [], id); if (!why) return [];
   const of = c.hinge?.of, guarded = !!hingeGuard((x) => st.entities[x]?.c, id, lockedC);
-  return [{ id, kind: "stale-hinge", why: `${why}, so nothing reads it as a hinge (place, push, the pivot tool)${guarded ? `; ${of} still hangs under it and is locked, so ${of}'s lock still guards it` : ""}`, fix: `put ${typeof c.hinge?.of === "string" ? c.hinge.of : "its thing"} back under ${id} alone (it turns about ${id} again), or remove the mark: delete {id: '${id}', component: 'hinge'}` }]; });
+  return [{ id, kind: "stale-hinge", why: `${why} So place, push and the pivot tool all ignore the mark.${guarded ? ` ${of} still hangs under ${id} and is locked, so its lock still guards ${id}.` : ""}`,
+    fix: `To make ${id} a hinge again, put ${typeof of === "string" ? of : "its thing"} back under it alone. Or remove the mark: delete {id: '${id}', component: 'hinge'}.` }]; });
 const stalePivots = (st, ids) => ids.filter((id) => { const p = st.entities[id]?.c.pivot; return p && typeof p === "object" && !Array.isArray(p); })
-  .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot, why: `${id} keeps a pivot from before the pivot component went; nothing reads it, so ${id} turns and swings about its own origin`,
-    fix: `to turn it about that point, put it under a hinge there: the inspector's hinge buttons or the pivot tool (P) do it where it stands, and place {id: '${id}', hang: <what it hangs from>} does it for a swing; each drops the old pivot` }));
+  .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot, why: `${id} has a pivot left from an older world. The pivot component is gone and nothing reads it, so ${id} turns and swings about its own origin.`,
+    fix: `To turn ${id} about its old pivot point, give it a hinge at that point with the hinge buttons or the pivot tool (P). To make it swing from a frame, hang it from that frame: place {id: '${id}', hang: <frame>}. Either way removes the old pivot.` }));
 
 const READ_VERBS = {
   help(w, actor, a) {

@@ -49,12 +49,12 @@ export function hingeGuard(bagOf, hid, locked) {
  *  costs no scan). */
 export function hingeProblem(bagOf, kidsOf, hid, decoded = false) {
   const c = bagOf(hid), of = c?.hinge?.of;
-  if (!isBag(c?.hinge) || typeof of !== 'string') return `${hid}'s hinge mark names no thing ({of: <its child's id>})`;
-  for (const k of HINGE_NOT_EMPTY) if (c[k] != null) return `${hid} has a ${k}: a hinge is an empty (a point the thing turns about), not a thing of its own`;
+  if (!isBag(c?.hinge) || typeof of !== 'string') return `${hid} has a hinge mark that names no thing.`;
+  for (const k of HINGE_NOT_EMPTY) if (c[k] != null) return `${hid} is marked as the hinge of ${of}, but ${hid} has a ${k}, and a hinge must be an empty.`;
   const kids = [...kidsOf(hid)];
   const named = (k) => (decoded ? enc(k) === of : k === of);
-  if (!kids.some(named)) return `${of} doesn't hang under ${hid}: a hinge is the parent of the thing it turns`;
-  if (kids.length > 1) return `${hid} holds ${kids.length} things: a hinge holds only the thing it turns (${kids.filter((k) => !named(k)).slice(0, 3).join(', ')} would go along)`;
+  if (!kids.some(named)) return `${hid} is marked as the hinge of ${of}, but ${of} doesn't hang under it.`;
+  if (kids.length > 1) return `${hid} is marked as the hinge of ${of}, but it holds ${kids.length} things, and a hinge holds only the thing it turns.`;
   return null;
 }
 
@@ -90,7 +90,7 @@ export function reframeMotion(m, T) {
   const pt = (p) => qRotate(iq, [0, 1, 2].map((i) => p[i] - pos[i])).map(fine);
   const upright = Math.abs(q[0]) < 1e-9 && Math.abs(q[2]) < 1e-9, heading = 2 * Math.atan2(q[1], q[3]);
   const turns = m.type === 'orbit' || (m.type === 'path' && m.face !== false);
-  if (turns && !upright) return { why: `its ${m.type} ${m.type === 'orbit' ? 'circles' : 'faces its way'} level in its parent's frame, and the new parent is tilted, so it would tilt with it` };
+  if (turns && !upright) return { why: m.type === 'orbit' ? "Its orbit lies flat in its parent's frame, and under a tilted hinge the orbit would tilt as well." : "Its path faces the way it goes in its parent's frame, and under a tilted hinge that facing would tilt as well." };
   const out = { ...m };
   if (m.type === 'orbit') { if (Array.isArray(m.center) && m.center.length === 3 && m.center.every(Number.isFinite)) out.center = pt(m.center);
     if (Math.abs(heading) > 1e-12) out.phase = fine((m.phase ?? 0) - heading); }
@@ -109,7 +109,7 @@ export function reframeMotion(m, T) {
  *  about the same line. {hinge, thing}, or {why} (reframeMotion's). */
 export function hingeWrites(c, hc = null, T = null, turn = null) {
   const { up, reactions } = hingeTurners(c), hinge = {}, thing = {};
-  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { why: `its hinge already has its own ${k}; take one of them off first (delete {component: '${k}'} on the hinge or on the thing)` };
+  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. Delete one of them first.` };
   for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = clone(v); thing[k] = null; }
   if (Array.isArray(turn) && turn.length === 4 && (Math.abs(turn[0]) > 1e-12 || Math.abs(turn[1]) > 1e-12 || Math.abs(turn[2]) > 1e-12)) {
     const axis = (v, d) => qRotate(turn, Array.isArray(v) && v.length === 3 ? v : typeof v === 'string' && AXES[v.toLowerCase()] ? AXES[v.toLowerCase()] : d).map(fine);

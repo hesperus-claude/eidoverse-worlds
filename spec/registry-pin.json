@@ -180,7 +180,7 @@
    "of"
   ],
   "docs": {
-   "of": "the thing it is the hinge of: its only child, which turns about this empty's origin"
+   "of": "The id of the thing this empty is the hinge of. The thing hangs under the empty and turns about the empty's origin."
   },
   "on": "thing"
  },

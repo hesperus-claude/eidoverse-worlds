@@ -908,7 +908,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
   const r16 = hingeOps(own16, "d6", [0, 0, 0]);
   const own16m = { g7: { pos: [0, 0, 0], hinge: { of: "d7" }, motion: { type: "spin", degPerSec: 10 } }, d7: { model: "x.glb", pos: [0, 0, 0], parent: { to: "g7", offset: [0.5, 0, 0] }, motion: { type: "pendulum", amp: 0.2 } } };
   const r16m = hingeOps(own16m, "d7", [0, 0, 0]);
-  ok(r16.errors.length === 1 && /already has its own openable/.test(r16.errors[0]) && !r16.ops.length && r16m.errors.length === 1 && /already has its own motion/.test(r16m.errors[0]), "PV16 a thing whose hinge already opens (or moves) by its own openable (or motion) isn't hinged again over it: the tool says so and writes nothing (nothing is overwritten)", r16);
+  ok(r16.errors.length === 1 && /already have an openable, but a hinge can hold only one/.test(r16.errors[0]) && !r16.ops.length && r16m.errors.length === 1 && /already have a motion, but a hinge can hold only one/.test(r16m.errors[0]), "PV16 a thing whose hinge already opens (or moves) by its own openable (or motion) isn't hinged again over it: the tool says so and writes nothing (nothing is overwritten)", r16);
   ok(JSON.stringify(Object.keys(rx15 ?? {}).sort()) === '["open","push"]', "PV15 …and an empty that already answers something keeps its own reactions beside the push that comes up with the swing", rx15);
   // only what turns it about its origin goes up: a slide stays on the door, and so does a part's motion
   const slid = { sd: { model: "x.glb", pos: [0, 0, 0], openable: { open: false, slide: [0.9, 0, 0] }, motion: { type: "spin", part: "fan", degPerSec: 30 } } };
@@ -918,7 +918,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
   // the pivot tool's handle starts on the hinge, and a drop at the thing's own origin moves that hinge there; a thing with no hinge stays put (client/lib/edit/pivotdrop.js)
   const { pivotHinge, pivotDrop } = await import("../../client/lib/edit/pivotdrop.js");
   const d17 = pivotDrop(hinged, "g", [0, 0, 0]), n17 = pivotDrop({ g: { model: "x.glb", pos: [1, 0, 1] } }, "g", [0, 0, 0]);
-  ok(pivotHinge(hinged, "g") === "hh" && d17.r?.hinge === "hh" && !d17.r.errors.length && n17.r === null && /its own origin/.test(n17.said),
+  ok(pivotHinge(hinged, "g") === "hh" && d17.r?.hinge === "hh" && !d17.r.errors.length && n17.r === null && /own origin/.test(n17.said),
     "PV17 the pivot tool's handle sits on a thing's hinge, and dropping it on the thing's own origin moves the hinge there; with no hinge that drop changes nothing", { d17, n17 });
   // a mark naming an escaped id (a long or unusual name) is read in the view, where ids come decoded (cold read round 3, #4)
   { const { enc } = await import("../../shared/protocol/names.js"); const { hingeInView } = await import("../../shared/hinge.js");
@@ -1020,7 +1020,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   const os = hw("ann", "place", { id: "oseat", hang: "frame2", height: 0.45, along: 0.6 }), oh = W().entities.oseat?.c.parent?.to;
   const mvh = lh ? hw("ann", "set", { id: lh, component: "transform", value: { pos: [0, 3, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } }) : null;
   const swh = lh ? hw("ann", "set", { id: lh, component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.3 } }) : null;
-  ok(lk.ok && lh && W().entities[lh]?.c.hinge?.of === "lseat" && W().entities[lh]?.c.lock === undefined && code(mvh) === "locked" && /hinge of lseat, which is locked/.test(mvh?.refused?.reason ?? "") && code(swh) === "locked"
+  ok(lk.ok && lh && W().entities[lh]?.c.hinge?.of === "lseat" && W().entities[lh]?.c.lock === undefined && code(mvh) === "locked" && /lseat-hinge is the hinge of lseat\. lseat is locked/.test(mvh?.refused?.reason ?? "") && code(swh) === "locked"
     && os.ok && oh && oh !== lh && W().entities.oseat.c.pivot === undefined,
     "HG6 a locked seat's lock guards its hinge: moving the hinge or giving it a swing is refused, naming the seat (the hinge holds no lock of its own to lift); hanging a seat an older world left a pivot on drops the pivot", { lk: lk.refused ?? lk.ok, lh: lh && W().entities[lh]?.c, mvh: mvh?.refused ?? mvh?.ok, swh: swh?.refused ?? swh?.ok, os: os.refused ?? os.ok, oseat: W().entities.oseat?.c });
   // a hang reads its own motion as a plain place onto the frame would (Godot's reparent and three's attach() don't rewrite
@@ -1082,7 +1082,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   hw("ann", "create", { id: "kid12", model: "crate", components: { parent: { to: "e12" }, transform: { pos: [0, -1, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   const n12 = hw("bob", "set", { id: "e12", component: "hinge", value: { of: "tbl12" } }), p12 = hw("bob", "place", { id: "cup12", at: [99, 5] });
   const lt12 = hw("ann", "lint", {}).warnings?.filter((x) => x.kind === "stale-hinge") ?? [], w12 = (id) => lt12.find((x) => x.id === id);
-  ok(onTable && m12.ok && mvT.ok && ltT && !/lock still guards/.test(ltT.why) && n12.ok && p12.ok && JSON.stringify(W().entities.tbl12.c.transform) === t12 && /has a model/.test(w12("tbl12")?.why ?? "") && /doesn't hang under e12/.test(w12("e12")?.why ?? "") && /delete \{id: 'e12', component: 'hinge'\}/.test(w12("e12")?.fix ?? ""),
+  ok(onTable && m12.ok && mvT.ok && ltT && !/lock still guards/.test(ltT.why) && n12.ok && p12.ok && JSON.stringify(W().entities.tbl12.c.transform) === t12 && /has a model/.test(w12("tbl12")?.why ?? "") && /e12 is marked as the hinge of tbl12, but tbl12 doesn't hang under it\. So place, push and the pivot tool all ignore the mark\./.test(w12("e12")?.why ?? "") && /delete \{id: 'e12', component: 'hinge'\}/.test(w12("e12")?.fix ?? ""),
     "HG12 a mark that doesn't hold (a table marked as its cup's hinge; an empty marked as the hinge of what doesn't hang under it) is written but inert: a builder still moves the table once the cup is locked (a table is no hinge to guard), placing the cup leaves the table where it was, and lint names each as stale-hinge with the fix", { m12: m12.refused ?? m12.ok, mvT: mvT.refused ?? mvT.ok, ltT, n12: n12.refused ?? n12.ok, p12: p12.refused ?? p12.ok, lt12 });
   // a mark that stopped holding counts for nothing: a second thing under the hinge, and place takes the seat off it (main's place)
   hw("ann", "create", { id: "frame13", model: "swing-frame", components: { transform: { pos: [110, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -1098,7 +1098,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   hw("ann", "create", { id: "frame14", model: "swing-frame", components: { transform: { pos: [140, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   hw("ann", "create", { id: "s14", model: "swing-seat", components: { lock: true }, place: { hang: "frame14", height: 0.45 } }); const h14 = W().entities.s14.c.parent?.to;
   const un14 = hw("bob", "delete", { id: h14, component: "hinge" }), mvf14 = hw("bob", "set", { id: "frame14", component: "transform", value: { pos: [141, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } });
-  ok(code(mk14) === "locked" && /a hinge mark is an edit of the thing it names, and lamp14 is locked/.test(mk14.refused?.reason ?? "") && W().entities.grp14.c.hinge === undefined
+  ok(code(mk14) === "locked" && /grp14's hinge mark names lamp14, and lamp14 is locked.*Changing that mark counts as an edit of lamp14/.test(mk14.refused?.reason ?? "") && W().entities.grp14.c.hinge === undefined
     && code(un14) === "locked" && W().entities[h14].c.hinge?.of === "s14" && mvf14.ok,
     "HG14 a builder can't mark an owner-locked lamp's group as its hinge, nor unmark a locked seat's hinge (each is an edit of the locked thing); the frame the hinge hangs from is no hinge, so its own lock alone guards it", { mk14: mk14.refused ?? mk14.ok, un14: un14.refused ?? un14.ok, mvf14: mvf14.refused ?? mvf14.ok });
   // a stale mark guards nothing: the seat, unlocked, moved off and locked again; its old hinge is free (cold read round 2, X2)
@@ -1113,7 +1113,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   const x16 = hw("bob", "create", { id: "x16", model: "crate", components: { parent: { to: h16 }, transform: { pos: [0, 0, 2], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   const mv16 = hw("bob", "set", { id: h16, component: "transform", value: { pos: [0, 5, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } });
   const lt16 = hw("ann", "lint", { id: h16 }).warnings?.find((x) => x.kind === "stale-hinge");
-  ok(x16.ok && code(mv16) === "locked" && /hinge of s16/.test(mv16.refused?.reason ?? "") && /s16 still hangs under it and is locked, so s16's lock still guards it/.test(lt16?.why ?? ""), "HG15b a builder who hangs a crate under a locked seat's hinge still can't move the hinge (the seat still hangs there), and lint, naming the hinge stale, says the seat's lock still guards it", { x16: x16.refused ?? x16.ok, mv16: mv16.refused ?? mv16.ok });
+  ok(x16.ok && code(mv16) === "locked" && /hinge of s16/.test(mv16.refused?.reason ?? "") && /s16 still hangs under .* and is locked, so its lock still guards/.test(lt16?.why ?? ""), "HG15b a builder who hangs a crate under a locked seat's hinge still can't move the hinge (the seat still hangs there), and lint, naming the hinge stale, says the seat's lock still guards it", { x16: x16.refused ?? x16.ok, mv16: mv16.refused ?? mv16.ok });
   // a duplicate's `at` is where the THING lands, as for any duplicate; its hinge follows. A copy drops a mark that doesn't hold in it
   hw("ann", "batch", { requests: [{ verb: "create", args: { id: "h17", components: { transform: { pos: [170, 2, 0], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [1, 1, 1] }, hinge: { of: "s17" } } } },
     { verb: "create", args: { id: "s17", model: "swing-seat", components: { parent: { to: "h17" }, transform: { pos: [0.2, -1.5, 0.1], q: [0, 0, 0, 1], scale: [1, 1, 1] } } } }] });
@@ -1121,7 +1121,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   const d17s = hw("ann", "create", { from: "s17", id: "s17s", at: { pos: [182, 0.5, 4], scale: [2, 2, 2] } }), ws17 = worldT(W(), "s17s");
   const df16 = hw("ann", "create", { from: "frame16", id: "frame16c" }), kids16 = Object.keys(W().entities).filter((k) => W().entities[k].c.parent?.to === "frame16c"), hk16 = kids16.find((k) => !W().entities[k].c.model);
   ok(d17.ok && hc17 && hc17 !== "h17" && W().entities[hc17]?.c.hinge?.of === "s17c" && w17 && [180, 0.5, 4].every((v, i) => Math.abs(v - w17.pos[i]) < 2e-3) && JSON.stringify(W().entities.s17c.c.transform) === JSON.stringify(W().entities.s17.c.transform)
-    && df16.ok && hk16 && W().entities[hk16].c.hinge === undefined && JSON.stringify(df16.notes).includes("doesn't hold in the copy") && !JSON.stringify(df16.notes).includes(".hinge.of")
+    && df16.ok && hk16 && W().entities[hk16].c.hinge === undefined && JSON.stringify(df16.notes).includes("didn't hold in the copy") && !JSON.stringify(df16.notes).includes(".hinge.of")
     && d17s.ok && ws17 && [182, 0.5, 4].every((v, i) => Math.abs(v - ws17.pos[i]) < 2e-3) && ws17.scale.every((v) => Math.abs(v - 2) < 1e-6),
     "HG16 a duplicate of a hinged seat with at lands the seat at at (at its scale too), its own hinge following (the seat keeps its place in it); a duplicate of a frame whose hinge holds two things drops that mark in the copy, saying so (and keeps no note of the dropped mark's link)", { d17: d17.refused ?? d17.notes, w17, hc17, df16: df16.refused ?? df16.notes, hk16 });
   const pub = hw("ann", "publish", { from: "frame16", name: "frame with a crowded hinge" }), hash = pub.hash ?? pub.blueprint ?? JSON.stringify(pub).match(/sha256:[0-9a-f]{64}/)?.[0];
@@ -1143,7 +1143,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   callAt("hk2")("ann", "create-world", { title: "hk2" }); const fk2 = forkCopy(openWorld(root, "hk2"), "ann", { requests: chunk, throughLock: true });
   const dhb = hw("ann", "create", { from: hbk }), dhbN = JSON.stringify(dhb.notes ?? []);
   ok(fk1.ok && openWorld(root, "hk1").state().entities[hbk]?.c.hinge?.of === "sbk" && fk2.ok && openWorld(root, "hk2").state().entities[hch]?.c.hinge?.of === "sch"
-    && dhb.ok && dhbN.includes("doesn't hold in the copy") && !dhbN.includes(".hinge.of"),
+    && dhb.ok && dhbN.includes("didn't hold in the copy") && !dhbN.includes(".hinge.of"),
     "HK1 a fork copy takes a stale hinge mark whole (copied, inert), and a chunk that ends with a hinge whose seat comes in the next chunk; a duplicate of the stale hinge alone drops its mark, with no note of the link it dropped", { fk1: fk1.refused ?? fk1.ok, fk2: fk2.refused ?? fk2.ok, dhb: dhb.refused ?? dhb.notes });
   const dk = hw("ann", "delete", { id: hbk }), uk = hw("ann", "undo", {});
   const um = hw("ann", "batch", { label: "unmark", requests: [{ verb: "delete", args: { id: hch, component: "hinge" } }] });

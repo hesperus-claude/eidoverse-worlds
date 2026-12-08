@@ -188,7 +188,7 @@ function buildDuplicate(ctx, a) {
   let dropped = 0;
   for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => made.get(k), (p) => [...made].filter(([, x]) => x.parent?.to === p).map(([k]) => k), cid)) { delete c.hinge; dropped++; for (let i = keptLinks.length - 1; i >= 0; i--) if (keptLinks[i].from.startsWith(`${cid}.hinge.`)) keptLinks.splice(i, 1); }
   for (const [cid, c] of made) { ops.push(...createOps(cid, c)); ctx.refs.add(cid); }
-  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `${src} turns about ${hinge}, so the copy has its own hinge, ${ids.get(hinge)}` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(dropped ? { dropped: dropped > 1 ? `${dropped} hinge marks that don't hold in the copy` : "a hinge mark that doesn't hold in the copy" } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
+  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `The copy has its own hinge, ${ids.get(hinge)}, because ${src} turns about a hinge (${hinge}).` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(dropped ? { dropped: dropped > 1 ? `${dropped} hinge marks didn't hold in the copy, so the copy leaves them out.` : "One hinge mark didn't hold in the copy, so the copy leaves it out." } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
   return ops;
 }
 
