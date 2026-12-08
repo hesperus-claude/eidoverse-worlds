@@ -17,7 +17,7 @@ import { backward, creatorOf, effective, lockStrength, madeBy, roleOf } from "./
 import { shieldOf } from "./bodyconsent.js";
 import { actionsOf, offersFor } from "./use.js";
 import { BLUEPRINTS } from "./blueprints.js";
-import { hingeProblem } from "../../hinge.js";
+import { HINGE_NOT_EMPTY, hingeProblem } from "../../hinge.js";
 const danglingRefs = (...a) => UP.danglingRefs(...a);
 const guess = (...a) => UP.guess(...a);
 const historyDiff = (...a) => UP.historyDiff(...a);
@@ -49,7 +49,8 @@ const sayOf = (st, c) => { const lines = saysOf(c, { nameOf: (x) => (st.entities
 // nothing refuses it (a fork or an undo may pass through one), and lint names it
 const staleHinges = (st, ids) => ids.flatMap((id) => { const c = st.entities[id]?.c; if (!c || c.hinge === undefined) return [];
   const why = hingeProblem((k) => st.entities[k]?.c, (p) => kidsMap(st).get(p) ?? [], id); if (!why) return [];
-  return [{ id, kind: "stale-hinge", why: `${why}, so the mark does nothing`, fix: `put ${typeof c.hinge?.of === "string" ? c.hinge.of : "its thing"} back under ${id} alone (it turns about ${id} again), or remove the mark: delete {id: '${id}', component: 'hinge'}` }]; });
+  const of = c.hinge?.of, guarded = typeof of === "string" && st.entities[of]?.c.parent?.to === id && !HINGE_NOT_EMPTY.some((x) => c[x] != null) && lockedC(st.entities[of]?.c);
+  return [{ id, kind: "stale-hinge", why: `${why}, so nothing reads it as a hinge (place, push, the pivot tool)${guarded ? `; ${of} still hangs under it and is locked, so ${of}'s lock still guards it` : ""}`, fix: `put ${typeof c.hinge?.of === "string" ? c.hinge.of : "its thing"} back under ${id} alone (it turns about ${id} again), or remove the mark: delete {id: '${id}', component: 'hinge'}` }]; });
 const stalePivots = (st, ids) => ids.filter((id) => { const p = st.entities[id]?.c.pivot; return p && typeof p === "object" && !Array.isArray(p); })
   .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot, why: `${id} keeps a pivot from before the pivot component went; nothing reads it, so ${id} turns and swings about its own origin`,
     fix: `to turn it about that point, put it under a hinge there: the inspector's hinge buttons or the pivot tool (P) do it where it stands, and place {id: '${id}', hang: <what it hangs from>} does it for a swing; each drops the old pivot` }));

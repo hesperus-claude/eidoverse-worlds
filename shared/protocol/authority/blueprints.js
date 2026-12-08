@@ -179,14 +179,14 @@ function buildDuplicate(ctx, a) {
       c.transform = resolve(ctx, id, "transform", a.at ?? { pos: [t.pos[0] + 0.5, t.pos[1], t.pos[2]] }, t); }
     made.set(ids.get(sid), c); }
   // `at` is where the thing lands, as for any duplicate: with a hinge, the hinge goes where it puts the thing there (the
-  // thing's place in its hinge kept)
+  // thing's place in its hinge kept), and takes whatever scale makes the thing as big as at.scale says
   if (hinge && a.at) { const H = { ...COMPONENTS.transform.defaults, ...(st.entities[hinge].c.transform ?? {}) }, L = { ...COMPONENTS.transform.defaults, ...(st.entities[src].c.transform ?? {}) };
     const now = { pos: qrot(H.q, L.pos.map((v, i) => v * H.scale[i])).map((v, i) => v + H.pos[i]), q: qmul(H.q, L.q), scale: L.scale.map((v, i) => v * H.scale[i]) };
-    const D = resolve(ctx, id, "transform", a.at, now), hq = qmul(D.q, qinv(L.q)), off = qrot(hq, L.pos.map((v, i) => v * H.scale[i]));
-    made.get(ids.get(hinge)).transform = { pos: D.pos.map((v, i) => r3(v - off[i])), q: hq.map((v) => Math.round(v * 1e9) / 1e9), scale: H.scale }; }
+    const D = resolve(ctx, id, "transform", a.at, now), hq = qmul(D.q, qinv(L.q)), hs = D.scale.map((v, i) => r3(v / (L.scale[i] || 1))), off = qrot(hq, L.pos.map((v, i) => v * hs[i]));
+    made.get(ids.get(hinge)).transform = { pos: D.pos.map((v, i) => r3(v - off[i])), q: hq.map((v) => Math.round(v * 1e9) / 1e9), scale: hs }; }
   // a mark that doesn't hold in the copy (its thing wasn't copied, or something else came along) is dropped: it would be inert
   let dropped = 0;
-  for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => made.get(k), (p) => [...made].filter(([, x]) => x.parent?.to === p).map(([k]) => k), cid)) { delete c.hinge; dropped++; }
+  for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => made.get(k), (p) => [...made].filter(([, x]) => x.parent?.to === p).map(([k]) => k), cid)) { delete c.hinge; dropped++; for (let i = keptLinks.length - 1; i >= 0; i--) if (keptLinks[i].from.startsWith(`${cid}.hinge`)) keptLinks.splice(i, 1); }
   for (const [cid, c] of made) { ops.push(...createOps(cid, c)); ctx.refs.add(cid); }
   ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `${src} turns about ${hinge}, so the copy has its own hinge, ${ids.get(hinge)}` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(dropped ? { dropped: dropped > 1 ? `${dropped} hinge marks that don't hold in the copy` : "a hinge mark that doesn't hold in the copy" } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
   return ops;

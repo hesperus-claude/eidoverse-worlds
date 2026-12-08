@@ -271,7 +271,8 @@ lives in whatever reads it — a renderer, the authority's checks, a script.
   {pos, q, scale}`, `model` (a library path, stored as written; `model-hash`
   `sha256:<64 hex>` beside it when the server knows the bytes), `label`, `description`, `parent {to}`, `hinge {of}` (on an
   empty whose only child is `of`: the point that child turns about; §9.2. A mark that doesn't hold, because the thing left or
-  something else hangs there too, is inert: no reader acts on it and no write is refused for it; `lint` names it),
+  something else hangs there too: nothing reads it as a hinge (place, push, the pivot tool) and no write is refused for its
+  being unsound; while its thing still hangs under an empty so marked, the thing's lock still guards it (§7); `lint` names it),
   `light`, `mesh`, `motion` (a whole thing's; `motion:<slot> {node, …}` moves one node of its model: `node` is the node's name as the model file spells it, any characters, DATA and never part of a key; `<slot>` is a short local tag, and readers find the part by `node`), `socket {name, part?, accepts?, radius?}` (an attach point: a
   child entity of the thing it is on, carrying `parent {to: <host>}`), `station {action, anim, anchor,
   exit?, leaveBy?, who?}` (what a person's body does at that socket, on the same entity; `anim`, like

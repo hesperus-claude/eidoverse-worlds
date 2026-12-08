@@ -1,6 +1,6 @@
 import { qRotate, qConj } from './rot.js';
 import { AXES } from './axes.js';
-import { dec } from './protocol/names.js';
+import { enc } from './protocol/names.js';
 
 const isBag = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const vec3 = (v, d) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v : d);
@@ -32,6 +32,9 @@ export function hingeTurners(c) {
   return { up, reactions };
 }
 
+/** What a hinge never has: it is an empty, a point a thing turns about. */
+export const HINGE_NOT_EMPTY = Object.freeze(['model', 'mesh', 'socket', 'structure']);
+
 /** Why the thing `hid` can't be a hinge as it stands (its hinge {of} mark), or null: a hinge is an empty (no model,
  *  mesh, socket or structure) whose only child is the thing its mark names. `bagOf(id)`: a thing's components (the
  *  authority's c, or a view's record); `kidsOf(id)`: its children's ids, asked only of a marked empty (an unmarked parent
@@ -39,9 +42,9 @@ export function hingeTurners(c) {
 export function hingeProblem(bagOf, kidsOf, hid, decoded = false) {
   const c = bagOf(hid), of = c?.hinge?.of;
   if (!isBag(c?.hinge) || typeof of !== 'string') return `${hid}'s hinge mark names no thing ({of: <its child's id>})`;
-  for (const k of ['model', 'mesh', 'socket', 'structure']) if (c[k] != null) return `${hid} has a ${k}: a hinge is an empty (a point the thing turns about), not a thing of its own`;
+  for (const k of HINGE_NOT_EMPTY) if (c[k] != null) return `${hid} has a ${k}: a hinge is an empty (a point the thing turns about), not a thing of its own`;
   const kids = [...kidsOf(hid)];
-  const named = (k) => k === of || (decoded && (dec(of) ?? of) === k);
+  const named = (k) => k === of || (decoded && enc(k) === of);
   if (!kids.some(named)) return `${of} doesn't hang under ${hid}: a hinge is the parent of the thing it turns`;
   if (kids.length > 1) return `${hid} holds ${kids.length} things: a hinge holds only the thing it turns (${kids.filter((k) => !named(k)).slice(0, 3).join(', ')} would go along)`;
   return null;
@@ -51,8 +54,8 @@ export function hingeProblem(bagOf, kidsOf, hid, decoded = false) {
  *  empty whose only child it is), else null. The one rule every reader uses (place carries it, a push swings it, the
  *  pivot tool moves it, a lock guards it); an unmarked parent is never guessed to be one, and a mark that no longer
  *  holds (a second child came, the thing left) counts for nothing: it is inert, never refused (lint names it). `decoded`:
- *  the records are a view's, whose ids come decoded, so an escaped id in the mark is matched decoded too; the authority
- *  matches ids exactly (an escaped spelling never names another thing there). */
+ *  the records are a view's, whose ids come decoded: a mark matches a view id when it is that id's encoding, the one the
+ *  authority stores, so the view and the authority agree (an alias that names nothing there names nothing here). */
 export function hingeOf(bagOf, id, kidsOf, decoded = false) {
   // a sound mark on the parent names its only child, and `id` is a child of it: so it names `id`
   const p = bagOf(id)?.parent?.to; if (typeof p !== 'string') return null;
