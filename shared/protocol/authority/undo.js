@@ -119,10 +119,7 @@ function buildUndo(ctx, a, w) {
     const old = before(o.id)?.c[o.comp]; if (old === REDACTED) return [];
     const g = old === undefined ? (o.comp in (now.entities[o.id]?.c ?? {}) ? delOp(o.id, o.comp) : null) : setOp(o.id, o.comp, old);
     if (g) g[FOLLOW_UP] = true; return g ? [g] : []; });
-  // a parent put back while someone else has moved the thing since: the thing keeps the world pose they left it at, under
-  // whatever parent the undo finally gives it (Godot's reparent(keep_global_transform), Unity's SetParent(worldPositionStays)).
-  // keepPose fires whenever another actor moved the thing since, whether or not this act set the transform. It leaves a
-  // placeholder; framePoses resolves them all once, at the very end (cold read r11 U1/U6, r12 K9/K12, r13 P1/P2)
+  // moved by someone else since: keeps their world pose under the parent undoing this one act or batch gives it; a rollback resolves each act alone (BR41)
   const poses = [];
   const keepPose = (id, comp, old) => { if (comp !== "parent" || !touchedBy(id, "transform") || !now.entities[id]) return [];
     const g = { pose: { id, to: old && typeof old === "object" ? old.to ?? null : null, wt: worldT(now, id) } }; poses.push(g); return [g]; };
@@ -152,6 +149,7 @@ function buildUndo(ctx, a, w) {
   }
   const othersSince = new Set(later.flatMap((e) => opsQuiet(e).map((o) => o.id)));
   for (let i = groups.length - 1; i >= 0; i--) { const g = groups[i]; const o = g.at(-1);
+    if (o.pose) continue;   // a kept pose leaves the thing where it stands in the world, so it can land on nothing (BR31-BR39)
     if (!(g[0].op === "create" || (o.op === "set" && ["transform", "parent"].includes(o.comp)))) continue;
     const trial = scratch(now, g); const mine = obbs(trial, o.id);
     const hit = [...othersSince].find((x) => x !== o.id && trial.entities[x] && obbs(trial, x).some((sb) => mine.some((ma) => satDepth(ma, sb) > 0.02)));

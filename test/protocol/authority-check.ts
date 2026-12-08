@@ -941,7 +941,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR38a", "BR38b", "BR39", "BR40", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -1171,7 +1171,17 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR34", "BR35", "BR36", "BR37", "BR30
   b("ann", "create", { id: "cu40", model: "crate", components: { parent: { to: "tb40" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
   const pl40 = b("ann", "place", { id: "cu40", on: "sh40", attach: true }); nudge("cy", "cu40"); b("ann", "delete", { id: "tb40" });
   let u40; try { u40 = b("ann", "undo", { act: pl40.act ?? pl40.seq }); } catch (e) { u40 = { threw: String(e).slice(0, 200) }; }
-  ok(pl40.ok && code(u40) === "not-found" && E("cu40")?.parent?.to === "sh40", "BR40 undoing a place whose old table is gone since, after cy moved the cup, is refused as not-found (the table), never a crash", u40.refused ?? u40); }
+  ok(pl40.ok && code(u40) === "not-found" && E("cu40")?.parent?.to === "sh40", "BR40 undoing a place whose old table is gone since, after cy moved the cup, is refused as not-found (the table), never a crash", u40.refused ?? u40);
+  // cold read r14 #1: a rollback over two acts resolves each act alone, so a cup bob moved rides its box back (a follow-up fixes it)
+  b("bob", "create", { id: "tt41", model: "crate", components: { transform: T([440, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2], [2, 2, 2]) } });
+  b("bob", "create", { id: "s141", model: "crate", components: { transform: T([445, 0, 0], [0, 0, 0, 1], [3, 1, 3]) } }); b("bob", "create", { id: "s241", model: "crate", components: { transform: T([450, 0, 0], [0, 0, 0, 1], [3, 1, 3]) } });
+  b("bob", "create", { id: "bb41", model: "crate", components: { parent: { to: "tt41" }, transform: T([0, 0.5, 0], [0, Math.sin(Math.PI / 12), 0, Math.cos(Math.PI / 12)], [0.6, 0.6, 0.6]) } });
+  const c41 = b("bob", "create", { id: "aa41", model: "crate", components: { parent: { to: "bb41" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+  const p41 = b("ann", "place", { id: "bb41", on: "s141", attach: true }), q41 = b("ann", "place", { id: "aa41", on: "s241", attach: true }); nudge("bob", "aa41");
+  const wB41 = worldT(S(), "bb41").pos, wA41 = worldT(S(), "aa41").pos, r41 = b("cy", "undo", { actor: "ann", since: { seq: c41.seq, head: c41.head } });
+  const aB41 = worldT(S(), "bb41").pos, aA41 = worldT(S(), "aa41").pos, ride41 = aB41.map((v, i) => v - wB41[i]), off41 = aA41.map((v, i) => v - wA41[i]);
+  ok(p41.ok && q41.ok && r41.ok && E("aa41").parent?.to === "bb41" && E("bb41").parent?.to === "tt41" && Math.hypot(...ride41) > 1 && same(off41, ride41),
+    "BR41 today a rollback (undo {actor, since}) over a place of a box and then of the cup off it resolves each act alone: the cup bob moved since rides its box back by the box's own move, not kept where bob left it", { r41: r41.refused ?? r41.ok, wA41, aA41, ride41, off41 }); }
 
 // ---- TN: turn {id, axis, deg, space} — the gizmo's rotate for agents (agent lab: Juniper #3) ----
 if (runs("TN1", "TN2", "TN3", "TN4", "TN7", "TN8", "TN5", "TN6")) { const tw = callAt("turns");
