@@ -119,10 +119,10 @@ function buildUndo(ctx, a, w) {
     const old = before(o.id)?.c[o.comp]; if (old === REDACTED) return [];
     const g = old === undefined ? (o.comp in (now.entities[o.id]?.c ?? {}) ? delOp(o.id, o.comp) : null) : setOp(o.id, o.comp, old);
     if (g) g[FOLLOW_UP] = true; return g ? [g] : []; });
-  // a parent put back while someone else has moved the thing since (its transform isn't ours to put back): the thing keeps
-  // the world pose they left it at, written in the restored parent's frame as that parent stands once the WHOLE undo is
-  // applied (the same undo may move or recreate it), as the kids branch does (cold read r11 U1/U6, r12 K9/K12). Every live
-  // verb that sets a parent sets the transform in the same act, so only another's move since decides it.
+  // a parent put back while someone else has moved the thing since: the thing keeps the world pose they left it at, under
+  // whatever parent the undo finally gives it (Godot's reparent(keep_global_transform), Unity's SetParent(worldPositionStays)).
+  // keepPose fires whenever another actor moved the thing since, whether or not this act set the transform. It leaves a
+  // placeholder; framePoses resolves them all once, at the very end (cold read r11 U1/U6, r12 K9/K12, r13 P1/P2)
   const poses = [];
   const keepPose = (id, comp, old) => { if (comp !== "parent" || !touchedBy(id, "transform") || !now.entities[id]) return [];
     const g = { pose: { id, to: old && typeof old === "object" ? old.to ?? null : null, wt: worldT(now, id) } }; poses.push(g); return [g]; };
@@ -150,11 +150,6 @@ function buildUndo(ctx, a, w) {
           if (nv !== undefined) { const g = setOp(id, comp, nv); g[FOLLOW_UP] = true; groups.push([g]); } } } }
     ctx.refs.add(id);
   }
-  // the poses kept for another's move, framed last against every other write of this undo
-  if (poses.length) { const rest = groups.flat().filter((o) => !o.pose), after = scratch(now, rest);
-    for (const g of groups) for (let k = g.length - 1; k >= 0; k--) { const p = g[k].pose; if (!p) continue;
-      if (p.to && !after.entities[p.to]) { g.splice(k, 1); continue; }
-      g[k] = setOp(p.id, "transform", p.to ? localFrom(after, p.to, p.wt) : p.wt); } }
   const othersSince = new Set(later.flatMap((e) => opsQuiet(e).map((o) => o.id)));
   for (let i = groups.length - 1; i >= 0; i--) { const g = groups[i]; const o = g.at(-1);
     if (!(g[0].op === "create" || (o.op === "set" && ["transform", "parent"].includes(o.comp)))) continue;
@@ -162,6 +157,19 @@ function buildUndo(ctx, a, w) {
     const hit = [...othersSince].find((x) => x !== o.id && trial.entities[x] && obbs(trial, x).some((sb) => mine.some((ma) => satDepth(ma, sb) > 0.02)));
     if (hit) { const who = later.find((e) => opsQuiet(e).some((q) => q.id === hit))?.actor;
       skipped.push({ id: o.id, component: o.comp, why: `putting it back would land it on ${hit}, which ${said(who)} has placed since`, by: who }); groups.splice(i, 1); } }
+  // the kept poses, once, after the splice: the final state is every surviving write; each placeholder is resolved parent
+  // first (by its depth there), and its pose folded in before the next is framed, so a child frames against its parent's
+  // kept pose. A placeholder in a group the splice removed went with it
+  if (poses.length) { let after = scratch(now, groups.flat().filter((o) => !o.pose));
+    const at = groups.flatMap((g) => g.map((o, k) => [g, k]).filter(([, k]) => g[k].pose));
+    const depth = (id) => { let d = 0, x = after.entities[id]; while (x?.c.parent?.to && d < 64) { d++; x = after.entities[x.c.parent.to]; } return d; };
+    at.sort((x, y) => depth(x[0][x[1]].pose.id) - depth(y[0][y[1]].pose.id));
+    // a parent that won't be there after the undo (deleted since, and not brought back) gets no pose: the parent write in the
+    // same group names a thing that's gone, and the gate refuses the undo for it (checks.js, not-found). It is reachable,
+    // since buildUndo runs before the gate (cold read r13 P3)
+    for (const [g, k] of at) { const p = g[k].pose; if (p.to && !after.entities[p.to]) { g[k] = null; continue; }
+      g[k] = setOp(p.id, "transform", p.to ? localFrom(after, p.to, p.wt) : p.wt); after = scratch(after, [g[k]]); }
+    for (const g of groups) for (let k = g.length - 1; k >= 0; k--) if (g[k] === null) g.splice(k, 1); }
   return { groups, skipped }; };
   const isLift = (i) => { const e = E[i], c = E[e.cause]; return e.actor === "system" && isE(c) && c.kind === "request" && (c.verb === "lift-sockets" || c.verb === "lift-pivots") && c.actor === "system"; };
   const liftedOps = (res) => { const lifts = X.changes.slice(firstAfter(X.changes, res.seq)).filter(isLift); if (!lifts.length) return [];

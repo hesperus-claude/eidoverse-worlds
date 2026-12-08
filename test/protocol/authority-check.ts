@@ -941,7 +941,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR38a", "BR38b", "BR39", "BR40", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -1145,7 +1145,33 @@ if (runs("BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21",
   b("ann", "set", { id: "o38", component: "label", value: "x" }); const h38b = JSON.stringify(b("ann", "publish", { from: "o38", name: "o38b" })).match(/sha256:[0-9a-f]{64}/)?.[0];
   const up38 = b("ann", "update", { copy: c38, to: h38b });
   ok(up38.ok && E(c38).label === "x" && JSON.stringify(E(c38).motion.pivot) === "[0,1,0]" && E(c38).pivot && !JSON.stringify(up38.notes ?? []).includes("pivotsDropped"),
-    "BR37 an update that touches only a label leaves a copy's old pivot and motion field as they are, and says nothing of them", up38.refused ?? up38.notes); }
+    "BR37 an update that touches only a label leaves a copy's old pivot and motion field as they are, and says nothing of them", up38.refused ?? up38.notes);
+  // ---- round 14 (cold read of bb0ff8ddf): kept poses resolved once, parent first, after the collision splice ----
+  // P1: a cup on a box on a turned table; one batch moved both off; cy moved the cup (and, in one variant, the box): undo
+  for (const nb of [true, false]) { const x = nb ? "a" : "b", o = nb ? 350 : 380;
+    b("ann", "create", { id: `tt${x}`, model: "crate", components: { transform: T([o, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } });
+    b("ann", "create", { id: `ss${x}`, model: "crate", components: { transform: T([o + 5, 0, 0]) } }); b("ann", "create", { id: `s2${x}`, model: "crate", components: { transform: T([o + 10, 0, 0]) } });
+    b("ann", "create", { id: `bb${x}`, model: "crate", components: { parent: { to: `tt${x}` }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.6, 0.6, 0.6]) } });
+    b("ann", "create", { id: `aa${x}`, model: "crate", components: { parent: { to: `bb${x}` }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+    const bt = b("ann", "batch", { requests: [{ verb: "place", args: { id: `bb${x}`, on: `ss${x}`, attach: true } }, { verb: "place", args: { id: `aa${x}`, on: `s2${x}`, attach: true } }] });
+    if (nb) nudge("cy", `bb${x}`); nudge("cy", `aa${x}`);
+    const wB = worldT(S(), `bb${x}`), wA = worldT(S(), `aa${x}`), u = b("ann", "undo", {}), aB = worldT(S(), `bb${x}`), aA = worldT(S(), `aa${x}`);
+    ok(bt.ok && u.ok && E(`aa${x}`).parent?.to === `bb${x}` && E(`bb${x}`).parent?.to === `tt${x}` && same(aA.pos, wA.pos) && same(aA.q.map(Math.abs), wA.q.map(Math.abs), 1e-6) && same(aA.scale, wA.scale, 1e-6) && (!nb || same(aB.pos, wB.pos)),
+      `BR38${x} undoing a batch that moved a box and the cup on it off a turned table puts both back on the table and each where cy left it${nb ? " (both moved since)" : " (only the cup moved since)"}`, { u: u.refused ?? u.ok, wA, aA, wB, aB }); }
+  // P2: K9, and cy has since put a box where the table stood, so the table's restore is skipped: the cup stays where cy left it
+  b("ann", "create", { id: "tb39", model: "crate", components: { transform: T([410, 0, 0]) } }); b("ann", "create", { id: "sh39", model: "crate", components: { transform: T([415, 0, 0]) } });
+  b("ann", "create", { id: "cu39", model: "crate", components: { parent: { to: "tb39" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+  const bt39 = b("ann", "batch", { requests: [{ verb: "place", args: { id: "cu39", on: "sh39", attach: true } }, { verb: "set", args: { id: "tb39", component: "transform", value: T([410, 0, 6]) } }] });
+  const bx39 = b("cy", "create", { id: "bx39", model: "crate", components: { transform: T([410, 0, 0]) } }); nudge("cy", "cu39");
+  const w39 = worldT(S(), "cu39").pos, u39 = b("ann", "undo", {});
+  ok(bt39.ok && bx39.ok && u39.ok && JSON.stringify(u39.skipped ?? u39.notes ?? []).includes("tb39") && same(worldT(S(), "tb39").pos, [410, 0, 6]) && E("cu39").parent?.to === "tb39" && same(worldT(S(), "cu39").pos, w39),
+    "BR39 when the undo skips putting the table back (cy's box stands there now), the cup goes back on the table where it is and stays where cy left it", { u39: u39.refused ?? u39.skipped ?? u39.notes, before: w39, after: worldT(S(), "cu39").pos });
+  // P3: the cup's old table was deleted since (by ann herself), and cy moved the cup: undoing the place by act is refused (not-found), never a crash
+  b("ann", "create", { id: "tb40", model: "crate", components: { transform: T([420, 0, 0]) } }); b("ann", "create", { id: "sh40", model: "crate", components: { transform: T([425, 0, 0]) } });
+  b("ann", "create", { id: "cu40", model: "crate", components: { parent: { to: "tb40" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+  const pl40 = b("ann", "place", { id: "cu40", on: "sh40", attach: true }); nudge("cy", "cu40"); b("ann", "delete", { id: "tb40" });
+  let u40; try { u40 = b("ann", "undo", { act: pl40.act ?? pl40.seq }); } catch (e) { u40 = { threw: String(e).slice(0, 200) }; }
+  ok(pl40.ok && code(u40) === "not-found" && E("cu40")?.parent?.to === "sh40", "BR40 undoing a place whose old table is gone since, after cy moved the cup, is refused as not-found (the table), never a crash", u40.refused ?? u40); }
 
 // ---- TN: turn {id, axis, deg, space} — the gizmo's rotate for agents (agent lab: Juniper #3) ----
 if (runs("TN1", "TN2", "TN3", "TN4", "TN7", "TN8", "TN5", "TN6")) { const tw = callAt("turns");
