@@ -30,6 +30,7 @@ const STUBS: Record<string, string> = {
   'up/base': `export const bus = { on: () => {}, emit: () => {} };`,
   'up/actions': `export const register = () => {};`,
   'up/net': `export const sendRequest = () => {};`,
+  'up/state': `export const state = { st: null };`,   // the real ui/plainwords.js (the prompt's names) reads its records from here, and its bags from up/world
   'up/markup': `export const html = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ''), '');`,
   'ui/useprompt': `export const actionsOf = (id) => globalThis.__cu.acts?.[id] ?? []; export const useThing = (...a) => { (globalThis.__cu.uses ??= []).push(a); };`,
   localbody: `export const trySitOn = () => {};`,
@@ -40,8 +41,9 @@ plugin({
   setup(b) {
     stubResolve(b, new RegExp(`^\\.\\.?/(${Object.keys(STUBS).join('|')})\\.js$`), (a) => (a.importer.endsWith('clickuse.js') ? { path: a.path.replace(/^\.\.?\//, '').slice(0, -3), namespace: 'cu-stub' } : undefined));
     const UP: Record<string, string> = { '../core.js': 'core', '../world.js': 'up/world', '../edit/myview.js': 'edit/myview', '../base.js': 'up/base', './actions.js': 'up/actions', '../xr/xrask.js': 'xr/xrask',
-      './plainwords.js': 'ui/plainwords', '../net.js': 'up/net', '../thingphysics.js': 'thingphysics', './ui.js': 'ui/ui', './markup.js': 'up/markup' };
-    stubResolve(b, /^\.\.?\/[\w/]+\.js$/, (a) => (a.importer.replace(/\\/g, '/').endsWith('ui/useprompt.js') && UP[a.path] ? { path: UP[a.path], namespace: 'cu-stub' } : undefined));
+      '../net.js': 'up/net', '../thingphysics.js': 'thingphysics', './ui.js': 'ui/ui', './markup.js': 'up/markup', '../state.js': 'up/state' };
+    // the E prompt's names go through the real ui/plainwords.js (bot review #34: a stand-in nameOf never checked the label shown)
+    stubResolve(b, /^\.\.?\/[\w/]+\.js$/, (a) => (/ui\/(useprompt|plainwords)\.js$/.test(a.importer.replace(/\\/g, '/')) && UP[a.path] ? { path: UP[a.path], namespace: 'cu-stub' } : undefined));
     b.onLoad({ filter: /.*/, namespace: 'cu-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
   },
 });
@@ -129,15 +131,15 @@ check('…and a leaf with no name of its own lends the hinge\'s', JSON.stringify
 const UPm: any = await import('../../client/lib/ui/useprompt.js');
 UPm.initUsePrompt({ myPos: () => new THREE.Vector3(0, 0, 0), camera: core.camera, editing: () => false, busy: () => false });
 world.bags.leaf.label = 'door';
-check('the E prompt names the leaf in view, "door", not the hinge whose opening it uses', UPm.usePromptHint() === '<kbd>E</kbd> open leaf' && UPm.usable()?.id === 'hinge', UPm.usePromptHint());
+check('the E prompt names the leaf in view by its label, "door", not the hinge whose opening it uses', UPm.usePromptHint() === '<kbd>E</kbd> open “door”' && UPm.usable()?.id === 'hinge', UPm.usePromptHint());
 // …but never a labelled thing behind a socket: what sits in a seat isn't how you name the door (a cushion in the leaf's seat socket)
 const sockE = new THREE.Group(); sockE.userData.entityId = 'sockE'; sockE.userData.socket = true; leaf.add(sockE);
 const cushion = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.3)); cushion.position.set(0, 0, 0.1); cushion.userData.entityId = 'cushion'; sockE.add(cushion); hinge.updateMatrixWorld(true);
 world.entities.set('sockE', sockE); world.entities.set('cushion', cushion); world.bags.sockE = { socket: { name: 'seat' } }; world.bags.cushion = { label: 'cushion', mesh: { shape: 'box' } };
-check('…and never a labelled thing sitting in a socket inside it (the prompt names the hinge, as the use goes)', UPm.usePromptHint() === '<kbd>E</kbd> open hinge', UPm.usePromptHint());
+check('…and never a labelled thing sitting in a socket inside it (the prompt names the hinge, as the use goes)', UPm.usePromptHint() === '<kbd>E</kbd> open “hinge”', UPm.usePromptHint());
 leaf.remove(sockE); world.entities.delete('sockE'); world.entities.delete('cushion'); delete world.bags.sockE; delete world.bags.cushion;
 delete world.bags.leaf.label;
-check('…and the hinge when the leaf has no name', UPm.usePromptHint() === '<kbd>E</kbd> open hinge', UPm.usePromptHint());
+check('…and the hinge, by its label, when the leaf has no name', UPm.usePromptHint() === '<kbd>E</kbd> open “hinge”', UPm.usePromptHint());
 cuG.acts = { leaf: [{ action: 'open', verb: 'open' }] };
 check('control: a leaf that opens itself is the thing the click picks', cu.thingAt(50, 50) === 'leaf', cu.thingAt(50, 50));
 scene.remove(hinge); world.entities.delete('hinge'); world.entities.delete('leaf'); delete world.bags.hinge; delete world.bags.leaf;
