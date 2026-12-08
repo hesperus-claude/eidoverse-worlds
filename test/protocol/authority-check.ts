@@ -941,7 +941,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -1110,7 +1110,42 @@ if (runs("BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25",
   plant(c34, "motion", { ...E(c34).motion, amp: 0.3, t0: 7, pivot: [0, 1, 0] });   // every differing field clashes, so nothing else is merged first
   b("ann", "set", { id: "o34", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.4 } }); const pb34b = b("ann", "publish", { from: "o34", name: "swing 34b" }), hs34b = JSON.stringify(pb34b).match(/sha256:[0-9a-f]{64}/)?.[0];
   const up34 = b("ann", "update", { copy: c34, to: hs34b, resolve: { [`${c34}.motion.amp`]: "theirs", [`${c34}.motion.t0`]: "yours" } });
-  ok(up34.ok && E(c34).motion.amp === 0.4 && E(c34).motion.t0 === 7 && !("pivot" in E(c34).motion), "BR33 an update resolving a motion conflict as theirs, on a copy whose motion holds an old pivot field, takes their value without the field", up34.refused ?? up34.ok); }
+  ok(up34.ok && E(c34).motion.amp === 0.4 && E(c34).motion.t0 === 7 && !("pivot" in E(c34).motion) && up34.notes?.some((n) => JSON.stringify(n.pivotsDropped) === JSON.stringify([c34])), "BR33 an update resolving a motion conflict as theirs, on a copy whose motion holds an old pivot field, takes their value without the field, and says so", up34.refused ?? up34.ok);
+  // ---- round 13 (cold read of 31e410e12): an undo keeps another's pose in the frame its parent has once the WHOLE undo is applied ----
+  const nudge = (who, id, dx = 0.2) => b(who, "set", { id, component: "transform", value: { ...E(id).transform, pos: E(id).transform.pos.map((v, i) => (i === 0 ? v + dx : v)) } });
+  const same = (a, c, e = 1e-3) => a.every((v, i) => Math.abs(v - c[i]) < e);
+  // K4: a seat (with a cushion) back onto a turned, scaled table after cy nudged it: world pos, turn and scale kept
+  b("ann", "create", { id: "tb35", model: "crate", components: { transform: T([300, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2], [2, 1.5, 2]) } });
+  b("ann", "create", { id: "fr35", model: "swing-frame", components: { transform: T([305, 0, 0]) } });
+  b("ann", "create", { id: "st35", model: "swing-seat", components: { parent: { to: "tb35" }, transform: T([0, 1, 0]) } });
+  b("ann", "create", { id: "cu35", model: "crate", components: { parent: { to: "st35" }, transform: T([0, 0.2, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+  const g35 = b("ann", "place", { id: "st35", hang: "fr35", height: 0.45 }); nudge("cy", "st35", 0.3);
+  const w35 = worldT(S(), "st35"), u35 = b("ann", "undo", {}), a35 = worldT(S(), "st35");
+  ok(g35.ok && u35.ok && E("st35").parent?.to === "tb35" && same(a35.pos, w35.pos) && same(a35.q.map(Math.abs), w35.q.map(Math.abs), 1e-6) && same(a35.scale, w35.scale, 1e-6),
+    "BR34 undoing a hang after someone else moved the seat puts it back on its turned, scaled table, where they left it: position, turn and scale", { u35: u35.refused ?? u35.ok, w35, a35 });
+  // K9: one batch moved the cup onto a shelf and moved its old table; undo puts the table back first, and frames the cup against that
+  b("ann", "create", { id: "tb36", model: "crate", components: { transform: T([310, 0, 0]) } }); b("ann", "create", { id: "sh36", model: "crate", components: { transform: T([315, 0, 0]) } });
+  b("ann", "create", { id: "cu36", model: "crate", components: { parent: { to: "tb36" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+  const bt36 = b("ann", "batch", { requests: [{ verb: "place", args: { id: "cu36", on: "sh36", attach: true } }, { verb: "set", args: { id: "tb36", component: "transform", value: T([310, 0, 6]) } }] });
+  nudge("cy", "cu36"); const w36 = worldT(S(), "cu36").pos, u36 = b("ann", "undo", {});
+  ok(bt36.ok && u36.ok && E("cu36").parent?.to === "tb36" && same(worldT(S(), "tb36").pos, [310, 0, 0]) && same(worldT(S(), "cu36").pos, w36),
+    "BR35 undoing a batch that moved a cup and its old table puts the table back and the cup where cy left it, not carried along by the table", { u36: u36.refused ?? u36.ok, before: w36, after: worldT(S(), "cu36").pos });
+  // K12: the batch deleted the old (turned) table; undo brings it back, and the cup is framed against the table it brings back
+  b("ann", "create", { id: "tb37", model: "crate", components: { transform: T([320, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } }); b("ann", "create", { id: "sh37", model: "crate", components: { transform: T([325, 0, 0]) } });
+  b("ann", "create", { id: "cu37", model: "crate", components: { parent: { to: "tb37" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
+  const bt37 = b("ann", "batch", { requests: [{ verb: "place", args: { id: "cu37", on: "sh37", attach: true } }, { verb: "delete", args: { id: "tb37" } }] });
+  nudge("cy", "cu37"); const w37 = worldT(S(), "cu37"), u37 = b("ann", "undo", {}), a37 = E("cu37") && worldT(S(), "cu37");
+  ok(bt37.ok && u37.ok && E("tb37") && E("cu37").parent?.to === "tb37" && a37 && same(a37.pos, w37.pos) && same(a37.q.map(Math.abs), w37.q.map(Math.abs), 1e-6),
+    "BR36 undoing a batch that moved a cup and deleted its turned table brings the table back, and the cup stays where cy left it, unturned", { u37: u37.refused ?? u37.ok, w37, a37 });
+  // B2: an update that touches only a label leaves a copy's old pivot and motion field as they are, with no note
+  b("ann", "create", { id: "o38", model: "crate", components: { transform: T([330, 0, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } });
+  const h38 = JSON.stringify(b("ann", "publish", { from: "o38", name: "o38" })).match(/sha256:[0-9a-f]{64}/)?.[0];
+  b("ann", "create", { from: h38, at: { pos: [333, 0, 0] } }); const c38 = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === h38);
+  plant(c38, "motion", { ...E(c38).motion, pivot: [0, 1, 0] }); plant(c38, "pivot", { pos: [0.3, 0, 0] });
+  b("ann", "set", { id: "o38", component: "label", value: "x" }); const h38b = JSON.stringify(b("ann", "publish", { from: "o38", name: "o38b" })).match(/sha256:[0-9a-f]{64}/)?.[0];
+  const up38 = b("ann", "update", { copy: c38, to: h38b });
+  ok(up38.ok && E(c38).label === "x" && JSON.stringify(E(c38).motion.pivot) === "[0,1,0]" && E(c38).pivot && !JSON.stringify(up38.notes ?? []).includes("pivotsDropped"),
+    "BR37 an update that touches only a label leaves a copy's old pivot and motion field as they are, and says nothing of them", up38.refused ?? up38.notes); }
 
 // ---- TN: turn {id, axis, deg, space} — the gizmo's rotate for agents (agent lab: Juniper #3) ----
 if (runs("TN1", "TN2", "TN3", "TN4", "TN7", "TN8", "TN5", "TN6")) { const tw = callAt("turns");

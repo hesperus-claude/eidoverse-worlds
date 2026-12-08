@@ -120,10 +120,12 @@ function buildUndo(ctx, a, w) {
     const g = old === undefined ? (o.comp in (now.entities[o.id]?.c ?? {}) ? delOp(o.id, o.comp) : null) : setOp(o.id, o.comp, old);
     if (g) g[FOLLOW_UP] = true; return g ? [g] : []; });
   // a parent put back while someone else has moved the thing since (its transform isn't ours to put back): the thing keeps
-  // the world pose they left it at, written in the restored parent's frame, as the kids branch does (cold read r11, U1/U6)
-  const keepPose = (id, comp, old) => { if (comp !== "parent" || !keys.has(`${id}|transform`) || !touchedBy(id, "transform") || !now.entities[id]) return [];
-    const to = old && typeof old === "object" ? old.to : null, wt = worldT(now, id);
-    return [setOp(id, "transform", to && now.entities[to] ? localFrom(now, to, wt) : wt)]; };
+  // the world pose they left it at, written in the restored parent's frame as that parent stands once the WHOLE undo is
+  // applied (the same undo may move or recreate it), as the kids branch does (cold read r11 U1/U6, r12 K9/K12). Every live
+  // verb that sets a parent sets the transform in the same act, so only another's move since decides it.
+  const poses = [];
+  const keepPose = (id, comp, old) => { if (comp !== "parent" || !touchedBy(id, "transform") || !now.entities[id]) return [];
+    const g = { pose: { id, to: old && typeof old === "object" ? old.to ?? null : null, wt: worldT(now, id) } }; poses.push(g); return [g]; };
   const refRestore = (o) => { if (!goneHere.size || !fuHere.has(o) || o.comp === undefined || o.op === "create" || goneHere.has(o.id) || !holdsRefs(o.comp)) return false;
     const old = before(o.id)?.c[o.comp]; return old !== undefined && old !== REDACTED && refsOf(o.comp, old).some((r) => goneHere.has(r.id)); };
   for (const o of flat) { if (madeHere.has(o.id) && o.op !== "create") continue;
@@ -148,6 +150,11 @@ function buildUndo(ctx, a, w) {
           if (nv !== undefined) { const g = setOp(id, comp, nv); g[FOLLOW_UP] = true; groups.push([g]); } } } }
     ctx.refs.add(id);
   }
+  // the poses kept for another's move, framed last against every other write of this undo
+  if (poses.length) { const rest = groups.flat().filter((o) => !o.pose), after = scratch(now, rest);
+    for (const g of groups) for (let k = g.length - 1; k >= 0; k--) { const p = g[k].pose; if (!p) continue;
+      if (p.to && !after.entities[p.to]) { g.splice(k, 1); continue; }
+      g[k] = setOp(p.id, "transform", p.to ? localFrom(after, p.to, p.wt) : p.wt); } }
   const othersSince = new Set(later.flatMap((e) => opsQuiet(e).map((o) => o.id)));
   for (let i = groups.length - 1; i >= 0; i--) { const g = groups[i]; const o = g.at(-1);
     if (!(g[0].op === "create" || (o.op === "set" && ["transform", "parent"].includes(o.comp)))) continue;
