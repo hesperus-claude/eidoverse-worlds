@@ -822,7 +822,7 @@ if (runs("S3a", "S3b", "S3c", "S3d", "S3e", "S3f", "S3g", "S3h")) { const { view
 
 // ---- PV: no pivot component: a thing turns and scales about its own origin; to turn it about another point it goes under a
 // parent there (Godot, Resonite). The inspector's hinge buttons and the pivot tool build that parent (shared/hierarchy.js hingeOps) ----
-if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9", "PV9b", "PV10", "PV11", "PV12", "PV13", "PV14", "PV15", "PV16", "PV17", "PV18")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
+if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9", "PV9b", "PV10", "PV11", "PV12", "PV13", "PV14", "PV15", "PV16", "PV17", "PV18", "PV18b")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
   const pw = callAt("pivots");
   pw("ann", "create-world", { title: "pivots" });
   pw("ann", "create", { id: "gate", model: "crate", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -925,6 +925,10 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
     const L = enc("Lamp_1"), Hh = `${L.slice(0, 58)}-hinge`, v18 = viewState({ entities: { [L]: { c: { parent: { to: Hh }, transform: { pos: [0, 0, 0] } } }, [Hh]: { c: { hinge: { of: L }, transform: { pos: [0, 1, 0] } } } } }).entities;
     const { hingeIn: hIn } = await import("../../shared/hinge.js"); const alias = enc("Lamp_1");
     const st18 = { entities: { lamp: { c: { parent: { to: "g18" } } }, g18: { c: { hinge: { of: "x--" + Buffer.from("lamp").toString("hex") } } } } };
+    // PV18b: a view id that itself looks like an escape ("x--41", stored escaped again) never matches a mark the authority reads as another thing
+    const v18b = { grp: { hinge: { of: "x--41" } }, "x--41": { parent: { to: "grp" } } }, v18c = { grp: { hinge: { of: enc("x--41") } }, "x--41": { parent: { to: "grp" } } };
+    ok(enc("x--41") !== "x--41" && hingeInView(v18b, "x--41") === null && hingeInView(v18c, "x--41") === "grp",
+      "PV18b a thing shown as 'x--41' (its stored id escaped again) isn't the one a mark of x--41 names (the escape of A); a mark of its own stored id is", { enc: enc("x--41") });
     ok(L !== "Lamp_1" && hingeInView(v18, "Lamp_1") === Object.keys(v18).find((k) => k !== "Lamp_1") && hIn(st18, "lamp") === null && alias !== "Lamp_1" && hingeInView({ grp: { hinge: { of: "x--6c616d70" } }, lamp: { parent: { to: "grp" } } }, "lamp") === null, "PV18 a hinge mark naming an escaped id (Lamp_1) is found in the view, which shows the id decoded; the authority matches ids exactly, so an escaped spelling of 'lamp' (x--6c616d70) names nothing there, nor in the view (they agree)", { keys: Object.keys(v18), got: hingeInView(v18, "Lamp_1") }); }
   // a world stored on this protocol before the component went keeps its pivot record: lint names it and the fix (R 12-07 13:11)
   pw("ann", "create", { id: "olddoor", components: { mesh: { shape: "box", size: [1, 2, 0.1] }, transform: { pos: [30, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, openable: { open: false } } });

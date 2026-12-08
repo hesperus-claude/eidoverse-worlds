@@ -16,7 +16,7 @@ import { installCheck, particlesCheck, pauseOnly, pausedBy, scriptRights, sponso
 import { vacateWhy, vacatesFor } from "./occupants.js";
 import { capacityCheck } from "./capacity.js";
 import { colliderRules, restCheck, valueCheck, zoneRules } from "./checks.js";
-import { HINGE_NOT_EMPTY } from "../../hinge.js";
+import { hingeGuard } from "../../hinge.js";
 const guess = (...a) => UP.guess(...a);
 const occupyRights = (...a) => UP.occupyRights(...a);
 const serverWritten = (...a) => UP.serverWritten(...a);
@@ -103,7 +103,7 @@ function admit(w, st, who, ops) {
       // a hinge is guarded by its thing's lock too: moving the hinge moves the thing. The guard is the mark and the thing
       // hanging under it, never the hinge's soundness, so hanging something else under it can't lift the guard; only the
       // hinge itself is guarded, and only an empty (a table marked as its cup's hinge is no hinge to guard: rounds 2-5)
-      const leafLock = (k) => { const hc = st.entities[k]?.c, of = hc?.hinge?.of; return typeof of === "string" && !HINGE_NOT_EMPTY.some((x) => hc[x] != null) && st.entities[of]?.c.parent?.to === k && lockedC(st.entities[of]?.c) ? of : null; };
+      const leafLock = (k) => hingeGuard((x) => st.entities[x]?.c, k, lockedC);
       const own = lockedC(s.entities[op.id]?.c) ? op.id : leafLock(op.id); const anc = held ? null : ancestors(st, op.id).find((k) => lockedC(st.entities[k]?.c));
       const k = own ?? anc;
       if (k) lockCheck(w, st, who, role, k, op, at); }

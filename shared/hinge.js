@@ -35,6 +35,14 @@ export function hingeTurners(c) {
 /** What a hinge never has: it is an empty, a point a thing turns about. */
 export const HINGE_NOT_EMPTY = Object.freeze(['model', 'mesh', 'socket', 'structure']);
 
+/** The thing whose lock guards `hid` as its hinge, or null: `hid` is an empty marked hinge {of} and that thing still hangs
+ *  under it, sound or not (whatever else hangs there). `locked(bag)`: whether a thing's bag is locked. The one rule the
+ *  gate (authority/gate.js) and lint (authority/reads.js) read. */
+export function hingeGuard(bagOf, hid, locked) {
+  const c = bagOf(hid), of = c?.hinge?.of;
+  return typeof of === 'string' && !HINGE_NOT_EMPTY.some((x) => c[x] != null) && bagOf(of)?.parent?.to === hid && locked(bagOf(of)) ? of : null;
+}
+
 /** Why the thing `hid` can't be a hinge as it stands (its hinge {of} mark), or null: a hinge is an empty (no model,
  *  mesh, socket or structure) whose only child is the thing its mark names. `bagOf(id)`: a thing's components (the
  *  authority's c, or a view's record); `kidsOf(id)`: its children's ids, asked only of a marked empty (an unmarked parent
@@ -44,7 +52,7 @@ export function hingeProblem(bagOf, kidsOf, hid, decoded = false) {
   if (!isBag(c?.hinge) || typeof of !== 'string') return `${hid}'s hinge mark names no thing ({of: <its child's id>})`;
   for (const k of HINGE_NOT_EMPTY) if (c[k] != null) return `${hid} has a ${k}: a hinge is an empty (a point the thing turns about), not a thing of its own`;
   const kids = [...kidsOf(hid)];
-  const named = (k) => k === of || (decoded && enc(k) === of);
+  const named = (k) => (decoded ? enc(k) === of : k === of);
   if (!kids.some(named)) return `${of} doesn't hang under ${hid}: a hinge is the parent of the thing it turns`;
   if (kids.length > 1) return `${hid} holds ${kids.length} things: a hinge holds only the thing it turns (${kids.filter((k) => !named(k)).slice(0, 3).join(', ')} would go along)`;
   return null;
