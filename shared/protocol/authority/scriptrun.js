@@ -86,11 +86,11 @@ function activate(w, id, name, ev) {
   if (res.says.length && !v.scope?.say) return mark("scope", `${key} doesn't declare say: true`);
   if (res.says.length && muteOf(w, sp.sponsor, "chat")) return mark("muted", `its sponsor ${said(sp.sponsor)} is muted in this world's chat; nothing ran`);
   for (const b of res.bodies) if (!(v.scope?.bodies ?? []).includes(b.kind)) return mark("scope", `${key} doesn't declare bodies: ['${b.kind}']`);
-  const aimed = uses.map((u) => ({ ...u, id: answererOf(st, u.id, u.action) }));
-  for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark("scope", `${key} on ${id} may use only ${cap.ids.join(", ") || "nothing"}, not ${u.id}${u.id !== uses[i].id ? `. ${uses[i].id} can't answer '${u.action ?? "use"}', so the use goes up to ${u.id}.` : ""}`);
   { const why = overBudget(st, B, cfg, key, sp.sponsor, 1 + (ops.length ? 1 : 0) + res.says.length + uses.length); if (why) return mark("budget", why); }
   let plan = null;
   if (ops.length) try { plan = admit(w, st, { actor: `script:${id}`, cap }, ops); } catch (e) { if (!(e instanceof Refusal)) throw e; return mark(e.code, e.reason); }
+  const aimed = uses.map((u) => ({ ...u, id: answererOf(plan?.after ?? st, u.id, u.action) }));   // where each use lands after the script's own writes (bot review #43)
+  for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark("scope", `${key} on ${id} may use only ${cap.ids.join(", ") || "nothing"}, not ${u.id}${u.id !== uses[i].id ? `. ${uses[i].id} can't answer '${u.action ?? "use"}', so the use goes up to ${u.id}.` : ""}`);
   for (const b of res.bodies) { const far = farFrom(w, `script:${id}`, id === "@world" ? null : worldT(st, id)?.pos, b.to); if (far) return mark(far.code, `${far.reason}: ${id === "@world" ? "put the script on a placed thing" : "bring the thing and its target closer"}`); }
   if (dry) return { script: key, id, status: "would-run", would: plan?.ops ?? [], says: res.says, bodies: res.bodies, ...(uses.length ? { uses } : {}), sponsor: sp.sponsor, fuel: res.fuel, note: "dry: nothing was written; body effects still meet each body's consent when it runs", ...logs };
   const gates = [];
