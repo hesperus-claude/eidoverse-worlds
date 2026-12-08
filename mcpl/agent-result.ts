@@ -29,7 +29,8 @@ export function noOwnCollider(e: any, a: { entities: ReadonlyMap<string, any>; m
   if (solidOffRecord(e)) return "its collision is off for bodies: walk-through";
   if (recordComponents(e).structure) return "it is a structure's anchor, hidden: bodies meet the structure's own walls and floors";
   const m = a.mounts.get(e.id);
-  if (m) return `it rides [${m.to}]: mounted cargo has no collider of its own, it collides as its carrier`;
+  const carrier: any = m ? a.entities.get(m.to) : undefined;   // a thing riding an empty (a hinge, a socket) collides itself
+  if (m && (carrier?.model || carrier?.mesh || carrier?.structure)) return `it rides [${m.to}]: mounted cargo has no collider of its own, it collides as its carrier`;
   return null;
 }
 export const bodyStructure = (e: any, entities: ReadonlyMap<string, any>): unknown =>

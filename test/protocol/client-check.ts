@@ -612,14 +612,14 @@ try {
   const hingeOf = () => { const h = disk().entities[IDS.of("pt")]?.c.parent?.to; return h ? { id: h, c: disk().entities[h]?.c } : null; };
   const ptWorld = () => { const h = hingeOf(), t = disk().entities[IDS.of("pt")]?.c.transform; return h && t ? JSON.stringify(h.c.transform.pos.map((v: number, i: number) => Math.round((v + t.pos[i]) * 1e3) / 1e3)) : null; };
   const ptStood = JSON.stringify(JSON.parse(ptBefore).pos);
-  check("PT2 releasing near the middle snaps to the model's centre: ONE act, which hangs the crate under a new empty (a hinge) there", await waitDisk(() => myActs().length === nPt + 1 && hingeOf()?.c?.label === "hinge"
+  check("PT2 releasing near the middle snaps to the model's centre: ONE act, which hangs the crate under a new empty (a hinge) there", await waitDisk(() => myActs().length === nPt + 1 && hingeOf()?.c?.label === "hinge" && hingeOf()?.c?.hinge?.of === IDS.of("pt")
     && hingeOf()!.c.transform.pos.every((v: number, i: number) => Math.abs(v - JSON.parse(ptBefore).pos[i] - JSON.parse(centre)[i]) <= 5e-4 + 1e-9)), { centre, hinge: hingeOf(), acts: myActs().slice(nPt).map((a) => a.e.body?.args) });
   check("PT3 …and the crate itself did not move", ptWorld() === ptStood, [ptStood, ptWorld()]);
-  const h1 = hingeOf()?.id, nPt2 = myActs().length;
+  const h1 = hingeOf()?.id, h1T = JSON.stringify(hingeOf()?.c.transform), nPt2 = myActs().length;
   await page(`const W = await import('/lib/world.js'); const o = W.entities.get('pt'); o.updateWorldMatrix(true, false); const c = __gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
     c.object.position.set(0.3, 0, 0).applyMatrix4(o.matrixWorld); c.object.updateMatrixWorld(true);
     c.dispatchEvent({ type: 'objectChange' }); c.dispatchEvent({ type: 'dragging-changed', value: false }); return true;`);
-  check("PT4 the pivot tool again moves that same hinge (no second one), and the crate still stands where it stood", await waitDisk(() => myActs().length === nPt2 + 1 && hingeOf()?.id === h1 && ptWorld() === ptStood
+  check("PT4 the pivot tool again moves that same hinge (it moved; no second one), and the crate still stands where it stood", await waitDisk(() => myActs().length === nPt2 + 1 && hingeOf()?.id === h1 && JSON.stringify(hingeOf()?.c.transform) !== h1T && ptWorld() === ptStood
     && Object.values<any>(disk().entities).filter((e) => e?.c?.label === "hinge").length === 1), { h1, hinge: hingeOf(), at: ptWorld() });
   { const S = disk(); const t = JSON.parse(ptBefore), h = hingeOf()?.id;
     const r = await bobReq("batch", { requests: [{ verb: "delete", args: { id: "pt", component: "parent" } }, { verb: "set", args: { id: "pt", component: "transform", value: t } }, ...(h ? [{ verb: "delete", args: { id: h } }] : [])] });

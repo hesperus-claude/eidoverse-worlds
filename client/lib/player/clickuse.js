@@ -58,7 +58,7 @@ export function pick(clientX, clientY) {
   if (!targets.length) return null;
   let root = ray.intersectObjects(targets, true).find((h) => h.distance > NEAR && !outOfMyView(h.object))?.object, hit = null;
   while (root && !(root.userData.entityId && offers(root.userData.entityId))) {
-    if (root.userData.entityId) { if (hit && root.userData.socket) return null; hit ??= root.userData.entityId; }
+    if (root.userData.entityId) { if (root.userData.socket) return null; hit ??= root.userData.entityId; }   // a socket answers nothing and passes nothing up, hit first or not (bot review #39)
     root = root.parent; }
   return root ? { id: root.userData.entityId, hit: hit ?? root.userData.entityId } : null;
 }

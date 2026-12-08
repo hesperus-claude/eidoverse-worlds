@@ -998,7 +998,7 @@ export function editOps(ent, id, edits, live = {}) {
   const L = localOf(ent, live.world ?? null);
   const pv = L.mounted ? { ...ent, pos: L.pos, q: L.q ?? undefined, yaw: L.yaw } : ent;
   let moved = false;
-  let parented = null;
+  let parented = null, hingeBtn = null;
   const basePlace = () => (place ??= { id, pos: [...(pv.pos ?? [0, 0, 0])],
     ...(pv.q ? { q: [...pv.q] } : {}), yaw: pv.yaw ?? 0, scale: entScale(ent) ?? 1 });
   const rotSet = {};
@@ -1150,7 +1150,7 @@ export function editOps(ent, id, edits, live = {}) {
           if (!live.world) { errors.push(`${key}: a hinge needs the world's records (live.world)`); break; }
           if (parented) { errors.push(`${key}: one parent edit at a time`); break; }
           const r = hingeOps(live.world, id, [round(k === 'hingeL' ? box[0][0] : box[1][0], 4), round(box[0][1], 4), round((box[0][2] + box[1][2]) / 2, 4)]);
-          errors.push(...r.errors); if (!r.errors.length) parented = r; break; }
+          errors.push(...r.errors); if (!r.errors.length) { parented = r; hingeBtn = key; } break; }
         if (k === 'by') { if (raw === 'slide') { delete next.angle; delete next.axis; next.slide = Array.isArray(next.slide) ? next.slide : [0.9, 0, 0]; } else if (raw === 'turn') { delete next.slide; next.angle = Number.isFinite(next.angle) ? next.angle : round(Math.PI / 2, 6); } else { errors.push(`${key}: turn or slide`); break; } }
         else if (k === 'axis') { const a = axisWrite(raw); if (a == null || (typeof a === 'string' && !POSITIVE_AXES[a])) { errors.push(`${key}: axis must be x, y, z or [x, y, z]`); break; } next.axis = a; }
         else if (k.startsWith('slide|')) { const n = num(f, raw); if (n == null) break; next.slide = [...(Array.isArray(next.slide) ? next.slide : [0, 0, 0])]; next.slide[+k.slice(6)] = round(n, 4); }
@@ -1314,6 +1314,7 @@ export function editOps(ent, id, edits, live = {}) {
     comps.set(type, type === 'picture' ? n.picture : n.sound);
   }
   if (parented && place) { errors.push('parent: a parent edit goes alone — move it before or after, not in the same edit'); place = null; parented = null; }
+  if (hingeBtn && comps.has('openable')) { errors.push(`${hingeBtn}: the hinge button can't share an edit with other changes to the opening. Make those changes before or after it.`); parented = null; }   // bot review #20
   if (parented) ops.push(...parented.ops);
   if (place) ops.push(OP.set(id, 'transform', OP.transformOf(pv, { pos: place.pos, ...(place.q ? { q: place.q } : place.yaw != null ? { yaw: place.yaw } : {}), scale: place.scale })));
   for (const [mkey, next] of motions) ops.push(next ? OP.set(id, mkey, next) : OP.unset(id, mkey));

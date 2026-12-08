@@ -12,6 +12,7 @@ import { aabb, ancestors, descendants, qrot, worldT } from "./math.js";
 import { implicitOpens, isSocketC, socketsOf, toggleOf } from "./sockets.js";
 import { admits } from "./rights.js";
 import { whoWords } from "../roles.js";
+import { offChain } from "../simlayer.js";
 const ABSENT_MAX_AMP = 1.1;
 const actOf = (...a) => UP.actOf(...a);
 const activate = (...a) => UP.activate(...a);
@@ -27,11 +28,11 @@ const setOccupant = (...a) => UP.setOccupant(...a);
 const occupantOn = (...a) => UP.occupantOn(...a);
 const vec3s = (...a) => UP.vec3s(...a);
 
+// what a push swings: the thing itself when it has a motion of its own (a pendulum swings; any other refuses the push),
+// else its hinge (a sound mark, hinge.js hingeIn), else the thing. Never anything further up (bot review #13)
 function swingerOf(st, id) {
-  const chain = [id, ...ancestors(st, id)].filter((k) => st.entities[k]);
-  const swinging = chain.find((k) => st.entities[k].c.motion?.type === "pendulum"); if (swinging) return swinging;
-  const h = hingeIn(st, id);
-  return h && !st.entities[id].c.motion ? h : id;
+  if (st.entities[id]?.c.motion) return id;
+  return hingeIn(st, id) ?? id;
 }
 function armOf(st, id) {
   const boxes = [id, ...descendants(st, id)].map((k) => aabb(st, k)).filter(Boolean); if (!boxes.length) return 0;
@@ -160,7 +161,7 @@ function unlockFix(e, id) {
 function handlerOf(e, action) { return e?.c.reactions?.[action] ?? (action === "open" && implicitOpens(e) ? IMPLICIT_OPEN : undefined); }
 function answererOf(st, id, action) {
   const answers = (k) => { const acts = actionsOf(st, k); return action != null ? acts.includes(action) : acts.length > 0; };
-  if (!st.entities[id] || isSocketC(st.entities[id].c) || answers(id)) return id;
+  if (!st.entities[id] || isSocketC(st.entities[id].c) || offChain(st, id) || answers(id)) return id;   // a switched-off thing hands nothing up (#37)
   for (const k of ancestors(st, id)) { const e = st.entities[k]; if (!e) continue; if (isSocketC(e.c)) break; if (answers(k)) return k; }
   return id;
 }

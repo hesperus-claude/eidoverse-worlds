@@ -62,7 +62,7 @@ await tryRow('PV', () => {
   check('PV1 no pivot component is registered (a thing turns and scales about its own origin; Godot, Resonite)', !COMPONENTS.pivot && !pinOf().pivot);
   const W = scratchWorld('w2p-pivot').seed({ gate: { model: 'crate', pos: [0, 0, 0] } });
   const r = W.call('set', { id: 'gate', component: 'pivot', value: { pos: [0.5, 0, 0] } });
-  check('PV2 the door refuses a pivot and names the hinge: a parent at the point', code(r) === 'schema' && /parent there/.test(r.refused?.fix ?? ''), r.refused);
+  check('PV2 the door refuses a pivot and names the hinge: a parent at the point', code(r) === 'schema' && /marked hinge \{of: <the thing>\}/.test(r.refused?.fix ?? ''), r.refused);
 });
 
 // ===================================================================== motion: trims, readings into the registry, one hinge
@@ -80,12 +80,12 @@ await tryRow('MO', async () => {
   r = W.call('set', { id: 'fan', component: 'motion', value: { type: 'spin', axis: 'x' } });
   check('MO4 a letter axis is stored as its vector', r.ok && JSON.stringify(C('fan').motion.axis) === '[1,0,0]', [r.refused, C('fan').motion]);
   r = W.call('set', { id: 'swing', component: 'motion', value: { type: 'pendulum', pivot: [0, 2, 0] } });
-  check('MO5 a whole motion\'s pivot is refused (not silently dropped): its hinge is a parent', code(r) === 'derived' && /own origin/.test(r.refused?.reason ?? '') && /parent there/.test(r.refused?.fix ?? ''), r.refused);
+  check('MO5 a whole motion\'s pivot is refused (not silently dropped): its hinge is a parent', code(r) === 'derived' && /own origin/.test(r.refused?.reason ?? '') && /marked hinge \{of: <the thing>\}/.test(r.refused?.fix ?? ''), r.refused);
   r = W.call('set', { id: 'swing', component: 'motion:seat', value: { type: 'pendulum', pivot: [0, 0.6, 0] } });
   check('MO6 a part\'s motion keeps its pivot (in the part\'s frame)', r.ok && JSON.stringify(C('swing')['motion:seat'].pivot) === '[0,0.6,0]', [r.refused, C('swing')['motion:seat']]);
   const base = { pos: [0, 0, 0], yaw: 0 }; const m = { type: 'pendulum', axis: [1, 0, 0], amp: 0.5, period: 2, damp: 0, phase: 0, t0: 0 };
-  const a = evalWholeMotion(base, m, 300), b = evalWholeMotion({ ...base, pivot: [0, 0, 0] }, m, 300);
-  check('MO7 a whole pendulum swings about its origin, whatever stray pivot a reader hands it', a.ok && near(a.pos, b.pos) && near(a.pos, [0, 0, 0]), [a.pos, b.pos]);
+  const a = evalWholeMotion(base, m, 300), b = evalWholeMotion({ ...base, pivot: [0, 1.5, 0.4] }, { ...m, pivot: [0, 1.5, 0.4] }, 300);
+  check('MO7 a whole pendulum swings about its origin, whatever stray pivot a reader hands it', a.ok && b.ok && near(a.pos, b.pos) && near(a.pos, [0, 0, 0]) && near(a.quat, b.quat), [a.pos, b.pos]);
 
   const { repairComps } = await import('../../tools/import-v1/shapes.js');
   const R = repairComps({ motion: { type: 'pendulum', amplitude: 0.4, axis: 'z' }, collider: { shape: 'exact' } }).c;

@@ -78,9 +78,9 @@ console.log("\n━━ pendulum ━━");
   check("rotation matches the matrix reference", r.ok && r.rot === true && quatMatchesM(r.quat, ref.Rtot));
   const r2 = evalWholeMotion(base, { ...m, damp: undefined }, T0 + 1234);
   const th2 = 0.6 * Math.cos((2 * Math.PI / 2.7) * t + 0.4);
-  check("missing damp = 0 (swings forever)", r2.ok && near3(r2.pos, refPivot(base, [0, 0, 1], [0, 0, 0], th2).pos));
+  check("missing damp = 0 (swings forever)", r2.ok && near3(r2.pos, refPivot(base, [0, 0, 1], [0, 0, 0], th2).pos) && quatMatchesM(r2.quat, refPivot(base, [0, 0, 1], [0, 0, 0], th2).Rtot));
   const r3 = evalWholeMotion(base, { type: "pendulum", amplitude: 0.6, axis: "z", period: 2.7, phase: 0.4, damp: 0.15, t0: T0 }, T0 + 1234);
-  check("the generous reader: `amplitude` + axis \"z\"", r3.ok && near3(r3.pos, ref.pos));
+  check("the generous reader: `amplitude` + axis \"z\"", r3.ok && near3(r3.pos, ref.pos) && quatMatchesM(r3.quat, ref.Rtot));
 }
 
 // ---- spin: off-axis, rpm fallback, default axis ----

@@ -7,7 +7,7 @@ import { isSocketC } from "../../shared/protocol/authority/sockets.js";
 import { lifter, isLegacyParent } from "./sockets.js";
 import { emptyState, applyInPlace } from "../../shared/protocol/fold.js";
 import { isObj } from "../../shared/protocol/is.js";
-import { hingeSplit, hingeWrites } from "../../shared/hinge.js";
+import { hingeIdBase, hingeSplit, hingeWrites } from "../../shared/hinge.js";
 export const OLD_LIGHT_DECAY = 1.7;
 export const OLD_LIGHT_INTENSITY = 16;
 export { AXIS_VECTORS };
@@ -156,7 +156,7 @@ export function liftPivotOps(st, ever, id) {
   // orbit can't be: it keeps its place and only loses the pivot, which no orbit ever read)
   const w = hingeWrites(c, null, { pos: hinge.pos, q: hinge.q });
   if (w.why) { del(id, "pivot"); return { ops, hinge: null }; }
-  const base = `${id.slice(0, 58)}-hinge`; let h = base;
+  const base = hingeIdBase(id); let h = base;
   for (let n = 2; st.entities[h] || ever.has(h); n++) h = `${base.slice(0, 64 - String(n).length)}${n}`;
   ops.push({ op: "create", id: h });
   set(h, "label", "hinge"); set(h, "hinge", { of: id });

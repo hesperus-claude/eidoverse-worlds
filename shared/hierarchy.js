@@ -6,7 +6,7 @@ import { socketQ, lightOf, isMeshBag } from './components.js';
 import { socketRole } from './sockbody.js';
 import { r3, r9 } from './protocol/round.js';
 import { modelWord } from './eido.js';
-import { hingeInView, hingeSplit, hingeWrites } from './hinge.js';
+import { hingeInView, hingeSplit, hingeTurners, hingeWrites } from './hinge.js';
 
 const upright = (q) => Math.abs(q[0]) < 1e-9 && Math.abs(q[2]) < 1e-9;
 
@@ -186,6 +186,8 @@ export function hingeOps(world, id, p) {
     const HL = localOf(H, world), hq = HL.q ?? qFromYaw(HL.yaw), hs = scale3(HL.scale);
     const hp = qRotate(hq, d.map((v, i) => v * hs[i])).map((v, i) => r3(v + HL.pos[i]));
     const dr = qRotate(conj(hq), hp.map((v, i) => v - HL.pos[i])).map((v, i) => v / (hs[i] || 1));
+    const up = hingeTurners(ent).up;   // a turn on an unevenly scaled hinge would stretch the thing as it turns (bot review #45)
+    if ((up.motion || up.openable) && !(Math.abs(hs[0] - hs[1]) < 1e-9 && Math.abs(hs[1] - hs[2]) < 1e-9)) return { ops: [], errors: [`${id} can't get a hinge at that point. Its hinge is scaled unevenly, so a swing or an opening there would stretch ${id} as it turns. Scale the hinge evenly first.`] };
     const w = hingeWrites(ent, H, { pos: dr, q: [0, 0, 0, 1] }, q);
     if (w.why) return { ops: [], errors: [`${id} can't get a hinge at that point. ${w.why}`] };
     return { ops: [OP.batch([OP.set(to, 'transform', tf(hp, hq, hs)), OP.set(id, 'transform', tf(L.pos.map((v, i) => r3(v - dr[i])), q, s)),

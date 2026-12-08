@@ -200,7 +200,7 @@ create  {from: <blueprint hash | an id to duplicate>, at?}
 set     {id, component, value, merge?}            # replace one component (merge: true patches fields)
 delete  {id, component?}                          # one component, or the thing with its children
 place   {id, on | beside | hang | against | near | at, facing?, …}   # the authority solves the numbers
-turn    {id, axis, deg, space?, about?}
+turn    {id, axis, deg, space?}
 batch   {requests: [{verb, args}, …]}             # several writes as one request, all or nothing
 use     {id, action?, args?}                      # the universal interact; members may
 say     {text, to?}
@@ -392,7 +392,7 @@ The ones you'll reach for:
 | `parent` | `{to}`: it rides another thing (to sit at a socket, parent it to the socket child) |
 | `light` | `{kind: point\|spot\|directional, color, intensity, range, angle, inner, decay, daytime: dim\|full, important}` — on any thing, a model's or a mesh's too (components compose); a light on its own child (`parent {to: <the model>}`) has a pose of its own to aim and move; `daytime: "full"` burns at noon too, `important` claims a slot first (more such lights than slots: the nearest cast) |
 | `motion` | `{type: pendulum\|spin\|orbit\|oscillate\|path, …}`: spin `degPerSec` or `period`; oscillate `axis`, `amp` (m), `period`, `phase?` (back and forth along its axis, a sine; up by default); orbit `radius`, `center?`, `period` or `degPerSec`, `face?`; path `points`, `speed` or `duration`, `loop?`; the authority stamps `t0` |
-| `openable` | `{open, locked?, angle?, axis?, slide?, time?, part?}`: It opens and closes when someone uses it, like a door, a gate or a lid. It turns about its own origin or slides, and every client animates it. For a door, put `openable` on an empty at the hinge line and hang the leaf under that empty. Using the leaf then opens the door. |
+| `openable` | `{open, locked?, angle?, axis?, slide?, time?, part?}`: It opens and closes when someone uses it, like a door, a gate or a lid. It turns about its own origin or slides, and every client animates it. For a door, put `openable` on an empty at the hinge line and hang the leaf under that empty. Using the leaf then opens the door, unless the leaf answers that use itself. |
 | `socket`, `station` | an attachment point is a child entity: `socket {name, part?, accepts?, radius?}` (its pose is its transform, local to its host), and `station {action, anim, anchor, exit?, leaveBy?, who?}` on the same child makes it a place a body can sit, ride, stand (below); `anim` is an open name of a pose or a clip (one the body doesn't know is its default; absent, picked from the action). `sockets` isn't a component: a write of it is refused (`schema`, did you mean `socket`) |
 | `reactions` | `{<action>: handler}`: what `use {id, action}` does (below) |
 | `places` | `{<name>: {at} \| {min, max} \| null}`: named places to walk to, in its own frame (on `@world`: world coordinates); see "Named places" |
@@ -454,8 +454,9 @@ with it, swing and all. A parent without the mark stays behind. Some things
 can't answer a `use` themselves. Then the use goes to the nearest thing above
 them that can. A door leaf without its own `open` action therefore opens its
 hinge. The search never goes past a socket. A cup sitting in a chair's seat is
-not the chair. A push swings the seat's hinge. If the seat has a pendulum of
-its own, the push swings the seat about its own origin instead. The seat's lock
+not the chair. A push swings the seat's hinge. If the seat has a motion of
+its own, the push goes to the seat instead: a pendulum swings about its own
+origin, and any other motion refuses the push. The seat's lock
 guards its hinge too. Motion is a **function of time**: every
 client evaluates the closed form at its own `now`, so one entry buys
 minutes of movement with zero traffic.

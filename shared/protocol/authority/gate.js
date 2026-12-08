@@ -104,12 +104,12 @@ function admit(w, st, who, ops) {
       // hanging under it, never the hinge's soundness, so hanging something else under it can't lift the guard; only the
       // hinge itself is guarded, and only an empty (a table marked as its cup's hinge is no hinge to guard: rounds 2-5)
       const leafLock = (k) => hingeGuard((x) => st.entities[x]?.c, k, lockedC);
-      const own = lockedC(s.entities[op.id]?.c) ? op.id : leafLock(op.id); const anc = held ? null : ancestors(st, op.id).find((k) => lockedC(st.entities[k]?.c));
-      const k = own ?? anc;
-      if (k) lockCheck(w, st, who, role, k, op, at); }
+      // a hinge's own lock never shadows its thing's: both are checked (bot review #24)
+      const own = lockedC(s.entities[op.id]?.c) ? op.id : null, leaf = leafLock(op.id), anc = held ? null : ancestors(st, op.id).find((k) => lockedC(st.entities[k]?.c));
+      for (const k of new Set([own ?? leaf ?? anc, leaf].filter(Boolean))) lockCheck(w, st, who, role, k, op, at); }
     // a hinge mark is an edit of the thing it names: setting or deleting one that names a locked thing (before or after) is
     // that thing's lock's to allow
-    if (!fu && op.comp === "hinge" && op.op !== "create" && !["rest", "system"].includes(cap?.kind))
+    if (!fu && (op.comp === "hinge" || (op.op === "delete" && op.comp === undefined)) && op.op !== "create" && !["rest", "system"].includes(cap?.kind))   // deleting the empty deletes its mark (#33)
       for (const x of new Set([st.entities[op.id]?.c.hinge?.of, op.op === "set" ? op.value?.of : undefined]))
         if (typeof x === "string" && x !== op.id && !made.has(x) && lockedC(st.entities[x]?.c)) lockCheck(w, st, who, role, x, op, at);
     if (op.op === "set" && op.comp.startsWith("script:")) prevOf.set(op, s.entities[op.id]?.c[op.comp]);
@@ -118,7 +118,7 @@ function admit(w, st, who, ops) {
   occupyRights(w, st, s, who, role, norm.filter((o) => !fuOps.has(o)), made);
   const vacate = CTX.forking ? [] : vacatesFor(w, st, who, norm);
   capacityCheck(w, st, s, who, norm);
-  for (const op of norm) if (op.op === "set") valueCheck(s, op, { carry: CTX.forking, now: w.now() });
+  for (const op of norm) if (op.op === "set") valueCheck(s, op, { carry: CTX.forking, restore: who.undo === true, now: w.now() });
   { const bad = socketRules(s, new Set(norm.map((o) => o.id)), st); if (bad) { const { code, reason, fix, ...rest } = bad; refuse(code, reason, fix, rest); } }
   if (!CTX.forking) { const bad = actionRules(s, new Set(norm.map((o) => o.id))); if (bad) { const { code, reason, fix, ...rest } = bad; refuse(code, reason, fix, rest); } }
   if (!CTX.forking) { const bad = zoneRules(s, new Set(norm.map((o) => o.id))); if (bad) refuse(bad.code, bad.reason, bad.fix); }
@@ -140,7 +140,8 @@ function lockCheck(w, st, who, role, k, op, at) {
   const mayUnlock = !who.cap && !miss && !below;
   if (CTX.through && mayUnlock) return;
   const by = lastSetterOf(w, k, "lock"); const whose = by && !by.deleted ? ` (locked by ${said(by.by)} at ${by.seq})` : "";
-  const marks = op.comp === "hinge" && (st.entities[op.id]?.c.hinge?.of === k || (op.op === "set" && op.value?.of === k));
+  const marks = (op.comp === "hinge" && (st.entities[op.id]?.c.hinge?.of === k || (op.op === "set" && op.value?.of === k)))
+    || (op.op === "delete" && op.comp === undefined && st.entities[op.id]?.c.hinge?.of === k && st.entities[k]?.c.parent?.to !== op.id);
   const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change` : marks ? `${op.id}'s hinge mark names ${k}, and ${k} is locked${whose}. Changing that mark counts as an edit of ${k}, so ${at} can't change.`
     : st.entities[op.id]?.c.hinge?.of === k ? `${op.id} is the hinge of ${k}. ${k} is locked${whose}, so ${at} can't change.`
     : `${op.id} is attached to ${k}, which is locked${whose}, so ${at} can't change`;

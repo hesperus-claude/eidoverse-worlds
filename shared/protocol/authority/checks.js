@@ -23,7 +23,10 @@ import { isNum } from "../is.js";
 import { featureOf, shapeable, tileIndex, tileOf, MAX_NAMED, MAX_TILES, SCULPT } from "../../terrainshape.js";
 const guess = (...a) => UP.guess(...a);
 
-function valueCheck(s, { id, comp, value: v }, { carry = false, now = null } = {}) {
+// a pivot an older world stored is carried as it was by a fork (carry) and by an undo (restore: history put back),
+// never written new; a copy drops it instead (hinge.js withoutPivots)
+const carriesPivots = ({ carry = false, restore = false } = {}) => carry || restore;
+function valueCheck(s, { id, comp, value: v }, { carry = false, restore = false, now = null } = {}) {
   const at = `${id}.${comp}`; const obj = v && typeof v === "object" && !Array.isArray(v);
   const on = defOf(comp)?.on;
   if (on === "world" && id !== "@world") refuse("world-only", `${comp.split(":")[0]} is a world setting: it goes on @world, not on ${id}`, `set {id: '@world', component: '${comp}', value: …}`);
@@ -91,7 +94,7 @@ function valueCheck(s, { id, comp, value: v }, { carry = false, now = null } = {
       refuse("shape", `${at}.points must be 2 to 64 points [x, y, z] (metres, in its parent's frame)`, "e.g. {type: 'path', points: [[0, 0, 0], [0, 0, 4]], speed: 1}"); }
   if (comp === "motion" && obj && "node" in v && !carry) refuse("shape", `${at}.node: a whole thing's motion moves the whole thing; a node of its model moves as its own component`, `set {id: '${id}', component: 'motion:${partSlot(typeof v.node === "string" && v.node ? v.node : "part")}', value: {node: ${JSON.stringify(typeof v.node === "string" ? v.node : "<node>")}, type, …}}`);
   if (comp.startsWith("motion:") && obj && "node" in v && !(typeof v.node === "string" && v.node.length >= 1 && v.node.length <= 256)) refuse("shape", `${at}.node is the name of a node in its model, as the file spells it (1–256 characters)`, "The agent's measure tool lists the named parts of its model, and the route for that list is GET /geom?world=<world>&id=<id>. The measure verb gives the size of the thing and not its parts.");
-  if (comp === "motion" && obj && "pivot" in v && !carry) refuse("derived", `${at}.pivot: a whole thing turns about its own origin, never a field of the motion`, `${HINGE_FIX(id)}; a part's motion (motion:<part>) takes pivot`);
+  if (comp === "motion" && obj && "pivot" in v && !carriesPivots({ carry, restore })) refuse("derived", `${at}.pivot: a whole thing turns about its own origin, never a field of the motion`, `${HINGE_FIX(id)}; a part's motion (motion:<part>) takes pivot`);
   if (comp === "home") { const okQ = (q) => nums(q, 4, 2) && Math.abs(Math.hypot(...q) - 1) < 1e-3;
     if (obj && v.parent && typeof v.parent === "object" && v.parent.socket !== undefined) refuse("legacy", `${at}.parent.socket is the old spelling: a socket is a child entity now`, `home {parent: {to: <the socket's id>}} (inspect {id: '${v.parent.to}'} lists its sockets)`);
     const okScale = (sc) => (nums(sc, 3) && sc.every((x) => x > 0)) || (carry && typeof sc === "number" && sc > 0);
@@ -133,7 +136,7 @@ function valueCheck(s, { id, comp, value: v }, { carry = false, now = null } = {
     for (const k of geo) if (need && v[k] !== undefined && !need.includes(k)) refuse("shape", `${at}: a ${v.shape} takes ${need.join(" and ")}, not ${k}`, fix);
     if (need && v.global !== true) for (const k of need) if (v[k] === undefined) refuse("schema", `${at}: a ${v.shape} needs ${k}`, fix); }
   for (const [f, allowed] of Object.entries(COMPONENTS[comp.split(":")[0]]?.enums ?? {})) if (obj && v[f] !== undefined && !allowed.includes(v[f])) refuse("shape", `${comp}.${f} must be one of ${allowed.join(" | ")}, got ${JSON.stringify(v[f])}`, `schema {component: '${comp}'}`);
-  schemaCheck(at, comp, v, { carry });
+  schemaCheck(at, comp, v, { carry, restore });
   if (!carry && (comp.startsWith("terrain-feature:") || comp.startsWith("terrain-tile:"))) groundPieceCheck(s, at, comp, v);
 }
 const LOOK_WORDS = ["@viewer", "@nearest"];
@@ -252,21 +255,22 @@ function lev(a, b) { const d = Array.from({ length: b.length + 1 }, (_, j) => j)
   for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
   return d[b.length]; }
 const nearMiss = (name) => name === "physics-area" ? ["physics-volume"] : Object.keys(COMPONENTS).filter((k) => k !== name && Math.abs(k.length - name.length) <= 2 && lev(k, name) <= (k.length > 4 ? 2 : 1));
-const HINGE_FIX = (id) => `to turn ${id ? `'${id}'` : "it"} about another point, give it a parent there: create an empty at that point (create {components: {transform: {pos: [x, y, z]}}}), put the thing under it where it stands, and put the motion or openable on the empty; place {id, hang: <what it hangs from>} does this for a swing`;
+const HINGE_FIX = (id) => `For a swing, place {id, hang: <what it hangs from>} turns ${id ? `'${id}'` : "the thing"} about the beam above it. For any other point, create an empty there marked hinge {of: <the thing>}, and put the thing under it. A parent write alone doesn't keep the thing's place, so also set its transform relative to the empty. Then put the motion or openable on the empty.`;
 /** Why the catalogue would refuse this value (its shape only: no state, no rights), or null. For tools that ask
  *  whether a translated world is one the authority takes as it is (sweep). */
 export function schemaRefusal(comp, v) { try { schemaCheck(comp, comp, v);
     const ob = v && typeof v === "object" && !Array.isArray(v);
     for (const [f, allowed] of Object.entries(COMPONENTS[comp.split(":")[0]]?.enums ?? {})) if (ob && v[f] !== undefined && !allowed.includes(v[f])) return `shape: ${comp}.${f} must be one of ${allowed.join(" | ")}, got ${JSON.stringify(v[f])}`;
     return null; } catch (e) { if (e instanceof Refusal) return `${e.code}: ${e.reason}`; throw e; } }
-function schemaCheck(at, comp, v, { carry = false } = {}) {
+function schemaCheck(at, comp, v, { carry = false, restore = false } = {}) {
   const base = baseOf(comp), name = registered(base) ?? base, def = COMPONENTS[name];
   // PROTOCOL §4: a bare name is the registry's. An unregistered one is refused: a typo of a registered name says "did
   // you mean"; a versioned one (light@2) says a new meaning is registered first; anything else is someone's own
   // component, which carries a namespace (example.org/heart), so a later registry word never rereads old values.
   // `carry`: a fork's copy of what its parent already holds (an old world's bare invention travels as it was).
   if (name === "door") refuse("schema", `${at}: the opening behaviour is called 'openable' (chests, gates, lids and hatches open too)`, "openable {open: false, locked?, angle?, slide?, time?}; schema {component: 'openable'} says the rest", { didYouMean: ["openable"] });
-  if (name === "pivot" && !carry) refuse("schema", `${at}: there is no pivot component: a thing turns and scales about its own origin`, HINGE_FIX());
+  if (name === "pivot" && carriesPivots({ carry, restore })) return;   // carried as it was, never read
+  if (name === "pivot") refuse("schema", `${at}: there is no pivot component: a thing turns and scales about its own origin`, HINGE_FIX());
   if (name === "placer") refuse("derived", `${at}: who made a thing is a view over the log (§0 rule 2), never stored`, "inspect {id} → derived.madeBy");
   if (!def) { if (isNamespaced(base) || carry) return;
     const ver = /^(.*)@[1-9][0-9]*$/.exec(name);

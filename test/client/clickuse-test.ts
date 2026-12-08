@@ -138,5 +138,10 @@ seat.userData.socket = true;
 check('a click on a cup in a chair\'s seat socket picks nothing (it never climbs through the socket to the chair)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
 cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }], cup: [{ action: 'drink', verb: 'drink' }] };
 check('control: a cup with an action of its own is what the click picks', cu.thingAt(50, 50) === 'cup', cu.thingAt(50, 50));
+// …and a socket's own geometry, when the click lands on it first, passes nothing up to the chair either (bot review #39)
+seat.remove(cup); world.entities.delete('cup'); delete world.bags.cup;
+const pad = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5)); seat.add(pad); chair.updateMatrixWorld(true);
+cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }] };
+check('a click on a socket\'s own geometry picks nothing (the socket answers nothing and hands nothing up)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
 
 S.done();

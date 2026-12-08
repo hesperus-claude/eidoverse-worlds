@@ -24,7 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
-import { hingeIn, hingeWrites } from "../../hinge.js";
+import { hingeIdBase, hingeIn, hingeWrites } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -73,7 +73,7 @@ function commit(w, actor, verb, args, build) {
   const ops = verb === "fork-copy" ? build(ctx) : stampModelHash(ctx, stampMedia(ctx, stampResetHomes(ctx, stampHomes(ctx, stampShapes(ctx, dropImportedShadows(ctx, build(ctx), verb))))));
   if (ops.some((o) => o.op === "delete" && o.comp === undefined)) { const after = scratch(st, ops); const gone = new Set(ops.filter((o) => o.op === "delete" && o.comp === undefined && !after.entities[o.id]).map((o) => o.id));
     if (gone.size) ops.push(...clearRefsTo({ ...ctx, st: after }, gone)); }
-  const plan = admit(w, st, { actor, cap: ctx.cap, restores: ctx.restores }, ops); ctx.notes.push(...plan.notes);
+  const plan = admit(w, st, { actor, cap: ctx.cap, restores: ctx.restores, undo: verb === "undo" }, ops); ctx.notes.push(...plan.notes);
   const settle = planResettle(w, actor, plan.ops, st, plan.after);
   if (args.dry) { const woke = (ctx.launches ?? []).filter((b) => plan.after.entities[b.id]).map((b) => b.id);
     const lifted = liftsOf(w, ctx, plan).map((e) => e.body.id);
@@ -210,7 +210,7 @@ function buildCreate(ctx, a) {
   if (!place) return made;
   admit(ctx.w, ctx.st, { actor: ctx.actor }, made);
   const placed = buildPlace({ ...ctx, st: scratch(ctx.st, made) }, { ...place, id, __made: true });
-  return [...made.filter((o) => !(o.op === "set" && (o.comp === "transform" || o.comp === "parent"))), ...placed.filter((o) => o.op === "set" || (o.op === "create" && o.id !== id))];
+  return [...made.filter((o) => !(o.op === "set" && (o.comp === "transform" || o.comp === "parent"))), ...placed.filter((o) => o.op === "set" || (o.op === "create" && o.id !== id) || (o.op === "delete" && o.id === id && o.comp !== undefined && o.comp !== "parent"))];   // a hang's moves to the hinge delete what it took off the thing
 }
 
 const serverWritten = (at) => refuse("server-written", `${at} is written by the server (on a copy of a blueprint, a duplicate or a rebase), not by hand`, "create {from: <blueprint hash or a thing's id>} makes a copy that carries it; update {copy, to} moves a copy to a newer record");
@@ -430,7 +430,7 @@ function buildPlace(ctx, a) {
   // a thing under its hinge (marked hinge {of}: hinge.js hingeOf, never a guess) moves with it: the hinge goes where the
   // thing goes, keeping the thing's place and turn inside it (to the tie a hang finds, else where it sits from the thing),
   // so its swing and opening travel with it. An unmarked parent is left, as main's place always did
-  const hinge = ownHinge ?? (tie === null ? null : freshId(st, `${a.id.slice(0, 58)}-hinge`));
+  const hinge = ownHinge ?? (tie === null ? null : freshId(st, hingeIdBase(a.id)));
   const carryT = () => { const Hw = worldT(st, hinge), Lw = worldT(st, a.id), iq = qinv(Lw.q), d = qrot(iq, Hw.pos.map((v, i) => v - Lw.pos[i]));
     return { pos: qrot(wt.q, d).map((v, i) => r3(v + wt.pos[i])), q: qr3(qmul(wt.q, qmul(iq, Hw.q))), scale: Hw.scale }; };
   const mover = hinge ?? a.id, moverT = !hinge ? wt : !ownHinge ? { pos: [pos[0], tie, pos[2]].map(r3), q: wt.q, scale: [1, 1, 1] }
@@ -446,13 +446,15 @@ function buildPlace(ctx, a) {
   }
   if (hinge) {
     // a new hinge takes the thing under it where it now stands; under its own hinge it keeps its place there exactly
+    // (a hang re-ties its own hinge at the beam: the thing then goes where the hang put it, its turn in the hinge kept, bot review #11)
     if (!ownHinge) { ops.push(setOp(a.id, "parent", { to: hinge })); ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt))); }
+    else if (tie !== null) ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt)));
     ctx.refs.add(hinge);
     if (tie !== null) {
       // its own motion was in the frame it now leaves for the hinge's: a plain place would keep it in the mover's frame,
       // which is where the new hinge stands (hinge.js reframeMotion)
       const T = ownHinge ? null : ops.find((o) => o.op === "set" && o.id === hinge && o.comp === "transform").value;
-      const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T);
+      const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T, ownHinge ? e.c.transform?.q ?? null : null);   // its axes turn with it into the hinge's frame (#10)
       if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. ${hw.why}`, hw.clash === "openable" ? `Delete one of the two openables first, and then hang ${a.id} again so that the hinge holds just one.`
         : `Delete its motion first with the request delete {id: '${a.id}', component: 'motion'}. Then hang ${a.id}, and set the motion again: it will run in the hinge's frame.`);
       for (const [k, v] of Object.entries(hw.hinge)) ops.push(setOp(hinge, k, v));

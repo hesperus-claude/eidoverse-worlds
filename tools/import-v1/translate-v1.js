@@ -564,7 +564,7 @@ function lightParity(id, c, adjust) {
 function unscalePivot(id, c, adjust) {
   const s = c.transform?.scale, p = c.pivot?.pos;
   if (!Array.isArray(s) || !Array.isArray(p) || p.length !== 3 || s.every((x) => x === 1) || !s.every((x) => Number.isFinite(x) && x !== 0)) return;
-  const now = p.map((x, i) => +(x / s[i]).toPrecision(12)); adjust(id, "pivot", "pos", p, now, "main didn't scale a pivot by its thing's scale; this protocol does"); c.pivot = { ...c.pivot, pos: now };
+  const now = p.map((x, i) => +(x / s[i]).toPrecision(12)); adjust(id, "pivot", "pos", p, now, "main didn't scale a pivot by its thing's scale; the pivot lift at the tail reads it scaled, to place the hinge"); c.pivot = { ...c.pivot, pos: now };
 }
 function toSpec(id, c, adjust) {
   for (const [k, v] of Object.entries(c)) { const base = k.split(":")[0], def = COMPONENTS[base];

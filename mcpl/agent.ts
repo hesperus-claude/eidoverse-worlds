@@ -891,6 +891,7 @@ export class WorldAgent {
       case "pose":
         if (live) this.noteBuild(actor, now?.pos);
         this.ground.trackSupport(this.ground.syncSupport(id));
+        this.resyncUnder(id);
         break;
       case "gone":
         if (live && was?.particles != null) this.senses.noteEmitter(actor, id, was.particles, null, was?.pos, ts);
@@ -899,6 +900,7 @@ export class WorldAgent {
         break;
       case "parent":
         this.ground.trackSupport(this.ground.syncSupport(id));
+        this.resyncUnder(id);
         break;
       case "comp":
         if (comp === "particles" && live) {
@@ -908,7 +910,7 @@ export class WorldAgent {
         }
         if (comp === "motion" || comp?.startsWith("motion:") || comp === "openable" || comp === "collider" || comp === "structure" || comp === "disabled") {
           this.ground.trackSupport(this.ground.syncSupport(id));
-          if (comp === "openable" || comp === "motion") for (const [k, m] of this.mounts) if (m.to === id) this.ground.trackSupport(this.ground.syncSupport(k));
+          if (comp === "openable" || comp === "motion") this.resyncUnder(id);
         }
         break;
     }
@@ -2180,6 +2182,13 @@ export class WorldAgent {
       });
       this.ws!.send(JSON.stringify({ type: "debug", reqId, ...opts }));
     });
+  }
+
+  /** Re-fit the support of everything that rides `id`, however deep (a hinge, an empty, a leaf): when `id` moves, turns,
+   *  opens or changes parent, so do they (bot review #5). */
+  private resyncUnder(id: string): void {
+    const seen = new Set<string>([id]); const todo = [id];
+    while (todo.length) { const p = todo.pop()!; for (const [k, m] of this.mounts) if (m.to === p && !seen.has(k)) { seen.add(k); todo.push(k); this.ground.trackSupport(this.ground.syncSupport(k)); } }
   }
 
   eff(id: string, nowMs: number): Effective {

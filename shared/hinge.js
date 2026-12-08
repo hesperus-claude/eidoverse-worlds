@@ -59,11 +59,12 @@ export function hingeProblem(bagOf, kidsOf, hid, decoded = false) {
 }
 
 /** The thing's hinge: its parent, when that parent is a sound hinge of this very thing (hinge {of}, hingeProblem: an
- *  empty whose only child it is), else null. The one rule every reader uses (place carries it, a push swings it, the
- *  pivot tool moves it, a lock guards it); an unmarked parent is never guessed to be one, and a mark that no longer
- *  holds (a second child came, the thing left) counts for nothing: it is inert, never refused (lint names it). `decoded`:
- *  the records are a view's, whose ids come decoded: a mark matches a view id when it is that id's encoding, the one the
- *  authority stores, so the view and the authority agree (an alias that names nothing there names nothing here). */
+ *  empty whose only child it is), else null. What place carries, a push swings and the pivot tool moves. An unmarked
+ *  parent is never guessed to be one, and a mark that no longer holds (a second child came, the thing left) is never read
+ *  as a hinge here: it is inert, never refused, and lint names it. Locks are hingeGuard's, which asks less: an empty so
+ *  marked is guarded by its thing's lock while the thing hangs under it, sound or not. `decoded`: the records are a
+ *  view's, whose ids come decoded: a mark matches a view id when it is that id's encoding, the one the authority stores,
+ *  so the view and the authority agree (an alias that names nothing there names nothing here). */
 export function hingeOf(bagOf, id, kidsOf, decoded = false) {
   // a sound mark on the parent names its only child, and `id` is a child of it: so it names `id`
   const p = bagOf(id)?.parent?.to; if (typeof p !== 'string') return null;
@@ -74,6 +75,20 @@ export const scanKids = (ids, bagOf) => (p) => { const out = []; for (const k of
 /** hingeOf on the authority's state (`kidsOf`: its children index, when the caller has one), and on a view's records. */
 export const hingeIn = (st, id, kidsOf = null) => { const b = (k) => st.entities[k]?.c; return hingeOf(b, id, kidsOf ?? scanKids(() => Object.keys(st.entities), b)); };
 export const hingeInView = (world, id) => { const b = (k) => world?.[k]; return hingeOf(b, id, scanKids(() => Object.keys(world ?? {}), b), true); };
+
+/** A copy of a thing's bag without what an older world stored about pivots, which nothing reads now: the pivot
+ *  component and a whole motion's pivot field. {c, dropped: [what went]}. A copy, a blueprint's copy and an update
+ *  carry the rest; the authority refuses only a new write of either (a fork and an undo carry them as they were). */
+export function withoutPivots(c0) {
+  const c = { ...c0 }, dropped = [];
+  if (c.pivot !== undefined) { delete c.pivot; dropped.push('pivot'); }
+  if (isBag(c.motion) && typeof c.motion.part !== 'string' && 'pivot' in c.motion) { const { pivot: _p, ...m } = c.motion; c.motion = m; dropped.push('motion.pivot'); }
+  return { c, dropped };
+}
+
+/** The id a new hinge for `id` starts from (`<id>-hinge`, made unique by its minter). An escaped or hashed id (x--, h--)
+ *  gets a plain one, since a suffix on an escape is no escape a view could decode (bot review #21). */
+export const hingeIdBase = (id) => (/^[xh]--/.test(id) ? 'hinge' : `${id.slice(0, 58)}-hinge`);
 
 const fine = (v) => +v.toPrecision(12) + 0;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -90,7 +105,7 @@ export function reframeMotion(m, T) {
   const pt = (p) => qRotate(iq, [0, 1, 2].map((i) => p[i] - pos[i])).map(fine);
   const upright = Math.abs(q[0]) < 1e-9 && Math.abs(q[2]) < 1e-9, heading = 2 * Math.atan2(q[1], q[3]);
   const turns = m.type === 'orbit' || (m.type === 'path' && m.face !== false);
-  if (turns && !upright) return { why: m.type === 'orbit' ? "Its orbit lies flat in its parent's frame, and under a tilted hinge the orbit would tilt as well." : "Its path faces the way it goes in its parent's frame, and under a tilted hinge that facing would tilt as well." };
+  if (turns && !upright) return { why: `${m.type === 'orbit' ? "Its orbit lies flat in its parent's frame, and under a tilted hinge the orbit would tilt as well." : "Its path faces the way it goes in its parent's frame, and under a tilted hinge that facing would tilt as well."} To hinge it anyway, delete its motion first, and then set the motion again on the thing.` };
   const out = { ...m };
   if (m.type === 'orbit') { if (Array.isArray(m.center) && m.center.length === 3 && m.center.every(Number.isFinite)) out.center = pt(m.center);
     if (Math.abs(heading) > 1e-12) out.phase = fine((m.phase ?? 0) - heading); }
@@ -110,7 +125,10 @@ export function reframeMotion(m, T) {
 export function hingeWrites(c, hc = null, T = null, turn = null) {
   const { up, reactions } = hingeTurners(c), hinge = {}, thing = {};
   for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { clash: k, why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. To delete one, send delete {component: '${k}'} for the hinge or for the thing.` };
-  for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = clone(v); thing[k] = null; }
+  // a reaction of the same name already on the hinge is never overwritten (bot review #7)
+  for (const [k, h] of Object.entries(up.reactions ?? {})) if (isBag(hc?.reactions) && hc.reactions[k] !== undefined && JSON.stringify(hc.reactions[k]) !== JSON.stringify(h))
+    return { clash: 'reactions', why: `Both the thing and its hinge have a reaction named '${k}', and the two differ. Delete or rename one of them first.` };
+  for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = k === 'motion' ? withoutPivots({ motion: clone(v) }).c.motion : clone(v); thing[k] = null; }   // an older world's motion.pivot isn't carried up (#44)
   if (Array.isArray(turn) && turn.length === 4 && (Math.abs(turn[0]) > 1e-12 || Math.abs(turn[1]) > 1e-12 || Math.abs(turn[2]) > 1e-12)) {
     const axis = (v, d) => qRotate(turn, Array.isArray(v) && v.length === 3 ? v : typeof v === 'string' && AXES[v.toLowerCase()] ? AXES[v.toLowerCase()] : d).map(fine);
     if (hinge.motion) hinge.motion.axis = axis(hinge.motion.axis, hinge.motion.type === 'spin' ? [0, 1, 0] : [1, 0, 0]);

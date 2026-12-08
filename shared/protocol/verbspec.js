@@ -42,7 +42,8 @@ export const VERBSPEC = {
     doc: "rotate a thing by an angle about an axis: in its own axes (space 'object', the default), its parent's, or the world's; about its own origin (to turn it about another point, turn a parent there)",
     args: { id: ref("the thing to turn"), axis: { type: "any", doc: "'x', 'y', 'z' or [x, y, z]" }, deg: { type: "number", doc: "degrees; positive = counter-clockwise looking down the axis" },
       space: { type: "enum", values: ["object", "parent", "world"], doc: "whose axes: its own (default), its parent's, the world's" }, dry: { type: "bool", doc: "preview only" } },
-    required: ["id", "axis", "deg"], example: { id: "plank-1", axis: "x", deg: 30, space: "object" } },
+    required: ["id", "axis", "deg"], example: { id: "plank-1", axis: "x", deg: 30, space: "object" },
+    was: { about: "retired. A thing turns about its own origin, so to turn it about another point, turn its hinge (the empty it hangs under) instead" } },
   create: {
     doc: "make a new thing; optionally place it in the same step",
     args: { id: { type: "string", doc: "leave it out: the authority mints every id. A placeholder '$name' is accepted: refs to it in the same request (a batch) resolve, and the reply's ids map gives the id it became; any other id is refused" }, model: { type: "string", doc: "a model from find {kind: 'model'}" },

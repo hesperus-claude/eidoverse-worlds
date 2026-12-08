@@ -1054,7 +1054,7 @@ records only the edit); anyone lower is refused. A thing's lock also binds its
 hinge (an empty marked `hinge {of: <the thing>}` that the thing hangs
 under, whatever else hangs there): moving or changing the hinge moves the
 thing, so it is guarded as the thing is. Only the hinge itself: anything else above the thing is bound by its
-own lock alone. Setting or deleting a `hinge` mark that names a locked thing,
+own lock and its ancestors' locks, as ever. Setting or deleting a `hinge` mark that names a locked thing,
 before the write or after it, is an edit of that thing. A setter who is demoted takes
 their locks' strength down with them; a lock whose setter is unknown is
 builder strength. In a world with no owner every lock is member strength
@@ -1323,7 +1323,7 @@ whole thing turns and scales about its own origin; to turn it about another
 point, it goes under a parent there (Godot's and Resonite's rule). That parent
 is marked `hinge {of: <the thing>}` (Resonite's ObjectRoot is the same kind of
 mark): a place of the thing takes its hinge along, a push on it swings the
-hinge, and the thing's lock guards the hinge too. Nothing treats an unmarked
+hinge (unless the thing has a motion of its own), and the thing's lock guards the hinge too. Nothing treats an unmarked
 parent as a hinge.
 
 ## 10. Extending the protocol

@@ -269,8 +269,8 @@ try {
     { rows: await evalJson(`[...(${card}?.querySelectorAll('.sp-label') ?? [])].map((l) => l.textContent)`), groups: await evalJson(`[...(${insp}?.querySelectorAll('.sp-group') ?? [])].map((g) => g.textContent.slice(0, 60))`), sel: await evalJson(`import('/lib/scenegraph.js').then((m) => m.sceneSelected())`) });
   const clicked = await evalJson(cardBtn("/hinge on its right edge/"));
   const hingeOf = () => { const g = disk().entities[N("gate")]?.c, h = g?.parent?.to; return h ? { g, h: disk().entities[h]?.c } : null; };
-  check("E2 'hinge on its right edge' hangs it under a hinge (an empty) on the +x edge of its box, its opening moved up to the hinge (one act)",
-    clicked && await waitDisk(() => { const x = hingeOf(); return !!x?.h?.openable && x.h.label === "hinge" && !x.g.openable && x.g.transform.pos[0] < -0.2; }), { clicked, hinge: hingeOf() });
+  check("E2 'hinge on its right edge' hangs it under a hinge (an empty, marked as the gate's) on the +x edge of its box, its opening moved up to the hinge",
+    clicked && await waitDisk(() => { const x = hingeOf(); return !!x?.h?.openable && x.h.label === "hinge" && x.h.hinge?.of === N("gate") && !x.g.openable && x.g.transform.pos[0] < -0.2; }), { clicked, hinge: hingeOf() });
   await page(`(await import('/lib/scenegraph.js')).sceneSelect('box1'); return true;`);
   await waitFor(`import('/lib/scenegraph.js').then((m) => m.sceneSelected() === 'box1')`);
   await waitFor(`![...${insp}.querySelectorAll('.sp-group')].some((g) => /Openable/.test(g.textContent))`); // the Inspector has left the gate (box1 has no Openable yet)

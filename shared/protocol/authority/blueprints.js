@@ -6,7 +6,7 @@ import { UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
 import { clone, createOps, delOp, setOp } from "./storage.js";
 import { descendants, qinv, qmul, qrot, worldT } from "./math.js";
-import { hingeIn, hingeProblem } from "../../hinge.js";
+import { hingeIn, hingeProblem, withoutPivots } from "../../hinge.js";
 import { creatorOf } from "./rights.js";
 const guess = (...a) => UP.guess(...a);
 const mint = (...a) => UP.mint(...a);
@@ -80,7 +80,7 @@ function buildUpdate(ctx, a, w) {
   const have = new Map(); for (const id of [a.copy, ...descendants(ctx.st, a.copy)]) { const k = ctx.st.entities[id].c["copy-of"]?.key; if (k !== undefined && !have.has(k)) have.set(k, id); }
   const fresh = partIds(ctx.st, a.copy, base.root, theirs.parts.map((p) => p.key).filter((k) => !have.has(k)));
   const idOf = (key) => (key === base.root ? a.copy : have.get(key) ?? fresh.get(key));
-  const inIds = (c) => { const o = rebindAll(clone(c), (x) => idOf(x) ?? null); if (o.parent) o.parent = { ...o.parent, to: idOf(o.parent.to) }; return o; };
+  const inIds = (c) => { const o = rebindAll(withoutPivots(clone(c)).c, (x) => idOf(x) ?? null); if (o.parent) o.parent = { ...o.parent, to: idOf(o.parent.to) }; return o; };
   const B = Object.fromEntries(base.parts.map((p) => [p.key, inIds(p.components)])), T = Object.fromEntries(theirs.parts.map((p) => [p.key, inIds(p.components)]));
   const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   const ops = [], made = [], conflicts = [], kept = [], orphaned = [];
@@ -143,7 +143,8 @@ function buildCreateFrom(ctx, a) {
   const seen = new Set(), used = new Set([...ids.values()]); const idAt = rec.parts.map((p) => { if (!seen.has(p.key)) { seen.add(p.key); return ids.get(p.key); }
     const x = mint(ctx.st, used); used.add(x); return x; });
   const ops = [], unbound = [], made = [];
-  for (const [i, p] of rec.parts.entries()) { const c = clone(p.components);
+  const pivotsDropped = [];
+  for (const [i, p] of rec.parts.entries()) { const w0 = withoutPivots(clone(p.components)), c = w0.c; if (w0.dropped.length) pivotsDropped.push(idAt[i]);
     if (p.key === rec.root && i === rec.parts.findIndex((q) => q.key === rec.root)) c.transform = resolve(ctx, id, "transform", { ...c.transform, ...(a.at ?? {}) });
     if (c.parent) c.parent = { ...c.parent, to: ids.get(c.parent.to) };
     rebindAll(c, (x, at) => { if (ids.has(x)) return ids.get(x); unbound.push({ from: `${idAt[i]}.${at}`, was: x }); return null; });
@@ -151,8 +152,11 @@ function buildCreateFrom(ctx, a) {
     made.push([idAt[i], c]); }
   // a hinge mark that doesn't hold in the copy is dropped (it would be inert), as a duplicate drops one
   const byId = new Map(made);
-  for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => byId.get(k), (q) => made.filter(([, x]) => x.parent?.to === q).map(([k]) => k), cid)) delete c.hinge;
+  let marksDropped = 0;
+  for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => byId.get(k), (q) => made.filter(([, x]) => x.parent?.to === q).map(([k]) => k), cid)) { delete c.hinge; marksDropped++; }
+  if (marksDropped) ctx.notes.push({ dropped: marksDropped > 1 ? `${marksDropped} hinge marks didn't hold in the copy, so the copy leaves them out.` : "One hinge mark didn't hold in the copy, so the copy leaves it out." });   // as a duplicate says (bot review #8)
   for (const [cid, c] of made) { ops.push(...createOps(cid, c)); ctx.refs.add(cid); }
+  if (pivotsDropped.length) ctx.notes.push({ pivotsDropped, why: "The copy leaves out a pivot from an older world. Nothing reads that pivot, so the copy turns about its own origin." });
   if (unbound.length) ctx.notes.push({ unbound, why: "the record named things that aren't parts of it: those links aren't wired in the copy (set them again)" });
   return ops;
 }
@@ -170,7 +174,8 @@ function buildDuplicate(ctx, a) {
   if (st.entities[id]) refuse("exists", `'${id}' already exists`, "choose another id for the copy");
   const ids = partIds(st, id, src, all);
   const ops = []; let locks = 0; const keptLinks = []; const made = new Map();
-  for (const sid of all) { const orig = st.entities[sid].c; const c = clone(orig);
+  const pivotsDropped = [];
+  for (const sid of all) { const orig = st.entities[sid].c; const w0 = withoutPivots(clone(orig)), c = w0.c; if (w0.dropped.length) pivotsDropped.push(ids.get(sid));
     if ("lock" in c) { delete c.lock; locks++; }
     for (const k of Object.keys(orig)) if (orig[k] === REDACTED) delete c[k];
     if (c.parent && typeof c.parent.to === "string") c.parent = { ...c.parent, to: ids.get(c.parent.to) ?? c.parent.to };
@@ -187,8 +192,9 @@ function buildDuplicate(ctx, a) {
   // a mark that doesn't hold in the copy (its thing wasn't copied, or something else came along) is dropped: it would be inert
   let dropped = 0;
   for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => made.get(k), (p) => [...made].filter(([, x]) => x.parent?.to === p).map(([k]) => k), cid)) { delete c.hinge; dropped++; for (let i = keptLinks.length - 1; i >= 0; i--) if (keptLinks[i].from.startsWith(`${cid}.hinge.`)) keptLinks.splice(i, 1); }
+  ctx.refs.add(id);   // the copy first, its hinge after: an editor selects the first (bot review #14)
   for (const [cid, c] of made) { ops.push(...createOps(cid, c)); ctx.refs.add(cid); }
-  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `The copy has its own hinge, ${ids.get(hinge)}, because ${src} turns about a hinge (${hinge}).` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(dropped ? { dropped: dropped > 1 ? `${dropped} hinge marks didn't hold in the copy, so the copy leaves them out.` : "One hinge mark didn't hold in the copy, so the copy leaves it out." } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
+  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `The copy has its own hinge, ${ids.get(hinge)}, because ${src} turns about a hinge (${hinge}).` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(pivotsDropped.length ? { pivotsDropped, pivotsWhy: "The copy leaves out a pivot from an older world. Nothing reads that pivot, so the copy turns about its own origin." } : {}), ...(dropped ? { dropped: dropped > 1 ? `${dropped} hinge marks didn't hold in the copy, so the copy leaves them out.` : "One hinge mark didn't hold in the copy, so the copy leaves it out." } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
   return ops;
 }
 
