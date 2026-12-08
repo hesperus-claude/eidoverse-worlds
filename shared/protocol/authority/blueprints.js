@@ -5,8 +5,8 @@ import { r3 } from "../round.js";
 import { UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
 import { clone, createOps, delOp, setOp } from "./storage.js";
-import { descendants, worldT } from "./math.js";
-import { hingeIn } from "../../hinge.js";
+import { descendants, qinv, qmul, qrot, worldT } from "./math.js";
+import { hingeIn, hingeProblem } from "../../hinge.js";
 import { creatorOf } from "./rights.js";
 const guess = (...a) => UP.guess(...a);
 const mint = (...a) => UP.mint(...a);
@@ -142,13 +142,17 @@ function buildCreateFrom(ctx, a) {
   const ids = partIds(ctx.st, id, rec.root, rec.parts.map((p) => p.key));
   const seen = new Set(), used = new Set([...ids.values()]); const idAt = rec.parts.map((p) => { if (!seen.has(p.key)) { seen.add(p.key); return ids.get(p.key); }
     const x = mint(ctx.st, used); used.add(x); return x; });
-  const ops = [], unbound = [];
+  const ops = [], unbound = [], made = [];
   for (const [i, p] of rec.parts.entries()) { const c = clone(p.components);
     if (p.key === rec.root && i === rec.parts.findIndex((q) => q.key === rec.root)) c.transform = resolve(ctx, id, "transform", { ...c.transform, ...(a.at ?? {}) });
     if (c.parent) c.parent = { ...c.parent, to: ids.get(c.parent.to) };
     rebindAll(c, (x, at) => { if (ids.has(x)) return ids.get(x); unbound.push({ from: `${idAt[i]}.${at}`, was: x }); return null; });
     c["copy-of"] = { from: a.from, key: p.key };
-    ops.push(...createOps(idAt[i], c)); ctx.refs.add(idAt[i]); }
+    made.push([idAt[i], c]); }
+  // a hinge mark that doesn't hold in the copy is dropped (it would be inert), as a duplicate drops one
+  const byId = new Map(made);
+  for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => byId.get(k), (q) => made.filter(([, x]) => x.parent?.to === q).map(([k]) => k), cid)) delete c.hinge;
+  for (const [cid, c] of made) { ops.push(...createOps(cid, c)); ctx.refs.add(cid); }
   if (unbound.length) ctx.notes.push({ unbound, why: "the record named things that aren't parts of it: those links aren't wired in the copy (set them again)" });
   return ops;
 }
@@ -165,16 +169,26 @@ function buildDuplicate(ctx, a) {
   if (!isEntityId(id) || id === "@world") refuse("shape", `'${id}' isn't an id you can make`, "§3.1: a–z, 0–9 and '-', up to 64; or leave id out");
   if (st.entities[id]) refuse("exists", `'${id}' already exists`, "choose another id for the copy");
   const ids = partIds(st, id, src, all);
-  const ops = []; let locks = 0; const keptLinks = [];
+  const ops = []; let locks = 0; const keptLinks = []; const made = new Map();
   for (const sid of all) { const orig = st.entities[sid].c; const c = clone(orig);
     if ("lock" in c) { delete c.lock; locks++; }
     for (const k of Object.keys(orig)) if (orig[k] === REDACTED) delete c[k];
     if (c.parent && typeof c.parent.to === "string") c.parent = { ...c.parent, to: ids.get(c.parent.to) ?? c.parent.to };
     rebindAll(c, (x, at) => { if (ids.has(x)) return ids.get(x); keptLinks.push({ from: `${ids.get(sid)}.${at}`, to: x, why: `${x} wasn't copied` }); return x; });
-    if (sid === root) { const t = { ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) };
+    if (sid === root && !(hinge && a.at)) { const t = { ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) };
       c.transform = resolve(ctx, id, "transform", a.at ?? { pos: [t.pos[0] + 0.5, t.pos[1], t.pos[2]] }, t); }
-    ops.push(...createOps(ids.get(sid), c)); ctx.refs.add(ids.get(sid)); }
-  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `${src} turns about ${hinge}, so the copy has its own hinge, ${ids.get(hinge)}` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
+    made.set(ids.get(sid), c); }
+  // `at` is where the thing lands, as for any duplicate: with a hinge, the hinge goes where it puts the thing there (the
+  // thing's place in its hinge kept)
+  if (hinge && a.at) { const H = { ...COMPONENTS.transform.defaults, ...(st.entities[hinge].c.transform ?? {}) }, L = { ...COMPONENTS.transform.defaults, ...(st.entities[src].c.transform ?? {}) };
+    const now = { pos: qrot(H.q, L.pos.map((v, i) => v * H.scale[i])).map((v, i) => v + H.pos[i]), q: qmul(H.q, L.q), scale: L.scale.map((v, i) => v * H.scale[i]) };
+    const D = resolve(ctx, id, "transform", a.at, now), hq = qmul(D.q, qinv(L.q)), off = qrot(hq, L.pos.map((v, i) => v * H.scale[i]));
+    made.get(ids.get(hinge)).transform = { pos: D.pos.map((v, i) => r3(v - off[i])), q: hq.map((v) => Math.round(v * 1e9) / 1e9), scale: H.scale }; }
+  // a mark that doesn't hold in the copy (its thing wasn't copied, or something else came along) is dropped: it would be inert
+  let dropped = 0;
+  for (const [cid, c] of made) if (c.hinge !== undefined && hingeProblem((k) => made.get(k), (p) => [...made].filter(([, x]) => x.parent?.to === p).map(([k]) => k), cid)) { delete c.hinge; dropped++; }
+  for (const [cid, c] of made) { ops.push(...createOps(cid, c)); ctx.refs.add(cid); }
+  ctx.notes.push({ copied: src, as: id, parts: all.length, ...(hinge ? { hinge: ids.get(hinge), withHinge: `${src} turns about ${hinge}, so the copy has its own hinge, ${ids.get(hinge)}` } : {}), ...(locks ? { why: "a lock isn't copied: the copy is free to move" } : {}), ...(dropped ? { dropped: dropped > 1 ? `${dropped} hinge marks that don't hold in the copy` : "a hinge mark that doesn't hold in the copy" } : {}), ...(keptLinks.length ? { keptLinks } : {}) });
   return ops;
 }
 

@@ -17,6 +17,7 @@ import { backward, creatorOf, effective, lockStrength, madeBy, roleOf } from "./
 import { shieldOf } from "./bodyconsent.js";
 import { actionsOf, offersFor } from "./use.js";
 import { BLUEPRINTS } from "./blueprints.js";
+import { hingeProblem } from "../../hinge.js";
 const danglingRefs = (...a) => UP.danglingRefs(...a);
 const guess = (...a) => UP.guess(...a);
 const historyDiff = (...a) => UP.historyDiff(...a);
@@ -44,6 +45,11 @@ const sayOf = (st, c) => { const lines = saysOf(c, { nameOf: (x) => (st.entities
 
 // a pivot an older world stored (the component is gone, 12-07): nothing reads it, so the thing turns about its own origin
 // until it is hinged where its pivot was (R 12-07 13:11: no lift for this protocol's worlds; lint names the fix)
+// a hinge mark that no longer holds (its thing left, something else came, it got a model) is inert: nothing reads it,
+// nothing refuses it (a fork or an undo may pass through one), and lint names it
+const staleHinges = (st, ids) => ids.flatMap((id) => { const c = st.entities[id]?.c; if (!c || c.hinge === undefined) return [];
+  const why = hingeProblem((k) => st.entities[k]?.c, (p) => kidsMap(st).get(p) ?? [], id); if (!why) return [];
+  return [{ id, kind: "stale-hinge", why: `${why}, so the mark does nothing`, fix: `put ${typeof c.hinge?.of === "string" ? c.hinge.of : "its thing"} back under ${id} alone (it turns about ${id} again), or remove the mark: delete {id: '${id}', component: 'hinge'}` }]; });
 const stalePivots = (st, ids) => ids.filter((id) => { const p = st.entities[id]?.c.pivot; return p && typeof p === "object" && !Array.isArray(p); })
   .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot, why: `${id} keeps a pivot from before the pivot component went; nothing reads it, so ${id} turns and swings about its own origin`,
     fix: `to turn it about that point, put it under a hinge there: the inspector's hinge buttons or the pivot tool (P) do it where it stands, and place {id: '${id}', hang: <what it hangs from>} does it for a swing; each drops the old pivot` }));
@@ -100,7 +106,7 @@ const READ_VERBS = {
     return { ok: true, models: CTX.cat.list(q).slice(0, 50).map(([k, m]) => ({ model: k, ...(m.size ? { size: m.size } : { size: null, note: "not measured here" }), about: m.label, surfaces: (m.surfaces ?? []).map((s) => s.y) })) };
   },
   lint(w, actor, a) { const st = w.state(); const ids = a.id ? [a.id] : Object.keys(st.entities);
-    return { ok: true, warnings: [...warnings(st, ids, true), ...danglingRefs(st, ids), ...stalePivots(st, ids)] }; },
+    return { ok: true, warnings: [...warnings(st, ids, true), ...danglingRefs(st, ids), ...stalePivots(st, ids), ...staleHinges(st, ids)] }; },
   history(w, actor, a) {
     if (a.id != null) {
       if (a.verbs !== undefined || a.after !== undefined) refuse("shape", "one thing's history pages back with before only", "leave id out to filter the whole log by verbs, or page it with after");

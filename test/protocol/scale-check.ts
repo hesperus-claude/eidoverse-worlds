@@ -543,6 +543,18 @@ const cases: Case[] = [
       const x = counted(n, () => s.call("bob", "place", { id: "c-7", on: "big", dry: true }));
       return { code: code(x.r), n, passes: x.reads, copies: x.copies, where: x.where }; },
     good: (o) => o.code === "ok" && o.n >= 2000 && o.passes <= 3 && o.copies <= 3 },
+  { id: "S7b", what: "…and a dry place of a seat under its hinge at 2 000 things reads and copies the world no more than the same place of a seat with none (the hinge's check asks the index's children map, never a scan)", run(s) { cast(s);
+      s.call("olive", "set", { id: "@world", component: "capacity", value: { entities: 2400 } });
+      const f = fill(s, 2000); if (!ok(f)) return { fill: show(f) };
+      const X = f.side * 2 + 40;
+      s.call("olive", "create", { id: "fr", model: "swing-frame", components: { transform: T0([X, 0, 0]) } });
+      s.call("olive", "create", { id: "seat", model: "swing-seat", place: { hang: "fr", height: 0.45 } });
+      s.call("olive", "create", { id: "seatp", model: "swing-seat", components: { transform: T0([X + 10, 0.5, 0]) } });
+      s.call("olive", "place", { id: "seat", at: [X + 20, 5], dry: true }); s.call("olive", "place", { id: "seatp", at: [X + 20, 9], dry: true });   // warm
+      const n = Object.keys(s.w().state().entities).length, hinged = !!s.w().state().entities.seat.c.parent;
+      const a = counted(n, () => s.call("olive", "place", { id: "seat", at: [X + 20, 5], dry: true })), b = counted(n, () => s.call("olive", "place", { id: "seatp", at: [X + 20, 9], dry: true }));
+      return { hinged, codes: [code(a.r), code(b.r)], reads: [a.reads, b.reads], copies: [a.copies, b.copies], where: a.where }; },
+    good: (o) => o.hinged && o.codes[0] === "ok" && o.codes[1] === "ok" && o.reads[0] <= o.reads[1] && o.copies[0] <= o.copies[1] },
   { id: "G2", what: "the index a state's queries use (derived from the last one, write by write) files exactly what a fresh build files, through moves, re-parenting, deletes of parents, creates and undo", run(s) { cast(s);
       if (!D.indexAudit) return { skipped: "no audit at this tree" };
       fill(s, 60); const bad: any[] = []; let rnd = 7; const rand = (n: number) => ((rnd = (rnd * 16807) % 2147483647) % n);

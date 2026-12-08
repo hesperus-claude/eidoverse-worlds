@@ -30,7 +30,7 @@ const loneHinge = (id) => pivotHinge(state.st.entities ?? {}, id);
 function seatProxy(obj, id) {
   obj.updateWorldMatrix(true, false);
   obj.matrixWorld.decompose(_pp, _pq, _ps);
-  const h = loneHinge(id) && entities.get(loneHinge(id));
+  const hid = loneHinge(id), h = hid && entities.get(hid);
   if (h) { h.updateWorldMatrix(true, false); h.getWorldPosition(proxy.position); } else proxy.position.copy(_pp);
   proxy.quaternion.copy(_pq); proxy.scale.set(1, 1, 1);
   proxy.updateMatrixWorld(true);

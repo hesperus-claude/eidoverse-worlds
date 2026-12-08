@@ -16,7 +16,6 @@ import { installCheck, particlesCheck, pauseOnly, pausedBy, scriptRights, sponso
 import { vacateWhy, vacatesFor } from "./occupants.js";
 import { capacityCheck } from "./capacity.js";
 import { colliderRules, restCheck, valueCheck, zoneRules } from "./checks.js";
-import { hingeIn, hingeProblem, scanKids } from "../../hinge.js";
 const guess = (...a) => UP.guess(...a);
 const occupyRights = (...a) => UP.occupyRights(...a);
 const serverWritten = (...a) => UP.serverWritten(...a);
@@ -100,9 +99,10 @@ function admit(w, st, who, ops) {
     else if (!fu && !made.has(op.id) && !["rest", "system"].includes(cap?.kind) && !(op.comp === "lock" && lockedC(s.entities[op.id]?.c))
       && (cap?.kind !== "reaction" || op.comp === undefined || RELOCATES.has(op.comp))) {
       const held = cap?.kind === "handle" && cap.ids.includes(op.id);
-      // a sound hinge (hinge.js hingeIn) is guarded by its thing's lock too: moving the hinge moves the thing. Only the hinge
-      // itself: what else hangs above the thing is guarded by its own lock, as ever (cold read 12-07 rounds 2 and 3)
-      const leafLock = (k) => { const of = st.entities[k]?.c.hinge?.of; return typeof of === "string" && hingeIn(st, of) === k && lockedC(st.entities[of]?.c) ? of : null; };
+      // a hinge is guarded by its thing's lock too: moving the hinge moves the thing. The guard is the mark and the thing
+      // hanging under it, never the hinge's soundness, so hanging something else under it can't lift the guard; only the
+      // hinge itself is guarded (cold read 12-07 rounds 2-4)
+      const leafLock = (k) => { const of = st.entities[k]?.c.hinge?.of; return typeof of === "string" && st.entities[of]?.c.parent?.to === k && lockedC(st.entities[of]?.c) ? of : null; };
       const own = lockedC(s.entities[op.id]?.c) ? op.id : leafLock(op.id); const anc = held ? null : ancestors(st, op.id).find((k) => lockedC(st.entities[k]?.c));
       const k = own ?? anc;
       if (k) lockCheck(w, st, who, role, k, op, at); }
@@ -122,10 +122,6 @@ function admit(w, st, who, ops) {
   if (!CTX.forking) { const bad = actionRules(s, new Set(norm.map((o) => o.id))); if (bad) { const { code, reason, fix, ...rest } = bad; refuse(code, reason, fix, rest); } }
   if (!CTX.forking) { const bad = zoneRules(s, new Set(norm.map((o) => o.id))); if (bad) refuse(bad.code, bad.reason, bad.fix); }
   if (!CTX.forking) { const bad = colliderRules(s, new Set(norm.map((o) => o.id))); if (bad) refuse(bad.code, bad.reason, bad.fix); }
-  // a hinge mark written now must hold where the batch leaves it (hinge.js hingeProblem); one that stops holding later is read as none
-  for (const id of new Set(norm.filter((o) => o.op === "set" && o.comp === "hinge").map((o) => o.id))) { if (!s.entities[id]) continue;
-    const b = (k) => s.entities[k]?.c, why = hingeProblem(b, scanKids(() => Object.keys(s.entities), b), id);
-    if (why) refuse("shape", `${id} can't be marked a hinge: ${why}`, "a hinge is an empty holding only the thing it turns: place {id, hang}, the hinge buttons and the pivot tool make one"); }
   rolesCheck(st, s, norm);
   for (const op of norm) if (op.op === "set" && op.comp.startsWith("script:") && !pauseOnly(op.value, prevOf.get(op))) installCheck(w, st, s, who, op);
   if (!CTX.forking) for (const op of norm) if (op.op === "set") particlesCheck(w, op);

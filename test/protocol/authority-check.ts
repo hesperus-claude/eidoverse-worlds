@@ -842,7 +842,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
     && par?.args.value.to === "$hinge" && JSON.stringify(tf?.args.value.pos) === "[-2,0,0]" && reqs.some((o) => o.verb === "delete" && o.args.component === "openable"),
     "PV4 'hinge on its left edge' is one batch: an empty at the box's -x edge (12, 0, 10), marked hinge {of: g}, carrying the openable, the door under it where it stood", h);
   const hinged = { g: { model: "x.glb", pos: [0, 0, 0], parent: { to: "hh", offset: [-2, 0, 0] } }, hh: { pos: [12, 0, 10], openable: { open: false }, hinge: { of: "g" } } };
-  const { hingeOps } = await import("../../shared/hierarchy.js");
+  const { hingeOps } = await import("../../shared/hierarchy.js"); const { hingeIn } = await import("../../shared/hinge.js");
   const stale = hingeOps({ g: { ...door, pivot: { pos: [-1.25, 0, 0] } } }, "g", [2, 0, 0]).ops[0]?.args.requests ?? [];
   ok(stale.some((o) => o.verb === "delete" && o.args.id === "g" && o.args.component === "pivot"), "PV5b a thing an older world left a pivot on drops it when it goes under its hinge (nothing reads it)", stale.map((o) => `${o.verb} ${o.args.component ?? ""}`));
   const mv = hingeOps(hinged, "g", [3.2, 0, 0]); const mr = mv.ops[0]?.args.requests ?? [];
@@ -923,7 +923,9 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
   // a mark naming an escaped id (a long or unusual name) is read in the view, where ids come decoded (cold read round 3, #4)
   { const { enc } = await import("../../shared/protocol/names.js"); const { hingeInView } = await import("../../shared/hinge.js");
     const L = enc("Lamp_1"), Hh = `${L.slice(0, 58)}-hinge`, v18 = viewState({ entities: { [L]: { c: { parent: { to: Hh }, transform: { pos: [0, 0, 0] } } }, [Hh]: { c: { hinge: { of: L }, transform: { pos: [0, 1, 0] } } } } }).entities;
-    ok(L !== "Lamp_1" && hingeInView(v18, "Lamp_1") === Object.keys(v18).find((k) => k !== "Lamp_1"), "PV18 a hinge mark naming an escaped id (Lamp_1) is found in the view, which shows the id decoded", { keys: Object.keys(v18), got: hingeInView(v18, "Lamp_1") }); }
+    const { hingeIn: hIn } = await import("../../shared/hinge.js"); const alias = enc("Lamp_1");
+    const st18 = { entities: { lamp: { c: { parent: { to: "g18" } } }, g18: { c: { hinge: { of: "x--" + Buffer.from("lamp").toString("hex") } } } } };
+    ok(L !== "Lamp_1" && hingeInView(v18, "Lamp_1") === Object.keys(v18).find((k) => k !== "Lamp_1") && hIn(st18, "lamp") === null && alias !== "Lamp_1", "PV18 a hinge mark naming an escaped id (Lamp_1) is found in the view, which shows the id decoded; the authority matches ids exactly, so an escaped spelling of 'lamp' (x--6c616d70) names nothing there", { keys: Object.keys(v18), got: hingeInView(v18, "Lamp_1") }); }
   // a world stored on this protocol before the component went keeps its pivot record: lint names it and the fix (R 12-07 13:11)
   pw("ann", "create", { id: "olddoor", components: { mesh: { shape: "box", size: [1, 2, 0.1] }, transform: { pos: [30, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, openable: { open: false } } });
   { const w = openWorld(root, "pivots"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "olddoor", comp: "pivot", value: { pos: [-0.5, 0, 0] } } }, CHANGE); }
@@ -982,8 +984,8 @@ if (runs("UR6")) { const nw = callAt("noopundo"); nw("ann", "create-world", { ti
     "UR6 a request whose ops changed nothing (set + delete of a component the thing lacked) is stepped over by a bare undo, which undoes the act before; undo {act} of it says it changed nothing", { nop: nop.act, u: u.undid ?? u.refused, direct: direct.refused }); }
 
 // ---- HG: a hung thing swings from the underside of what's above it, and everyone reads the same hinge (Rowan) ----
-if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", "HG11", "HG12", "HG13", "HG14", "HG15")) { const hw = callAt("hinge");
-  const { hingeOps } = await import("../../shared/hierarchy.js");
+if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", "HG11", "HG12", "HG13", "HG14", "HG15", "HG15b", "HG16", "HG16b", "HK1", "HK2", "HK3", "HK4")) { const hw = callAt("hinge");
+  const { hingeOps } = await import("../../shared/hierarchy.js"); const { hingeIn } = await import("../../shared/hinge.js");
   const { evalWholeMotion, qApply } = await import("../../shared/motioneval.js");
   hw("ann", "create-world", { title: "hinge" });
   hw("ann", "create", { id: "frame", model: "swing-frame", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -1071,8 +1073,9 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   hw("ann", "create", { id: "e12", components: { transform: { pos: [95, 1, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   hw("ann", "create", { id: "kid12", model: "crate", components: { parent: { to: "e12" }, transform: { pos: [0, -1, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   const n12 = hw("bob", "set", { id: "e12", component: "hinge", value: { of: "tbl12" } }), p12 = hw("bob", "place", { id: "cup12", at: [99, 5] });
-  ok(onTable && code(m12) === "shape" && /has a model/.test(m12.refused?.reason ?? "") && code(n12) === "shape" && /doesn't hang under e12/.test(n12.refused?.reason ?? "") && p12.ok && JSON.stringify(W().entities.tbl12.c.transform) === t12,
-    "HG12 a table can't be marked as the hinge of the cup on it (a hinge is an empty), nor an empty holding one thing as the hinge of another that doesn't hang under it; and placing the cup leaves the table where it was", { m12: m12.refused ?? m12.ok, n12: n12.refused ?? n12.ok, p12: p12.refused ?? p12.ok });
+  const lt12 = hw("ann", "lint", {}).warnings?.filter((x) => x.kind === "stale-hinge") ?? [], w12 = (id) => lt12.find((x) => x.id === id);
+  ok(onTable && m12.ok && n12.ok && p12.ok && JSON.stringify(W().entities.tbl12.c.transform) === t12 && /has a model/.test(w12("tbl12")?.why ?? "") && /doesn't hang under e12/.test(w12("e12")?.why ?? "") && /delete \{id: 'e12', component: 'hinge'\}/.test(w12("e12")?.fix ?? ""),
+    "HG12 a mark that doesn't hold (a table marked as its cup's hinge; an empty marked as the hinge of what doesn't hang under it) is written but inert: placing the cup leaves the table where it was, and lint names each as stale-hinge with the fix", { m12: m12.refused ?? m12.ok, n12: n12.refused ?? n12.ok, p12: p12.refused ?? p12.ok, lt12 });
   // a mark that stopped holding counts for nothing: a second thing under the hinge, and place takes the seat off it (main's place)
   hw("ann", "create", { id: "frame13", model: "swing-frame", components: { transform: { pos: [110, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   hw("ann", "create", { id: "s13", model: "swing-seat", place: { hang: "frame13", height: 0.45 } }); const h13 = W().entities.s13.c.parent?.to, hT13 = JSON.stringify(W().entities[h13].c.transform);
@@ -1094,7 +1097,47 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   hw("ann", "delete", { id: "s14", component: "lock" }); hw("ann", "create", { id: "shelf15", model: "crate", place: { at: [150, 0] } });
   hw("ann", "set", { id: "s14", component: "parent", value: { to: "shelf15" } }); hw("ann", "set", { id: "s14", component: "lock", value: true });
   const mv15 = hw("bob", "set", { id: h14, component: "transform", value: { pos: [0, 3, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } });
-  ok(mv15.ok && W().entities[h14].c.hinge?.of === "s14" && W().entities.s14.c.parent?.to === "shelf15", "HG15 a hinge whose thing has left it (its mark now stale) isn't guarded by that thing's lock any more", { mv15: mv15.refused ?? mv15.ok }); }
+  ok(mv15.ok && W().entities[h14].c.hinge?.of === "s14" && W().entities.s14.c.parent?.to === "shelf15", "HG15 a hinge whose thing has left it (its mark now stale) isn't guarded by that thing's lock any more", { mv15: mv15.refused ?? mv15.ok });
+  // …but a locked door's hinge stays guarded whatever else a builder hangs under it: the guard is the mark and the door
+  // hanging there, not the hinge's soundness (cold read round 4, F1)
+  hw("ann", "create", { id: "frame16", model: "swing-frame", components: { transform: { pos: [160, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  hw("ann", "create", { id: "s16", model: "swing-seat", components: { lock: true }, place: { hang: "frame16", height: 0.45 } }); const h16 = W().entities.s16.c.parent?.to;
+  const x16 = hw("bob", "create", { id: "x16", model: "crate", components: { parent: { to: h16 }, transform: { pos: [0, 0, 2], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  const mv16 = hw("bob", "set", { id: h16, component: "transform", value: { pos: [0, 5, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } });
+  ok(x16.ok && code(mv16) === "locked" && /hinge of s16/.test(mv16.refused?.reason ?? ""), "HG15b a builder who hangs a crate under a locked seat's hinge still can't move the hinge (the seat still hangs there)", { x16: x16.refused ?? x16.ok, mv16: mv16.refused ?? mv16.ok });
+  // a duplicate's `at` is where the THING lands, as for any duplicate; its hinge follows. A copy drops a mark that doesn't hold in it
+  hw("ann", "batch", { requests: [{ verb: "create", args: { id: "h17", components: { transform: { pos: [170, 2, 0], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [1, 1, 1] }, hinge: { of: "s17" } } } },
+    { verb: "create", args: { id: "s17", model: "swing-seat", components: { parent: { to: "h17" }, transform: { pos: [0.2, -1.5, 0.1], q: [0, 0, 0, 1], scale: [1, 1, 1] } } } }] });
+  const d17 = hw("ann", "create", { from: "s17", id: "s17c", at: { pos: [180, 0.5, 4] } }), hc17 = W().entities.s17c?.c.parent?.to, w17 = worldT(W(), "s17c");
+  const df16 = hw("ann", "create", { from: "frame16", id: "frame16c" }), kids16 = Object.keys(W().entities).filter((k) => W().entities[k].c.parent?.to === "frame16c"), hk16 = kids16.find((k) => !W().entities[k].c.model);
+  ok(d17.ok && hc17 && hc17 !== "h17" && W().entities[hc17]?.c.hinge?.of === "s17c" && w17 && [180, 0.5, 4].every((v, i) => Math.abs(v - w17.pos[i]) < 2e-3) && JSON.stringify(W().entities.s17c.c.transform) === JSON.stringify(W().entities.s17.c.transform)
+    && df16.ok && hk16 && W().entities[hk16].c.hinge === undefined && JSON.stringify(df16.notes).includes("doesn't hold in the copy"),
+    "HG16 a duplicate of a hinged seat with at lands the seat at at, its own hinge following (the seat keeps its place in it); a duplicate of a frame whose hinge holds two things drops that mark in the copy, saying so", { d17: d17.refused ?? d17.notes, w17, hc17, df16: df16.refused ?? df16.notes, hk16 });
+  const pub = hw("ann", "publish", { from: "frame16", name: "frame with a crowded hinge" }), hash = pub.hash ?? pub.blueprint ?? JSON.stringify(pub).match(/sha256:[0-9a-f]{64}/)?.[0];
+  const bp = hash ? hw("ann", "create", { from: hash, at: { pos: [300, 0, 0] } }) : null, bpIds = bp?.ids ? Object.values(bp.ids) : [];
+  const bpH = Object.keys(W().entities).filter((k) => W().entities[k].c["copy-of"]?.from === hash && !W().entities[k].c.model && W().entities[k].c.parent);
+  ok(pub.ok && bp?.ok && bpH.length === 1 && W().entities[bpH[0]].c.hinge === undefined, "HG16b a blueprint copy of that frame drops the hinge mark that doesn't hold in it too", { pub: pub.refused ?? Object.keys(pub), bp: bp?.refused ?? bp?.ok, bpH });
+  // an inert mark is never refused: a fork copy, a chunk of one, and undo pass through it (cold read round 4, F3)
+  const { forkCopy } = AUTH;
+  hw("ann", "create", { id: "fbk", model: "swing-frame", components: { transform: { pos: [200, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  hw("ann", "create", { id: "sbk", model: "swing-seat", place: { hang: "fbk", height: 0.45 } }); const hbk = W().entities.sbk.c.parent.to;
+  hw("ann", "set", { id: "sbk", component: "parent", value: { to: "fbk" } });   // the seat leaves: hbk's mark is stale
+  const S = W(), order = [], seen = new Set(), visit = (id) => { if (seen.has(id) || !S.entities[id]) return; seen.add(id); visit(S.entities[id].c.parent?.to); order.push(id); };
+  for (const id of ["fbk", hbk, "sbk"]) visit(id);
+  const reqs = order.map((id) => { const { model, lock, ...comps } = S.entities[id].c; return { verb: "create", args: { id, ...(model ? { model } : {}), components: comps } }; });
+  callAt("hk1")("ann", "create-world", { title: "hk1" }); const fk1 = forkCopy(openWorld(root, "hk1"), "ann", { requests: reqs, throughLock: true });
+  ok(fk1.ok && openWorld(root, "hk1").state().entities[hbk]?.c.hinge?.of === "sbk", "HK1 a fork copy of a world holding a stale hinge mark is taken whole (the mark is copied, inert)", fk1.refused ?? fk1.ok);
+  hw("ann", "create", { id: "fch", model: "swing-frame", components: { transform: { pos: [210, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  hw("ann", "create", { id: "sch", model: "swing-seat", place: { hang: "fch", height: 0.45 } }); const hch = W().entities.sch.c.parent.to; const S2 = W();
+  const chunk = ["fch", hch].map((id) => { const { model, lock, ...comps } = S2.entities[id].c; return { verb: "create", args: { id, ...(model ? { model } : {}), components: comps } }; });
+  callAt("hk2")("ann", "create-world", { title: "hk2" }); const fk2 = forkCopy(openWorld(root, "hk2"), "ann", { requests: chunk, throughLock: true });
+  ok(fk2.ok && openWorld(root, "hk2").state().entities[hch]?.c.hinge?.of === "sch", "HK2 a fork copy's chunk that ends with a hinge, its seat in the next chunk, is taken (its mark names a thing still to come)", fk2.refused ?? fk2.ok);
+  const dk = hw("ann", "delete", { id: hbk }), uk = hw("ann", "undo", {});
+  ok(dk.ok && uk.ok && W().entities[hbk]?.c.hinge?.of === "sbk", "HK3 a stale hinge deleted comes back on undo, mark and all", { dk: dk.refused ?? dk.ok, uk: uk.refused ?? uk.ok });
+  const um = hw("ann", "batch", { label: "unmark", requests: [{ verb: "delete", args: { id: hch, component: "hinge" } }] });
+  const y4 = hw("ann", "create", { id: "y4", model: "crate", components: { parent: { to: hch }, transform: { pos: [0, -1, 1], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  const ub = hw("ann", "undo", { label: "unmark" });
+  ok(um.ok && y4.ok && ub.ok && W().entities[hch]?.c.hinge?.of === "sch" && hingeIn(W(), "sch") === null, "HK4 undoing an unmark after something else came to hang under the hinge puts the mark back, inert while it holds two", { um: um.refused ?? um.ok, ub: ub.refused ?? ub.ok }); }
 
 // ---- SW: a push (old-vs-new review 10-06 #5) — the impulse kind, reserved at the shape audit (10-16) and open again since
 // Mica 10-31 (decision row 19): a builder writes it, use swings the seat, and the v1 mapping a translated world carries ----
@@ -1127,7 +1170,7 @@ if (runs("SW1", "SW1b", "SW1c", "SW4", "SW5", "SW6", "SW7", "SW8", "UC1")) { con
   box("ga", "group", [0, -1, 0]); box("gb", "group", [2, -1, 0], false);
   const m6 = sw("ann", "set", { id: "group", component: "hinge", value: { of: "gb" } });   // a group of two can't be marked anyone's hinge
   const u6 = sw("ann", "use", { id: "ga", action: "push" });
-  ok(code(m6) === "shape" && /holds 2 things/.test(m6.refused?.reason ?? "") && u6.ok && !S0().entities.group.c.motion && S0().entities.ga.c.motion?.type === "pendulum", "SW6 a push on one of a group's two things rocks that thing, never the whole group (and the group can't be marked the other one's hinge: it holds two)", { m6: m6.refused ?? m6.ok, u6: u6.refused ?? u6.ok, group: S0().entities.group.c.motion ?? null, ga: S0().entities.ga.c.motion?.type ?? null });
+  ok(m6.ok && u6.ok && !S0().entities.group.c.motion && S0().entities.ga.c.motion?.type === "pendulum", "SW6 a push on one of a group's two things rocks that thing, never the whole group (a group of two marked as the other one's hinge is inert: it holds two)", { m6: m6.refused ?? m6.ok, u6: u6.refused ?? u6.ok, group: S0().entities.group.c.motion ?? null, ga: S0().entities.ga.c.motion?.type ?? null });
   box("cart", null, [30, 0.25, 0], false); box("onc", "cart", [0, 1, 0]);
   sw("ann", "create", { id: "dock", components: { mesh: { shape: "box", size: [1, 0.5, 1] }, transform: { pos: [34, 0.25, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
   const sk = sw("ann", "create", { id: "$s", components: { parent: { to: "dock" }, transform: { pos: [0, 0.5, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, socket: { name: "top" } } }), sid = sk.ids?.$s;
