@@ -1,5 +1,5 @@
 import { entities, bags, bagOf, findPart } from '../world.js';
-import { reindexCollider } from '../colliders.js';
+import { followCarried, reindexCollider } from '../colliders.js';
 import { qAxisAngle, openFraction, openPose, OPEN_DEFAULTS } from '../../../shared/motioneval.js';
 export { openFraction, openPose, OPEN_DEFAULTS };
 
@@ -41,7 +41,7 @@ function apply(id, bag, o, r, f) {
   const p = openPose(base, o, f, [obj.scale.x, obj.scale.y, obj.scale.z]);
   obj.position.set(...p.pos); obj.quaternion.set(...p.q);
   Object.assign(r, { obj, base, sig, drawn: f !== 0, f });
-  if (f === r.to) reindexCollider(id);
+  if (f === r.to) reindexCollider(id); else followCarried(id);
 }
 
 function restore(id, r) {

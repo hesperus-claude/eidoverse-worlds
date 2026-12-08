@@ -57,6 +57,7 @@ export function* bags() { yield* comps; }
 export const metaOf = (id) => entityMeta.get(id) ?? null;
 export const editHolds = new Map();
 export const reindexCollider = () => {};
+export const followCarried = () => {};
 export const heightAt = () => 0;
 
 // THE ONE THAT MATTERS: the gate reads net.myRights. Left undeclared, exactly

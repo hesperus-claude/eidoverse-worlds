@@ -86,6 +86,7 @@ export function frameOf() { return null; }
 export const lastContacts = () => [];
 export function* nearColliders() {}
 export function reindexCollider() {}
+export function followCarried() {}
 export function surfaceUnder() { return null; }
 export function suspendCollider() {}
 // chat.js

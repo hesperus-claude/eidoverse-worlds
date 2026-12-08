@@ -210,7 +210,7 @@ export function fitCollider(id, obj, { collide, scale = 1, lib = null, localFram
     return;
   }
   colliders.set(id, entry);
-  if (rigid) rigidIds.add(id);
+  if (rigid) { rigidIds.add(id); carriedOf.clear(); }
   if (!suspended.has(id)) bucketAdd(id, entry);
 }
 
@@ -224,6 +224,14 @@ function rigidFrame(src, f = { position: new THREE.Vector3(), quaternion: new TH
 function carriesFrom(src, id) {
   for (let o = src.parent; o; o = o.parent) if (o.userData?.entityId === id) return true;
   return false;
+}
+/** Each frame a thing moves (a tween, a motion), the things it carries, on it and under it, take their pose now, as main's object collider
+ *  did (bot review #4). Only what that thing carries: a memo per mover, dropped whenever that set changes. */
+const carriedOf = new Map();
+export function followCarried(id) {
+  let ids = carriedOf.get(id);
+  if (!ids) { ids = []; for (const cid of rigidIds) { const e = colliders.get(cid); if (e?.src && (cid === id || carriesFrom(e.src, id))) ids.push(cid); } carriedOf.set(id, ids); }
+  for (const cid of ids) { const e = colliders.get(cid); if (e?.src && (cid === id || carriesFrom(e.src, id))) rigidFrame(e.src, e.obj); }
 }
 function refreshUnder(id) {
   for (const rid of rigidIds) {
@@ -358,6 +366,7 @@ export function refitCollider(id) {
   if (!suspended.has(id)) bucketAdd(id, e);
 }
 bus.on('realized', ({ id, phase }) => { removeCollider(id); if (phase === 'retire') suspended.delete(id); });
+bus.on('mount', () => carriedOf.clear());   // a mount can bring carried things under a mover with no rigid fit or removal (cold read r16 F1)
 export function removeCollider(id) {
   const e = colliders.get(id);
   if (e) {
@@ -368,7 +377,7 @@ export function removeCollider(id) {
     }
   }
   colliders.delete(id);
-  rigidIds.delete(id);
+  if (rigidIds.delete(id)) carriedOf.clear();
 }
 /** A thing in a hand or in the air (thingphysics.js) isn't where its collider was: take it out of the walking world's grid
  *  while it is (on = true), and put it back where it is now (on = false). The entry itself is kept. The suspension is the
@@ -710,6 +719,7 @@ export function surfaceUnder(x, z, terrainAt, maxY = Infinity, skipId = null) {
 
 export function clearColliders() {
   colliders.clear();
+  carriedOf.clear();
   suspended.clear();
   buckets.clear();
   libCache.clear();

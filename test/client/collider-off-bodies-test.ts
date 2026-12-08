@@ -85,6 +85,13 @@ W.seed({
   // a model leaf (a GLB, realized through the promote tail) under a hinge, and a thing sitting in a socket beside its host
   hinge3: { pos: [40, 0, -80], openable: { open: false, angle: Math.PI / 2, time: 0 } },
   glbleaf: { model: 'eidoverse/assets/models/crate.glb', pos: [0, 0, 0], scale3: [1, 2, 0.1], parent: { to: 'hinge3', offset: [0.5, 0, 0] } },
+  // a door that takes 2 s to swing, and an empty that spins with a leaf on it (bot review #4: a carried thing follows its hinge every frame)
+  hinge4: { pos: [44, 0, -124], openable: { open: false, angle: Math.PI / 2, time: 2 } },
+  leaf4: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge4', offset: [0.5, 0, 0] } },
+  spinner: { pos: [0, 0, 60], motion: { type: 'spin', degPerSec: 90 } },
+  leaf5: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'spinner', offset: [0.5, 0, 0] } },
+  hinge6: { pos: [3, 0, 60], label: 'hinge' },
+  leaf6: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge6', offset: [0.5, 0, 0] } },
   dock: { pos: [0, 0, -100], mesh: MESH },
   dockseat: { pos: [0, 0, 0], parent: { to: 'dock', offset: [4, 0, 0] }, socket: { name: 'top' } },
   docked: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 2, 1] }, parent: { to: 'dockseat', offset: [0, 0, 0] } },
@@ -233,6 +240,34 @@ check('…and where the shut leaf stood is clear once it has swung away', !moved
 await until('the scaled leaf rides its hinge', () => { settled(); return stub.entities.get('thinleaf')?.userData?.mountedTo === 'hinge2'; });
 const thinAt = step(40.5, -60), frontAt = step(40.5, -59.6);
 check('a leaf scaled [1, 2, 0.1] under a hinge blocks where it stands, and only as thick as it is drawn', moved(thinAt, 40.5, -60) && !moved(frontAt, 40.5, -59.6), JSON.stringify([thinAt, frontAt]));
+
+// bot review #4: mid-swing, the leaf blocks where it is drawn, not where it stood (main's door was its own collider and followed every
+// frame; a carried thing's collider is a copy of its pose, so it follows each frame its hinge moves)
+await until('the slow leaf rides its hinge', () => { settled(); return stub.entities.get('leaf4')?.userData?.mountedTo === 'hinge4' && has('leaf4'); });
+tickOpenables(10);
+live('set', { id: 'hinge4', component: 'openable', value: { open: true, angle: Math.PI / 2, time: 2 } });
+tickOpenables(100); tickOpenables(1100);   // halfway through its 2 s swing: turned 45°
+const hq4 = stub.entities.get('hinge4').quaternion, midAt = step(44.495, -124.495), shut4At = step(44.8, -124);
+check('(setup) halfway through a 2 s swing, the hinge has turned an eighth about +Y', Math.abs(Math.abs(hq4.y) - Math.sin(Math.PI / 8)) < 1e-6, JSON.stringify(hq4.toArray()));
+check('halfway through its swing, a walker stepping into the leaf where it is drawn is pushed out', moved(midAt, 44.495, -124.495), JSON.stringify(midAt));
+check('…and where the shut leaf stood, clear of it now, nothing blocks', !moved(shut4At, 44.8, -124), JSON.stringify(shut4At));
+await until('the leaf rides the spinning empty', () => { settled(); return stub.entities.get('leaf5')?.userData?.mountedTo === 'spinner' && has('leaf5'); });
+const { tickMotion } = await import('../../client/lib/motion.js');
+// the scratch world's lab clock runs ahead of Date.now (the stub's serverNow), so the bag's spin gets a start on this clock
+stub.comps.set('spinner', { ...stub.bagOf('spinner'), motion: { type: 'spin', degPerSec: 90, t0: Date.now() } });
+const sq = stub.entities.get('spinner').quaternion; tickMotion(); const sy0 = sq.y;
+await until('the spinner has turned since its first frame', () => { tickMotion(); return Math.abs(sq.y - sy0) > 0.02; }, { step: 10 });
+const l5 = stub.entities.get('leaf5'); l5.updateWorldMatrix(true, false); const e5 = C.colliders.get('leaf5').obj.position, w5 = l5.matrixWorld.elements;
+check('a leaf on a spinning empty: its collider stands where the leaf is drawn this frame', Math.hypot(e5.x - w5[12], e5.z - w5[14]) < 1e-6 && Math.hypot(w5[12] - 0.5, w5[14] - 60) > 1e-3, JSON.stringify([[e5.x, e5.z], [w5[12], w5[14]]]));
+// cold read r16 F1: a hinge carrying its leaf, mounted onto the spinner while it spins (its carried-things memo already made): the
+// leaf follows from then on (the mount drops the memo; the hinge itself has no collider, so no fit or removal would)
+await until('the second leaf rides its hinge', () => { settled(); return stub.entities.get('leaf6')?.userData?.mountedTo === 'hinge6' && has('leaf6'); });
+live('set', { id: 'hinge6', component: 'parent', value: { to: 'spinner' } });
+await until('the hinge rides the spinner', () => { settled(); return stub.entities.get('hinge6')?.userData?.mountedTo === 'spinner'; });
+tickMotion(); const sy6 = sq.y;
+await until('the spinner has turned since the hinge was mounted', () => { tickMotion(); return Math.abs(sq.y - sy6) > 0.02; }, { step: 10 });
+const l6 = stub.entities.get('leaf6'); l6.updateWorldMatrix(true, false); const e6 = C.colliders.get('leaf6').obj.position, w6 = l6.matrixWorld.elements;
+check('a hinge with its leaf, mounted onto the spinning empty: the leaf\'s collider stands where it is drawn this frame', Math.hypot(e6.x - w6[12], e6.z - w6[14]) < 1e-6, JSON.stringify([[e6.x, e6.z], [w6[12], w6[14]]]));
 
 // the promote tail (a model's collider is fitted there, models.js runPromoteTail): a GLB leaf under a hinge collides itself,
 // rigid in the world, so a scaled one is as thin as it is drawn

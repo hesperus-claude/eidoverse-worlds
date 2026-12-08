@@ -1,6 +1,6 @@
 import { THREE, camera } from './core.js';
 import { entities, bags, findPart } from './world.js';
-import { reindexCollider } from './colliders.js';
+import { followCarried, reindexCollider } from './colliders.js';
 import { serverNow } from './player/remotes.js';
 import { evalWholeMotion, evalPath, axisOf, ampOf, since, pendulumTheta, rateOf } from '../../shared/motioneval.js';
 import { motionNode } from '../../shared/protocol/names.js';
@@ -104,6 +104,7 @@ export function tickMotion() {
         }
         obj.position.set(...r.pos);
         if (r.rot) obj.quaternion.set(...r.quat);
+        followCarried(id);
       }
       const li = lastIndexed.get(id) ?? 0;
       if (nowMs - li > 500) { lastIndexed.set(id, nowMs); reindexCollider(id); }

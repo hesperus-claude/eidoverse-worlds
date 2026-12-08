@@ -95,6 +95,7 @@ export const fitCollider = (id, obj, opts) => { colliders.set(id, { obj, opts })
 export const removeCollider = (id) => { colliders.delete(id); colliderLog.push(['remove', id]); };
 export const refitCollider = (id) => { colliderLog.push(['refit', id]); };
 export const reindexCollider = () => {};
+export const followCarried = () => {};
 // what the real colliders.js and lightrig.js do on the realizer's word (realize/lifecycle.js release)
 bus.on('realized', ({ id, owner }) => { removeCollider(id); releaseCaster(id); releaseOwner(owner); });
 

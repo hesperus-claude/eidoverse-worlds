@@ -8,6 +8,7 @@ export const bagOf = (id) => comps.get(id) ?? null;
 export function* bags() { yield* comps; }
 export const metaOf = (id) => entityMeta.get(id) ?? null;
 export const reindexCollider = () => {};
+export const followCarried = () => {};
 
 // motion.js itself needs only the four names above. resolveColliders is for a
 // cone that reaches ragdoll.js, which imports it from the same stubbed

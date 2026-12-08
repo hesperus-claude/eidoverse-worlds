@@ -33,6 +33,7 @@ export const beginWork = () => ({ done() {} });
 export const fitCollider = () => {};
 export const removeCollider = () => {};
 export const reindexCollider = () => {};
+export const followCarried = () => {};
 export const refitCollider = () => {};
 // terrain.js
 export const setTerrain = () => {};

@@ -4,4 +4,4 @@
 // filename also avoids depending on Bun's handling of many specifiers mapped
 // to one plugin path; the runtime-cache guard in parts-test is the actual
 // macOS determinism fix.
-export { reindexCollider, resolveColliders } from './parts-stub.mjs';
+export { followCarried, reindexCollider, resolveColliders } from './parts-stub.mjs';
