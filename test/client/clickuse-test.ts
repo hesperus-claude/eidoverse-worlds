@@ -41,7 +41,7 @@ plugin({
     stubResolve(b, new RegExp(`^\\.\\.?/(${Object.keys(STUBS).join('|')})\\.js$`), (a) => (a.importer.endsWith('clickuse.js') ? { path: a.path.replace(/^\.\.?\//, '').slice(0, -3), namespace: 'cu-stub' } : undefined));
     const UP: Record<string, string> = { '../core.js': 'core', '../world.js': 'up/world', '../edit/myview.js': 'edit/myview', '../base.js': 'up/base', './actions.js': 'up/actions', '../xr/xrask.js': 'xr/xrask',
       './plainwords.js': 'ui/plainwords', '../net.js': 'up/net', '../thingphysics.js': 'thingphysics', './ui.js': 'ui/ui', './markup.js': 'up/markup' };
-    stubResolve(b, /^\.\.?\/[\w/]+\.js$/, (a) => (a.importer.endsWith('ui/useprompt.js') && UP[a.path] ? { path: UP[a.path], namespace: 'cu-stub' } : undefined));
+    stubResolve(b, /^\.\.?\/[\w/]+\.js$/, (a) => (a.importer.replace(/\\/g, '/').endsWith('ui/useprompt.js') && UP[a.path] ? { path: UP[a.path], namespace: 'cu-stub' } : undefined));
     b.onLoad({ filter: /.*/, namespace: 'cu-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
   },
 });
