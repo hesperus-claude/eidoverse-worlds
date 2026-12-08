@@ -4,7 +4,7 @@ import { foldSkyEntry, forecastSpellingRefusal } from "../../forecast.js";
 import { UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
 import { readback, FOLLOW_UP, clone, createOps, delOp, cascadeOf, isE, opsQuiet, scratch, setOp, versionOf, versionSeq } from "./storage.js";
-import { obbs, satDepth, worldT } from "./math.js";
+import { localFrom, obbs, satDepth, worldT } from "./math.js";
 import { isSocketC } from "./sockets.js";
 import { RESERVED, admits, may, rankOf, roleOf } from "./rights.js";
 import { reactionCap } from "./use.js";
@@ -119,6 +119,11 @@ function buildUndo(ctx, a, w) {
     const old = before(o.id)?.c[o.comp]; if (old === REDACTED) return [];
     const g = old === undefined ? (o.comp in (now.entities[o.id]?.c ?? {}) ? delOp(o.id, o.comp) : null) : setOp(o.id, o.comp, old);
     if (g) g[FOLLOW_UP] = true; return g ? [g] : []; });
+  // a parent put back while someone else has moved the thing since (its transform isn't ours to put back): the thing keeps
+  // the world pose they left it at, written in the restored parent's frame, as the kids branch does (cold read r11, U1/U6)
+  const keepPose = (id, comp, old) => { if (comp !== "parent" || !keys.has(`${id}|transform`) || !touchedBy(id, "transform") || !now.entities[id]) return [];
+    const to = old && typeof old === "object" ? old.to : null, wt = worldT(now, id);
+    return [setOp(id, "transform", to && now.entities[to] ? localFrom(now, to, wt) : wt)]; };
   const refRestore = (o) => { if (!goneHere.size || !fuHere.has(o) || o.comp === undefined || o.op === "create" || goneHere.has(o.id) || !holdsRefs(o.comp)) return false;
     const old = before(o.id)?.c[o.comp]; return old !== undefined && old !== REDACTED && refsOf(o.comp, old).some((r) => goneHere.has(r.id)); };
   for (const o of flat) { if (madeHere.has(o.id) && o.op !== "create") continue;
@@ -134,9 +139,9 @@ function buildUndo(ctx, a, w) {
     else if (whole) { const old = before(id); if (old && !now.entities[id]) (ctx.restores ??= new Set()).add(id), groups.push(createOps(id, Object.fromEntries(Object.entries(old.c).filter(([, v]) => v !== REDACTED)))); }
     else { const old = before(id)?.c[comp];
       if (old === REDACTED) { skipped.push({ id, component: comp, why: "its old value was purged" }); continue; }
-      if (old === undefined) { if (now.entities[id] && comp in now.entities[id].c) { const g = delOp(id, comp); if (leftoverFU(o)) g[FOLLOW_UP] = true; groups.push([...leftoversBack(id, comp), g]); } }
+      if (old === undefined) { if (now.entities[id] && comp in now.entities[id].c) { const g = delOp(id, comp); if (leftoverFU(o)) g[FOLLOW_UP] = true; groups.push([...leftoversBack(id, comp), g, ...keepPose(id, comp, null)]); } }
       else if (now.entities[id]) {
-        if (!refRestore(o)) { const g = setOp(id, comp, old); if (leftoverFU(o)) g[FOLLOW_UP] = true; groups.push([...leftoversBack(id, comp), g]); }
+        if (!refRestore(o)) { const g = setOp(id, comp, old); if (leftoverFU(o)) g[FOLLOW_UP] = true; groups.push([...leftoversBack(id, comp), g, ...keepPose(id, comp, old)]); }
         else { const since = new Set(refsOf(comp, old).map((r) => r.id).filter((x) => !now.entities[x] && !goneHere.has(x)));
           const nv = since.size ? withoutRefs(id, comp, old, since) : old;
           if (since.size) (ctx.notes ??= []).push({ id, component: comp, kept: [...since], why: `${[...since].join(", ")} ${since.size > 1 ? "are" : "is"} gone since, so ${since.size > 1 ? "their references stay" : "its reference stays"} cleared` });

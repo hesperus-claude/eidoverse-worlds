@@ -941,7 +941,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -1069,7 +1069,7 @@ if (runs("BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29",
   plant("sw27", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
   const g27w = b("ann", "set", { id: "sw27", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.25, pivot: [0, 1, 0] } });
   const g27n = b("ann", "set", { id: "sw27", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.25, pivot: [0, 2, 0] } });
-  ok(g27.ok && JSON.stringify(g27.notes).includes("motion.pivot") && g27w.ok && E("sw27").motion.amp === 0.25 && !("pivot" in E("sw27").motion) && code(g27n) === "derived",
+  ok(g27.ok && JSON.stringify(g27.notes).includes("motion.pivot") && g27w.ok && JSON.stringify(g27w.notes).includes("motion.pivot") && E("sw27").motion.amp === 0.25 && !("pivot" in E("sw27").motion) && code(g27n) === "derived",
     "BR26 a merge on an old swing, and a whole value that repeats its stored pivot field, drop the field and say so; a new pivot field is still refused", { g27: g27.refused ?? g27.notes, g27w: g27w.refused ?? g27w.ok, g27n: g27n.refused ?? g27n.ok });
   // 5: a hang of a thing whose oscillation carries an old pivot field goes through (the reframe drops it)
   b("ann", "create", { id: "fr28", model: "swing-frame", components: { transform: T([220, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } });
@@ -1082,7 +1082,35 @@ if (runs("BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29",
   ok(d29.ok && u29.ok && JSON.stringify(E("u29")?.motion?.pivot) === "[0,1,0]", "BR28 undoing the delete of a thing whose motion holds an old pivot field puts the field back as it was", { d29: d29.refused ?? d29.ok, u29: u29.refused ?? u29.ok });
   // 7: create {from, place} says place isn't taken with from
   const f30 = b("ann", "create", { from: "s21", place: { hang: "fr21", height: 0.45 } });
-  ok(code(f30) === "shape" && /place/.test(f30.refused?.reason ?? "") && /then place it with a second request/.test(f30.refused?.fix ?? ""), "BR29 create {from, place} is refused, and the fix says to create the copy and then place it", f30.refused ?? f30.ok); }
+  ok(code(f30) === "shape" && /place/.test(f30.refused?.reason ?? "") && /then place it with a second request/.test(f30.refused?.fix ?? ""), "BR29 create {from, place} is refused, and the fix says to create the copy and then place it", f30.refused ?? f30.ok);
+  // ---- round 12 (cold read of c3328d581) ----
+  // L1: a socket added under a builder's own locked bench is still bound by the owner's lock on the platform under it
+  b("ann", "create", { id: "pl31", model: "crate", components: { transform: T([240, 0, 0]) } });
+  b("bob", "create", { id: "bn31", model: "crate", components: { parent: { to: "pl31" }, transform: T([0, 1, 0]) } });
+  const lb31 = b("bob", "set", { id: "bn31", component: "lock", value: true }); b("ann", "set", { id: "pl31", component: "lock", value: true });
+  const sk31 = b("bob", "create", { id: "$s", components: { parent: { to: "bn31" }, transform: T([0, 0.5, 0]), socket: { name: "seat" } }, throughLock: true });
+  ok(lb31.ok && code(sk31) === "locked" && /pl31/.test(sk31.refused?.reason ?? ""), "BR30 a builder can't add a socket to his own locked bench through his lock past the owner's lock on the platform under it", { lb31: lb31.refused ?? lb31.ok, sk31: sk31.refused ?? sk31.ok });
+  // U1: undo a hang after someone else moved the seat: the seat leaves its hinge and stays where they left it
+  b("ann", "set", { id: "@world", component: "roles:cy", value: { role: "owner" } });
+  b("ann", "create", { id: "fr32", model: "swing-frame", components: { transform: T([250, 0, 0]) } }); b("ann", "create", { id: "s32", model: "swing-seat", components: { transform: T([250, 0.45, 0]) } });
+  const h32 = b("ann", "place", { id: "s32", hang: "fr32", height: 0.45 });
+  b("cy", "set", { id: "s32", component: "transform", value: { ...E("s32").transform, pos: E("s32").transform.pos.map((v, i) => (i === 0 ? v + 0.2 : v)) } });
+  const w32 = worldT(S(), "s32").pos, u32 = b("ann", "undo", {});
+  ok(h32.ok && u32.ok && !E("s32").parent && worldT(S(), "s32").pos.every((v, i) => Math.abs(v - w32[i]) < 1e-3), "BR31 undoing a hang after someone else moved the seat takes the seat off its hinge, where they left it in the world", { u32: u32.refused ?? u32.ok, before: w32, after: worldT(S(), "s32").pos });
+  // U6: the same for a plain place {on}
+  b("ann", "create", { id: "tb33", model: "crate", components: { transform: T([260, 0, 0]) } }); b("ann", "create", { id: "cp33", model: "crate", components: { transform: T([264, 0, 0]) } });
+  const p33 = b("ann", "place", { id: "cp33", on: "tb33", attach: true });
+  b("cy", "set", { id: "cp33", component: "transform", value: { ...E("cp33").transform, pos: E("cp33").transform.pos.map((v, i) => (i === 0 ? v + 0.2 : v)) } });
+  const w33 = worldT(S(), "cp33").pos, u33 = b("ann", "undo", {});
+  ok(p33.ok && E("cp33") && u33.ok && !E("cp33").parent && worldT(S(), "cp33").pos.every((v, i) => Math.abs(v - w33[i]) < 1e-3), "BR32 undoing a place on a table after someone else moved the cup takes it off the table, where they left it", { p33: p33.refused ?? p33.ok, u33: u33.refused ?? u33.ok, before: w33, after: E("cp33") && worldT(S(), "cp33").pos });
+  // blueprints.js 'theirs' fallback: a field conflict with nothing else to merge starts from the copy's own value, without its old pivot field
+  b("ann", "create", { id: "o34", model: "crate", components: { transform: T([270, 0, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } });
+  const pb34 = b("ann", "publish", { from: "o34", name: "swing 34" }), hs34 = JSON.stringify(pb34).match(/sha256:[0-9a-f]{64}/)?.[0];
+  b("ann", "create", { from: hs34, at: { pos: [272, 0, 0] } }); const c34 = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === hs34);
+  plant(c34, "motion", { ...E(c34).motion, amp: 0.3, t0: 7, pivot: [0, 1, 0] });   // every differing field clashes, so nothing else is merged first
+  b("ann", "set", { id: "o34", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.4 } }); const pb34b = b("ann", "publish", { from: "o34", name: "swing 34b" }), hs34b = JSON.stringify(pb34b).match(/sha256:[0-9a-f]{64}/)?.[0];
+  const up34 = b("ann", "update", { copy: c34, to: hs34b, resolve: { [`${c34}.motion.amp`]: "theirs", [`${c34}.motion.t0`]: "yours" } });
+  ok(up34.ok && E(c34).motion.amp === 0.4 && E(c34).motion.t0 === 7 && !("pivot" in E(c34).motion), "BR33 an update resolving a motion conflict as theirs, on a copy whose motion holds an old pivot field, takes their value without the field", up34.refused ?? up34.ok); }
 
 // ---- TN: turn {id, axis, deg, space} — the gizmo's rotate for agents (agent lab: Juniper #3) ----
 if (runs("TN1", "TN2", "TN3", "TN4", "TN7", "TN8", "TN5", "TN6")) { const tw = callAt("turns");
