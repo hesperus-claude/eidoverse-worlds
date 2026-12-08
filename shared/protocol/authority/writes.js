@@ -453,7 +453,8 @@ function buildPlace(ctx, a) {
       // which is where the new hinge stands (hinge.js reframeMotion)
       const T = ownHinge ? null : ops.find((o) => o.op === "set" && o.id === hinge && o.comp === "transform").value;
       const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T);
-      if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. ${hw.why}`, `To keep its motion, delete it first ({id: '${a.id}', component: 'motion'}), hang ${a.id}, and then set the motion again.`);
+      if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. ${hw.why}`, hw.clash === "openable" ? `Delete one of the two openables first, and then hang ${a.id} again so that the hinge holds just one.`
+        : `Delete its motion first with the request delete {id: '${a.id}', component: 'motion'}. Then hang ${a.id}, and set the motion again: it will run in the hinge's frame.`);
       for (const [k, v] of Object.entries(hw.hinge)) ops.push(setOp(hinge, k, v));
       for (const [k, v] of Object.entries(hw.thing)) ops.push(v === null ? delOp(a.id, k) : setOp(a.id, k, v));
       ctx.notes.push({ id: a.id, hinge: { id: hinge, y: r3(tie), why: `${a.id} hangs from the underside of ${a.hang}, under a hinge named ${hinge}. A pendulum motion on ${hinge} makes ${a.id} swing.` } });

@@ -470,8 +470,8 @@ export function inspectSchema(ent, id, live = {}) {
       const hx = axisName(o, 'y', POSITIVE_AXES), hopts = ['x', 'y', 'z'].map((v) => ({ v, label: v }));
       fields.push(O('axis', { label: 'hinge axis', value: hx, options: hopts.some((p) => p.v === hx) ? hopts : [...hopts, { v: hx, label: hx }], hint: 'y: an upright hinge (a door); x: a lid or a hatch' }));
       if (Array.isArray(box) && !o.part) {
-        fields.push({ t: 'btn', k: 'hingeL', label: 'hinge on its left edge', hint: "This button adds a hinge at the left (-x) edge of the door's box. After that, the door opens by turning about that edge." });
-        fields.push({ t: 'btn', k: 'hingeR', label: 'hinge on its right edge', hint: "This button adds a hinge at the right (+x) edge of the door's box. After that, the door opens by turning about that edge." });
+        fields.push({ t: 'btn', k: 'hingeL', label: 'hinge on its left edge', hint: "This button puts a hinge at the left (-x) edge of the door's box, or moves the door's own hinge there. After that, the door opens by turning about that edge." });
+        fields.push({ t: 'btn', k: 'hingeR', label: 'hinge on its right edge', hint: "This button puts a hinge at the right (+x) edge of the door's box, or moves the door's own hinge there. After that, the door opens by turning about that edge." });
       }
     }
     fields.push(O('time', { label: 'takes', value: Number.isFinite(o.time) ? o.time : 1, hint: 'seconds to open or close' }));

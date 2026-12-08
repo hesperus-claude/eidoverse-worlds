@@ -30,7 +30,7 @@ const TOOLS = [
   { id: 'move', icon: 'move', key: 'G', title: 'move (G) — drag moves; Shift+drag raises · G again or right-click: world / object axes' },
   { id: 'rotate', icon: 'rotateCw', key: 'E', title: 'rotate (E) — drag turns about up · E again or right-click: world / object axes' },
   { id: 'scale', icon: 'scale3d', key: 'R', title: 'scale (R) — drag sizes; the handles stretch one axis' },
-  { id: 'pivot', icon: 'locateFixed', key: 'P', title: "Pivot tool (P): drag the handle to the point where the thing should turn. The tool adds a hinge at that point, puts the thing under it, and moves the thing's swing or opening to the hinge. The handle snaps to the model's centre, base, corners and faces. The thing itself stays where it is." },
+  { id: 'pivot', icon: 'locateFixed', key: 'P', title: "Pivot tool (P): drag the handle to the point where the thing should turn. The tool puts a hinge at that point, or moves the thing's own hinge there, and moves what turns the thing (a swing, a spin, a turning opening) to the hinge. The handle snaps to the model's centre, base, corners and faces. The thing itself stays where it is." },
 ];
 
 const RTABS = [['inspector', 'Inspector'], ['attributes', 'Attributes'], ['history', 'History']];

@@ -447,15 +447,15 @@ act {verb: "create", args: {components: {parent: {to: "<seat>"}, transform: {pos
 ```
 
 A thing turns about its own origin. To swing the seat from the frame, `hang`
-adds an empty at the underside of the frame and puts the seat under it. That
-empty is the seat's hinge, and it carries the mark `hinge {of: "<seat>"}`. The
-pendulum goes on the hinge. When you later `place` the seat, its hinge moves
+puts the seat under a hinge at the underside of the frame. It adds that hinge,
+or reuses the hinge the seat already has. The hinge carries the mark
+`hinge {of: "<seat>"}`, and the pendulum goes on the hinge. When you later `place` the seat, its hinge moves
 with it, swing and all. A parent without the mark stays behind. Some things
 can't answer a `use` themselves. Then the use goes to the nearest thing above
 them that can. A door leaf without its own `open` action therefore opens its
 hinge. The search never goes past a socket. A cup sitting in a chair's seat is
-not the chair. A push swings the seat's hinge. If the seat has a motion of its
-own, the push rocks the seat about its own origin instead. The seat's lock
+not the chair. A push swings the seat's hinge. If the seat has a pendulum of
+its own, the push swings the seat about its own origin instead. The seat's lock
 guards its hinge too. Motion is a **function of time**: every
 client evaluates the closed form at its own `now`, so one entry buys
 minutes of movement with zero traffic.

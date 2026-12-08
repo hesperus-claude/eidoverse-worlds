@@ -38,7 +38,7 @@ export const COMPONENTS = {
   // gates it. An unmarked parent is never guessed to be a hinge (cold read 12-07 round 2)
   hinge:     { status: "trial", on: "thing", fields: { of: "ref" }, required: ["of"],
                docs: { of: "The id of the thing this empty is the hinge of. The thing hangs under the empty and turns about the empty's origin." },
-               help: "{of: <id>}. This empty is a hinge: the thing named in of hangs under it and turns about this point. Put the thing's swing (motion) or opening (openable) on this empty. Hang, the hinge buttons and the pivot tool add this mark for you. When the thing is placed, its hinge moves with it, and a push on the thing swings the hinge. The thing's lock guards the hinge too." },
+               help: "{of: <id>}. This empty is a hinge: the thing named in of hangs under it and turns about this point. Put the thing's swing (motion) or opening (openable) on this empty. Hang, the hinge buttons and the pivot tool add this mark for you. When the thing is placed, its hinge moves with it. A push on the thing swings the hinge, unless the thing has a pendulum of its own. The thing's lock guards the hinge too." },
   // the punctual light every engine shares (glTF KHR_lights_punctual): a spot's cone is HALF-angles in radians, shining
   // along the thing's local -Z. decay is part of the value (2 = inverse square, so intensity is candela); a light stored
   // before decay existed fell off as 1.7, which a translation writes on it (tools/import-v1) so it keeps its look.

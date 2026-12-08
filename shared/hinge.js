@@ -109,7 +109,7 @@ export function reframeMotion(m, T) {
  *  about the same line. {hinge, thing}, or {why} (reframeMotion's). */
 export function hingeWrites(c, hc = null, T = null, turn = null) {
   const { up, reactions } = hingeTurners(c), hinge = {}, thing = {};
-  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. Delete one of them first.` };
+  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { clash: k, why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. To delete one, send delete {component: '${k}'} for the hinge or for the thing.` };
   for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = clone(v); thing[k] = null; }
   if (Array.isArray(turn) && turn.length === 4 && (Math.abs(turn[0]) > 1e-12 || Math.abs(turn[1]) > 1e-12 || Math.abs(turn[2]) > 1e-12)) {
     const axis = (v, d) => qRotate(turn, Array.isArray(v) && v.length === 3 ? v : typeof v === 'string' && AXES[v.toLowerCase()] ? AXES[v.toLowerCase()] : d).map(fine);

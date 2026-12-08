@@ -17,7 +17,7 @@ import { backward, creatorOf, effective, lockStrength, madeBy, roleOf } from "./
 import { shieldOf } from "./bodyconsent.js";
 import { actionsOf, offersFor } from "./use.js";
 import { BLUEPRINTS } from "./blueprints.js";
-import { hingeGuard, hingeProblem } from "../../hinge.js";
+import { HINGE_NOT_EMPTY, hingeGuard, hingeProblem } from "../../hinge.js";
 const danglingRefs = (...a) => UP.danglingRefs(...a);
 const guess = (...a) => UP.guess(...a);
 const historyDiff = (...a) => UP.historyDiff(...a);
@@ -50,11 +50,12 @@ const sayOf = (st, c) => { const lines = saysOf(c, { nameOf: (x) => (st.entities
 const staleHinges = (st, ids) => ids.flatMap((id) => { const c = st.entities[id]?.c; if (!c || c.hinge === undefined) return [];
   const why = hingeProblem((k) => st.entities[k]?.c, (p) => kidsMap(st).get(p) ?? [], id); if (!why) return [];
   const of = c.hinge?.of, guarded = !!hingeGuard((x) => st.entities[x]?.c, id, lockedC);
-  return [{ id, kind: "stale-hinge", why: `${why} So place, push and the pivot tool all ignore the mark.${guarded ? ` ${of} still hangs under ${id} and is locked, so its lock still guards ${id}.` : ""}`,
-    fix: `To make ${id} a hinge again, put ${typeof of === "string" ? of : "its thing"} back under it alone. Or remove the mark: delete {id: '${id}', component: 'hinge'}.` }]; });
+  const mendable = typeof of === "string" && !HINGE_NOT_EMPTY.some((x) => c[x] != null);   // an empty can hold its thing alone again; a model can't become an empty
+  return [{ id, kind: "stale-hinge", why: `${why} So place, push and the pivot tool all ignore the mark. A pendulum on ${id} still swings, though, when the thing under it is pushed.${guarded ? ` ${of} still hangs under ${id} and is locked, so its lock still guards ${id}.` : ""}`,
+    fix: mendable ? `To make ${id} a hinge again, put ${of} back under it alone. Or remove the mark: delete {id: '${id}', component: 'hinge'}.` : `This mark can't be made to hold, so remove it: delete {id: '${id}', component: 'hinge'}.` }]; });
 const stalePivots = (st, ids) => ids.filter((id) => { const p = st.entities[id]?.c.pivot; return p && typeof p === "object" && !Array.isArray(p); })
   .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot, why: `${id} has a pivot left from an older world. The pivot component is gone and nothing reads it, so ${id} turns and swings about its own origin.`,
-    fix: `To turn ${id} about its old pivot point, give it a hinge at that point with the hinge buttons or the pivot tool (P). To make it swing from a frame, hang it from that frame: place {id: '${id}', hang: <frame>}. Either way removes the old pivot.` }));
+    fix: `To turn ${id} about its old pivot point, put a hinge there with the pivot tool (P) in the editor. A door can also use the hinge buttons, which put the hinge on a bottom edge. A hang removes the old pivot too, when it finds a beam above: place {id: '${id}', hang: <frame>}.` }));
 
 const READ_VERBS = {
   help(w, actor, a) {
