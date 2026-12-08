@@ -83,13 +83,14 @@ function buildUpdate(ctx, a, w) {
   const inIds = (c) => { const o = rebindAll(withoutPivots(clone(c)).c, (x) => idOf(x) ?? null); if (o.parent) o.parent = { ...o.parent, to: idOf(o.parent.to) }; return o; };
   const B = Object.fromEntries(base.parts.map((p) => [p.key, inIds(p.components)])), T = Object.fromEntries(theirs.parts.map((p) => [p.key, inIds(p.components)]));
   const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-  const ops = [], made = [], conflicts = [], kept = [], orphaned = [];
+  const ops = [], made = [], conflicts = [], kept = [], orphaned = [], pivotsDropped = [];
   const unstamp = (k, v) => (k === "physics" && v && typeof v === "object" && !Array.isArray(v) ? (({ shape, ...rest }) => rest)(v) : v);
   const onlyStamp = (k, v) => k === "physics" && eq(Object.keys(unstamp(k, v) ?? {}), ["kind"]) && (v.kind === "static" || v.kind === "kinematic");
   const skipComp = new Set(["copy-of", "parent"]);
   const unmerged = new Set(["copy-of"]);
   for (const key of new Set([...Object.keys(B), ...Object.keys(T)])) {
-    const id = idOf(key), mineE = ctx.st.entities[id];
+    const id = idOf(key), mineE0 = ctx.st.entities[id], mineW = mineE0 && withoutPivots(mineE0.c), mineE = mineE0 && { ...mineE0, c: mineW.c };   // the copy's own old pivot is read as gone, as theirs and the base are
+    if (mineW?.dropped.includes("motion.pivot")) pivotsDropped.push(id);
     if (!B[key]) { const c = clone(T[key]); c["copy-of"] = { from: a.to, key };
       made.push(...createOps(id, c)); continue; }
     if (!T[key]) { if (mineE && Object.keys(B[key]).every((k) => skipComp.has(k) || eq(unstamp(k, B[key][k]), unstamp(k, mineE.c[k]))) && Object.keys(mineE.c).every((k) => skipComp.has(k) || Object.hasOwn(B[key], k) || onlyStamp(k, mineE.c[k]))) ops.push(delOp(id)); else if (mineE) orphaned.push(id); continue; }
@@ -118,7 +119,7 @@ function buildUpdate(ctx, a, w) {
     const missing = [...keys].filter((k) => !Object.hasOwn(res, k));
     if (missing.length) refuse("shape", `resolve leaves out ${missing.join(", ")}: once you resolve, name every conflict`, `add each as "yours" or "theirs"; conflicts lists each one with yours and theirs`, { conflicts }); }
   for (const c of conflicts) { const id = c.id; for (const f of c.fields ?? [null]) { const choice = a.resolve?.[f ? `${id}.${c.component}.${f}` : `${id}.${c.component}`] ?? "yours";
-      if (choice === "theirs") { const cur = ops.findLast((o) => o.id === id && o.comp === c.component)?.value ?? clone(ctx.st.entities[id].c[c.component]);
+      if (choice === "theirs") { const cur = ops.findLast((o) => o.id === id && o.comp === c.component)?.value ?? clone(withoutPivots(ctx.st.entities[id].c).c[c.component]);
         const v = f ? { ...cur, [f]: c.theirs[f] } : c.theirs; ops.push(setOp(id, c.component, v)); } } }
   ops.push(setOp(a.copy, "copy-of", { ...root.c["copy-of"], from: a.to }));
   const was = root.c["copy-of"].from;
@@ -127,6 +128,8 @@ function buildUpdate(ctx, a, w) {
   ops.unshift(...made);
   if (orphaned.length) ctx.notes.push({ orphaned, why: "gone upstream but you changed them here: kept, still yours" });
   if (kept.length) ctx.notes.push({ keptYours: kept });
+  const rewrote = pivotsDropped.filter((id) => ops.some((o) => o.id === id && o.comp === "motion" && o.op === "set"));   // a field the update rewrote; one it never touches stays as it was
+  if (rewrote.length) ctx.notes.push({ pivotsDropped: rewrote, why: "The copy leaves out a pivot from an older world. Nothing reads that pivot, so the copy turns about its own origin." });
   for (const o of ops) ctx.refs.add(o.id);
   return ops;
 }

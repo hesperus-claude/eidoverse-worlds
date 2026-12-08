@@ -99,6 +99,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
  *  path that faces its way) also turns with the frame's heading, so its phase takes the heading back. {motion} (the same
  *  object when nothing changes), or {why} when the motion can't be kept: an orbit or a facing path under a tilted frame. */
 export function reframeMotion(m, T) {
+  if (isBag(m) && typeof m.part !== 'string' && 'pivot' in m) m = withoutPivots({ motion: m }).c.motion;   // an older world's field, read by nothing
   if (!isBag(m) || typeof m.part === 'string' || !['orbit', 'path', 'oscillate'].includes(m.type)) return { motion: m };
   const pos = vec3(T?.pos, [0, 0, 0]), q = Array.isArray(T?.q) && T.q.length === 4 ? T.q : [0, 0, 0, 1], iq = qConj(q);
   if (pos.every((v) => v === 0) && q[0] === 0 && q[1] === 0 && q[2] === 0) return { motion: m };

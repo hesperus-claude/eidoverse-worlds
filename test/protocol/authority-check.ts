@@ -941,7 +941,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -1030,7 +1030,59 @@ if (runs("BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR10", 
   ok(r19.errors.length === 1 && /scaled unevenly/.test(r19.errors[0]), "BR19 the pivot tool won't move an opening onto a hinge scaled unevenly (it would stretch the door as it turns)", r19);
   // #28, #60: turn's about is retired, and the refusal says what to do instead
   const t20 = b("ann", "turn", { id: "m18", axis: "y", deg: 10, about: "pivot" });
-  ok(code(t20) === "unknown-arg" && /'about' is now retired.*turn its hinge/.test(t20.refused?.fix ?? ""), "BR20 turn {about} is refused, and the fix says how to turn about another point now (turn its hinge)", t20.refused); }
+  ok(code(t20) === "unknown-arg" && /'about' is now retired.*turn its hinge/.test(t20.refused?.fix ?? ""), "BR20 turn {about} is refused, and the fix says how to turn about another point now (turn its hinge)", t20.refused);;
+  // ---- round 11 (cold read of 9e63fb746) ----
+  // 1: one batch, one undo step: a hang, the pivot tool and a hinge button each come back whole
+  b("ann", "create", { id: "fr21", model: "swing-frame", components: { transform: T([150, 0, 0]) } });
+  b("ann", "create", { id: "s21", model: "swing-seat", components: { transform: T([150, 0.45, 0]) } });
+  const t21 = JSON.stringify(worldT(S(), "s21").pos), h21 = b("ann", "place", { id: "s21", hang: "fr21", height: 0.45 }), hid21 = E("s21")?.parent?.to;
+  const u21 = b("ann", "undo", {});
+  ok(h21.ok && hid21 && u21.ok && !E("s21").parent && !E(hid21) && JSON.stringify(worldT(S(), "s21").pos) === t21, "BR21 undoing a hang takes it back whole: the seat off its hinge, where it stood, and the hinge gone", { h21: h21.refused ?? h21.ok, u21: u21.refused ?? u21.ok, s21: E("s21") });
+  b("ann", "create", { id: "c22", model: "crate", components: { transform: T([160, 0, 0]), openable: { open: false } } });
+  const r22 = hingeOps(viewState(S()).entities, "c22", [0.3, 0, 0]), p22 = r22.ops[0] ? b("ann", "batch", r22.ops[0].args) : null, hid22 = E("c22")?.parent?.to, u22 = b("ann", "undo", {});
+  ok(p22?.ok && hid22 && u22.ok && !E("c22").parent && !E(hid22) && E("c22").openable, "BR22 undoing the pivot tool's batch takes it back whole: the crate off its hinge, its opening back on it", { p22: p22?.refused ?? p22?.ok, u22: u22.refused ?? u22.ok });
+  b("ann", "create", { id: "d23", model: "crate", components: { transform: T([170, 0, 0]), openable: { open: false } } });
+  const v23 = viewState(S()).entities, e23 = editOps(v23.d23, "d23", { "openable.hingeL": true }, { box: [[-0.5, 0, -0.1], [0.5, 2, 0.1]], world: v23 });
+  const p23 = e23.ops[0] ? b("ann", e23.ops[0].verb, e23.ops[0].args) : null, hid23 = E("d23")?.parent?.to, u23 = b("ann", "undo", {});
+  ok(!e23.errors.length && p23?.ok && hid23 && u23.ok && !E("d23").parent && !E(hid23) && E("d23").openable, "BR23 undoing a hinge button takes it back whole: the door off its hinge, its opening back on it", { e23: e23.errors, p23: p23?.refused ?? p23?.ok, u23: u23.refused ?? u23.ok });
+  // 2: an update whose copy's own motion carries an old pivot field goes through, without it, and says so
+  b("ann", "create", { id: "o24", model: "crate", components: { transform: T([180, 0, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } });
+  const pb24 = b("ann", "publish", { from: "o24", name: "swing 24" }), hs24 = JSON.stringify(pb24).match(/sha256:[0-9a-f]{64}/)?.[0];
+  b("ann", "create", { from: hs24, at: { pos: [182, 0, 0] } }); const c24 = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === hs24);
+  plant(c24, "motion", { ...E(c24).motion, pivot: [0, 1, 0] });
+  b("ann", "set", { id: "o24", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.4 } }); const pb24b = b("ann", "publish", { from: "o24", name: "swing 24b" }), hs24b = JSON.stringify(pb24b).match(/sha256:[0-9a-f]{64}/)?.[0];
+  const up24 = b("ann", "update", { copy: c24, to: hs24b });
+  ok(up24.ok && E(c24).motion?.amp === 0.4 && !("pivot" in E(c24).motion) && JSON.stringify(up24.notes).includes("pivotsDropped"), "BR24 an update of a copy whose own motion holds an old pivot field goes through, drops the field, and says so", up24.refused ?? up24.notes);
+  // 3: every lock above a thing binds: its own lock hides none of them, and a nearer builder lock hides no farther owner lock
+  b("ann", "create", { id: "tb25", model: "crate", components: { transform: T([190, 0, 0]) } }); b("ann", "create", { id: "cu25", model: "crate", components: { parent: { to: "tb25" }, transform: T([0, 1, 0]) } });
+  const l25 = b("bob", "set", { id: "cu25", component: "lock", value: true }); b("ann", "set", { id: "tb25", component: "lock", value: true });
+  const m25 = b("bob", "set", { id: "cu25", component: "transform", value: T([0.3, 1, 0]), throughLock: true });
+  b("ann", "create", { id: "tb26", model: "crate", components: { transform: T([200, 0, 0]) } }); b("ann", "create", { id: "md26", components: { parent: { to: "tb26" }, transform: T([0, 1, 0]) } });
+  b("ann", "create", { id: "cu26", model: "crate", components: { parent: { to: "md26" }, transform: T([0, 0, 0]) } });
+  const l26 = b("bob", "set", { id: "md26", component: "lock", value: true }); b("ann", "set", { id: "tb26", component: "lock", value: true });
+  const m26 = b("bob", "set", { id: "cu26", component: "transform", value: T([0.3, 0, 0]), throughLock: true });
+  ok(l25.ok && l26.ok && E("cu25").lock && E("md26").lock && code(m25) === "locked" && /tb25/.test(m25.refused?.reason ?? "") && code(m26) === "locked" && /tb26/.test(m26.refused?.reason ?? ""),
+    "BR25 a builder can't move a cup through its own lock past the owner's lock on the table, nor past it through a nearer builder lock", { l25: l25.refused ?? l25.ok, l26: l26.refused ?? l26.ok, m25: m25.refused ?? m25.ok, m26: m26.refused ?? m26.ok });
+  // 4: a merge (and the editor's whole value) on an old swing drops the stale field and says so; a new pivot field is still refused
+  b("ann", "create", { id: "sw27", model: "crate", components: { transform: T([210, 0, 0]) } }); plant("sw27", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
+  const g27 = b("ann", "set", { id: "sw27", component: "motion", value: { amp: 0.3 }, merge: true });
+  plant("sw27", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
+  const g27w = b("ann", "set", { id: "sw27", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.25, pivot: [0, 1, 0] } });
+  const g27n = b("ann", "set", { id: "sw27", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.25, pivot: [0, 2, 0] } });
+  ok(g27.ok && JSON.stringify(g27.notes).includes("motion.pivot") && g27w.ok && E("sw27").motion.amp === 0.25 && !("pivot" in E("sw27").motion) && code(g27n) === "derived",
+    "BR26 a merge on an old swing, and a whole value that repeats its stored pivot field, drop the field and say so; a new pivot field is still refused", { g27: g27.refused ?? g27.notes, g27w: g27w.refused ?? g27w.ok, g27n: g27n.refused ?? g27n.ok });
+  // 5: a hang of a thing whose oscillation carries an old pivot field goes through (the reframe drops it)
+  b("ann", "create", { id: "fr28", model: "swing-frame", components: { transform: T([220, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } });
+  b("ann", "create", { id: "s28", model: "swing-seat", components: { transform: T([220, 0.45, 0]) } }); plant("s28", "motion", { type: "oscillate", axis: [1, 0, 0], amp: 0.2, period: 2, pivot: [0, 1, 0] });
+  const h28 = b("ann", "place", { id: "s28", hang: "fr28", height: 0.45 });
+  ok(h28.ok && E("s28").parent && !("pivot" in (E("s28").motion ?? {})), "BR27 hanging a thing whose oscillation carries an old pivot field goes through, and the field is dropped", h28.refused ?? h28.ok);
+  // 6: undo restores a whole motion's pivot field as it was
+  b("ann", "create", { id: "u29", model: "crate", components: { transform: T([230, 0, 0]) } }); plant("u29", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
+  const d29 = b("ann", "delete", { id: "u29" }), u29 = b("ann", "undo", {});
+  ok(d29.ok && u29.ok && JSON.stringify(E("u29")?.motion?.pivot) === "[0,1,0]", "BR28 undoing the delete of a thing whose motion holds an old pivot field puts the field back as it was", { d29: d29.refused ?? d29.ok, u29: u29.refused ?? u29.ok });
+  // 7: create {from, place} says place isn't taken with from
+  const f30 = b("ann", "create", { from: "s21", place: { hang: "fr21", height: 0.45 } });
+  ok(code(f30) === "shape" && /place/.test(f30.refused?.reason ?? "") && /then place it with a second request/.test(f30.refused?.fix ?? ""), "BR29 create {from, place} is refused, and the fix says to create the copy and then place it", f30.refused ?? f30.ok); }
 
 // ---- TN: turn {id, axis, deg, space} — the gizmo's rotate for agents (agent lab: Juniper #3) ----
 if (runs("TN1", "TN2", "TN3", "TN4", "TN7", "TN8", "TN5", "TN6")) { const tw = callAt("turns");

@@ -24,7 +24,7 @@ import { bareYaw, isLookAt } from "./checks.js";
 import { Admitted, admit, rateCheck, rated } from "./gate.js";
 import { applyResettle, clearRefsTo, lastTouch, opsSaid, planResettle, resettleEntries, stampMedia, stampModelHash, stampShapes, stripDry, touched, warnOrNot, warnings } from "./followups.js";
 import { AXES, POSITIVE_AXES } from "../../axes.js";
-import { hingeIdBase, hingeIn, hingeWrites } from "../../hinge.js";
+import { hingeIdBase, hingeIn, hingeWrites, withoutPivots } from "../../hinge.js";
 import { ratedHoursAt } from "../../forecast.js";
 const guess = (...a) => UP.guess(...a);
 
@@ -192,6 +192,7 @@ function createAt(a, comps) {
   comps.transform = { ...(comps.transform ?? {}), ...at }; return null;
 }
 function buildCreate(ctx, a) {
+  if (a.from && a.place !== undefined) refuse("shape", "A copy can't be placed in the same request that makes it (create {from} takes at, not place).", "Make the copy first, and then place it with a second request: place {id: <the copy>, hang: <frame>}, or on, beside, against or near.");
   if (a.from) return buildCreateFrom(ctx, a);
   const comps = { ...(a.components ?? {}) };
   if (a.model) comps.model = a.model;
@@ -222,6 +223,13 @@ function buildSet(ctx, a) {
   if (base !== undefined && lt && lt.seq > base) refuse("stale", `${a.id}.${a.component} changed since version ${base}: ${said(lt.actor)} set it at ${lt.seq}`, a.merge ? `inspect {id: '${a.id}'} for the current value and its new version, then re-send with that base` : `inspect {id: '${a.id}'} for the current value and version, then decide; or re-send without base and with merge: true to change only your fields`, { version: lt.seq, by: lt.actor });
   if (a.base === undefined && !a.merge && lt && lt.actor !== ctx.actor && a.component in e.c) ctx.notes.push({ id: a.id, component: a.component, overwrote: { by: lt.actor, seq: lt.seq }, why: "you replaced someone else's value without a base version; send base (from inspect) to be refused instead if it changed" });
   let v = a.merge ? merge7396(e.c[a.component], a.value) : a.value;
+  // an older world's pivot field on a whole motion is dropped when a write only carries it along: a merge, or a whole value
+  // that repeats it as stored (an editor sends the record back). A new pivot field is still refused (checks.js)
+  const old = e.c[a.component];
+  if (a.component === "motion" && v && typeof v === "object" && !Array.isArray(v) && typeof v.part !== "string" && "pivot" in v && old && typeof old === "object" && "pivot" in old
+    && (a.merge ? !(a.value && typeof a.value === "object" && "pivot" in a.value) : JSON.stringify(v.pivot) === JSON.stringify(old.pivot))) {
+    v = withoutPivots({ motion: v }).c.motion;
+    ctx.notes.push({ id: a.id, component: "motion", dropped: "motion.pivot", why: "The motion kept a pivot field from an older world, and this write leaves it out. Nothing reads that field anyway." }); }
   if (a.component === "parent") {
     if (v?.to && !ctx.st.entities[v.to]) refuse("not-found", `no thing called '${v.to}'`, "check the id: didYouMean lists the closest, and look shows what's around you", { didYouMean: guess(v.to, Object.keys(ctx.st.entities)) });
     if (v?.to && (v.to === a.id || ancestors(ctx.st, v.to).includes(a.id))) refuse("loop", `${a.id} can't be inside ${v.to}: that makes a loop`, `choose a parent that isn't ${a.id} or inside it`);

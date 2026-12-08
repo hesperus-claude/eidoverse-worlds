@@ -53,7 +53,7 @@ const MUTANTS: [string, string, string | [string, string, string?][], string, st
   ["script count", "authority/scripts.js", "if (n > cfg.max) refuse(\"too-many\"", "if (false) refuse(\"too-many\"", ["B7"]],
   ["the excess taken from both places", "authority/scripts.js", "if (!ways.length) ways.push(", "if (false) ways.push(", ["Q1d"]],
   ["cascade depth", "authority/scriptrun.js", "if (depth > cfg.depth) return out(\"refused\"", "if (false) return out(\"refused\"", ["B8"]],
-  ["locks bind scripts", "authority/gate.js", "for (const k of new Set([own ?? leaf ?? anc, leaf].filter(Boolean))) lockCheck(w, st, who, role, k, op, at); }", "for (const k of new Set([own ?? leaf ?? anc, leaf].filter(Boolean))) if (!cap) lockCheck(w, st, who, role, k, op, at); }", ["B9"]],
+  ["locks bind scripts", "authority/gate.js", "for (const k of new Set([own, leaf, ...anc].filter(Boolean))) lockCheck(w, st, who, role, k, op, at); }", "for (const k of new Set([own, leaf, ...anc].filter(Boolean))) if (!cap) lockCheck(w, st, who, role, k, op, at); }", ["B9"]],
   ["in flight binds scripts", "authority/gate.js", "if (inFlight(op.id) && !fu) refuse(\"in-flight\"", "if (inFlight(op.id) && !fu && who.cap?.kind !== \"script\") refuse(\"in-flight\"", ["B10"]],
   ["hygiene at install", "authority/scripts.js", "const dirty = SR.hygiene(blob.text); if (dirty) refuse(dirty.code, `${at}: ${dirty.reason}`", "const dirty = null; if (dirty) refuse(dirty.code, `${at}: ${dirty.reason}`", ["H2"]],
   ["hygiene at upload", "authority/scriptrun.js", "const dirty = SR.hygiene(a.text); if (dirty) refuse(dirty.code, dirty.reason", "const dirty = null; if (dirty) refuse(dirty.code, dirty.reason", ["H1"]],
