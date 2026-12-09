@@ -454,7 +454,7 @@ function buildPlace(ctx, a) {
   }
   if (hinge) {
     // a new hinge takes the thing under it where it now stands; under its own hinge it keeps its place there exactly
-    // (a hang re-ties its own hinge at the beam: the thing then goes where the hang put it, its turn in the hinge kept, bot review #11)
+    // (a hang re-ties its own hinge at the beam: the thing then goes where the hang put it, its turn in the hinge kept)
     if (!ownHinge) { ops.push(setOp(a.id, "parent", { to: hinge })); ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt))); }
     else if (tie !== null) ops.push(setOp(a.id, "transform", localFrom(scratch(st, ops), hinge, wt)));
     ctx.refs.add(hinge);
@@ -462,7 +462,7 @@ function buildPlace(ctx, a) {
       // its own motion was in the frame it now leaves for the hinge's: a plain place would keep it in the mover's frame,
       // which is where the new hinge stands (hinge.js reframeMotion)
       const T = ownHinge ? null : ops.find((o) => o.op === "set" && o.id === hinge && o.comp === "transform").value;
-      const up = hingeTurners(e.c).up, hs = moverT.scale ?? [1, 1, 1];   // a turn on an unevenly scaled hinge would stretch it as it turns (bot review #45, as hierarchy.js hingeOps)
+      const up = hingeTurners(e.c).up, hs = moverT.scale ?? [1, 1, 1];   // a turn on an unevenly scaled hinge would stretch it as it turns (as hierarchy.js hingeOps)
       if (ownHinge && (up.motion || up.openable) && !(Math.abs(hs[0] - hs[1]) < 1e-9 && Math.abs(hs[1] - hs[2]) < 1e-9))
         refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. Its hinge ${hinge} is scaled unevenly, so a swing or an opening there would stretch ${a.id} as it turns.`, `Scale ${hinge} evenly first, and then hang ${a.id} again.`);
       const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T, ownHinge ? e.c.transform?.q ?? null : null);   // its axes turn with it into the hinge's frame (#10)

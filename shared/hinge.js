@@ -87,7 +87,7 @@ export function withoutPivots(c0) {
 }
 
 /** The id a new hinge for `id` starts from (`<id>-hinge`, made unique by its minter). An escaped or hashed id (x--, h--)
- *  gets a plain one, since a suffix on an escape is no escape a view could decode (bot review #21). */
+ *  gets a plain one, since a suffix on an escape is no escape a view could decode. */
 export const hingeIdBase = (id) => (/^[xh]--/.test(id) ? 'hinge' : `${id.slice(0, 58)}-hinge`);
 
 const fine = (v) => +v.toPrecision(12) + 0;
@@ -126,7 +126,7 @@ export function reframeMotion(m, T) {
 export function hingeWrites(c, hc = null, T = null, turn = null) {
   const { up, reactions } = hingeTurners(c), hinge = {}, thing = {};
   for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { clash: k, why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. To delete one, send delete {component: '${k}'} for the hinge or for the thing.` };
-  // a reaction of the same name already on the hinge is never overwritten (bot review #7)
+  // a reaction of the same name already on the hinge is never overwritten
   for (const [k, h] of Object.entries(up.reactions ?? {})) if (isBag(hc?.reactions) && hc.reactions[k] !== undefined && JSON.stringify(hc.reactions[k]) !== JSON.stringify(h))
     return { clash: 'reactions', why: `Both the thing and its hinge have a reaction named '${k}', and the two differ. Delete or rename one of them first.` };
   for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = k === 'motion' ? withoutPivots({ motion: clone(v) }).c.motion : clone(v); thing[k] = null; }   // an older world's motion.pivot isn't carried up (#44)

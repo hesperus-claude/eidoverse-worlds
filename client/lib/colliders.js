@@ -226,7 +226,7 @@ function carriesFrom(src, id) {
   return false;
 }
 /** Each frame a thing moves (a tween, a motion), the things it carries, on it and under it, take their pose now, as main's object collider
- *  did (bot review #4). Only what that thing carries: a memo per mover, dropped whenever that set changes. */
+ *  did. Only what that thing carries: a memo per mover, dropped whenever that set changes. */
 const carriedOf = new Map();
 export function followCarried(id) {
   let ids = carriedOf.get(id);
@@ -366,7 +366,7 @@ export function refitCollider(id) {
   if (!suspended.has(id)) bucketAdd(id, e);
 }
 bus.on('realized', ({ id, phase }) => { removeCollider(id); if (phase === 'retire') suspended.delete(id); });
-bus.on('mount', () => carriedOf.clear());   // a mount can bring carried things under a mover with no rigid fit or removal (cold read r16 F1)
+bus.on('mount', () => carriedOf.clear());   // a mount can bring carried things under a mover with no rigid fit or removal
 export function removeCollider(id) {
   const e = colliders.get(id);
   if (e) {

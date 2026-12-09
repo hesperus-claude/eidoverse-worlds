@@ -35,7 +35,7 @@ export const COMPONENTS = {
     docs: { to: "the thing it rides: its transform becomes local to this parent", socket: "the old spelling of a socket attachment: parent to the socket child instead" }, help: "{to: id}; its transform becomes local to the parent. To attach at a socket, parent to the socket (a child entity of its host). socket: the old spelling, read in old logs and lifted at the door" },
   // the mark a hinge empty carries (Resonite's ObjectRoot, which marks a slot as the root of what it holds): this empty is
   // where `of` turns, so a place of `of` carries it, a push on `of` swings it, the pivot tool moves it, and `of`'s lock
-  // gates it. An unmarked parent is never guessed to be a hinge (cold read 12-07 round 2)
+  // gates it. An unmarked parent is never guessed to be a hinge
   hinge:     { status: "trial", on: "thing", fields: { of: "ref" }, required: ["of"],
                docs: { of: "The id of the thing this empty is the hinge of. The thing hangs under the empty and turns about the empty's origin." },
                help: "{of: <id>}. This empty is a hinge: the thing named in of hangs under it and turns about this point. Put the thing's swing (motion) or opening (openable) on this empty. Hang, the hinge buttons and the pivot tool add this mark for you. When the thing is placed, its hinge moves with it. A push on the thing swings the hinge, unless the thing has a motion of its own. The thing's lock guards the hinge too." },

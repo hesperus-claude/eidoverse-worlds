@@ -24,7 +24,7 @@ const canGrab = (id) => !!physicsApi.grabbable(id)?.enabled;
 /** What a thing offers, most likely first: [{k, label, run}]. The first is what a left-click does. */
 /** spot: where the click landed (the context menu passes it), for "put X on Y" there. */
 /** named: the thing the click landed on, when its use went up to `id` (a door leaf whose hinge opens): the offers name it if
- *  it has a name of its own, else `id` (R 12-07: close "door", not close "hinge"). */
+ *  it has a name of its own, else `id` (close "door", not close "hinge"). */
 const labelOf = (id) => { const L = bagOf(id)?.label; return typeof L === 'string' && L.trim() ? L.trim().slice(0, 40) : null; };
 export function offersOf(id, { spot = null, named = null } = {}) {
   const name = (named && named !== id && labelOf(named)) || labelOf(id) || (nameOf(id) ?? id), held = physicsApi.mine().includes(id);
@@ -61,12 +61,12 @@ export function pick(clientX, clientY) {
   while (root) {
     const k = root.userData.entityId;
     if (k) {
-      if (holding && first !== null && hingeProblem(bagOf, childrenOf, k, true)) { root = null; break; }   // a full hand climbs only through the hit thing's own hinges, as main's door owned its open (R 12-08)
+      if (holding && first !== null && hingeProblem(bagOf, childrenOf, k, true)) { root = null; break; }   // a full hand climbs only through the hit thing's own hinges, as main's door owned its open
       if (offers(k)) break;
-      first ??= k; if (root.userData.socket) { root = null; break; } hit ??= k; }   // a socket answers nothing and passes nothing up, hit first or not (bot review #39)
+      first ??= k; if (root.userData.socket) { root = null; break; } hit ??= k; }   // a socket answers nothing and passes nothing up, hit first or not
     root = root.parent; }
   if (root) return { id: root.userData.entityId, hit: hit ?? root.userData.entityId };
-  return holding && first ? { id: first, hit: first } : null;   // a full hand climbs for a real offer first, then puts on what it hit (bot review #17)
+  return holding && first ? { id: first, hit: first } : null;   // a full hand climbs for a real offer first, then puts on what it hit
 }
 
 const WALK_MAX = 14;

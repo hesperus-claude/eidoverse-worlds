@@ -1314,7 +1314,7 @@ export function editOps(ent, id, edits, live = {}) {
     comps.set(type, type === 'picture' ? n.picture : n.sound);
   }
   if (parented && place) { errors.push('parent: a parent edit goes alone — move it before or after, not in the same edit'); place = null; parented = null; }
-  if (hingeBtn && comps.has('openable')) { errors.push(`${hingeBtn}: the hinge button can't share an edit with other changes to the opening. Make those changes before or after it.`); parented = null; }   // bot review #20
+  if (hingeBtn && comps.has('openable')) { errors.push(`${hingeBtn}: the hinge button can't share an edit with other changes to the opening. Make those changes before or after it.`); parented = null; }
   if (parented) ops.push(...parented.ops);
   if (place) ops.push(OP.set(id, 'transform', OP.transformOf(pv, { pos: place.pos, ...(place.q ? { q: place.q } : place.yaw != null ? { yaw: place.yaw } : {}), scale: place.scale })));
   for (const [mkey, next] of motions) ops.push(next ? OP.set(id, mkey, next) : OP.unset(id, mkey));

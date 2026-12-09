@@ -164,7 +164,7 @@ function buildUndo(ctx, a, w) {
     at.sort((x, y) => depth(x[0][x[1]].pose.id) - depth(y[0][y[1]].pose.id));
     // a parent that won't be there after the undo (deleted since, and not brought back) gets no pose: the parent write in the
     // same group names a thing that's gone, and the gate refuses the undo for it (checks.js, not-found). It is reachable,
-    // since buildUndo runs before the gate (cold read r13 P3)
+    // since buildUndo runs before the gate
     for (const [g, k] of at) { const p = g[k].pose; if (p.to && !after.entities[p.to]) { g[k] = null; continue; }
       g[k] = setOp(p.id, "transform", p.to ? localFrom(after, p.to, p.wt) : p.wt); after = scratch(after, [g[k]]); }
     for (const g of groups) for (let k = g.length - 1; k >= 0; k--) if (g[k] === null) g.splice(k, 1); }

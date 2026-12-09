@@ -29,7 +29,7 @@ const occupantOn = (...a) => UP.occupantOn(...a);
 const vec3s = (...a) => UP.vec3s(...a);
 
 // what a push swings: the thing itself when it has a motion of its own (a pendulum swings; any other refuses the push),
-// else its hinge (a sound mark, hinge.js hingeIn), else the thing. Never anything further up (bot review #13)
+// else its hinge (a sound mark, hinge.js hingeIn), else the thing. Never anything further up
 function swingerOf(st, id) {
   if (st.entities[id]?.c.motion) return id;
   return hingeIn(st, id) ?? id;

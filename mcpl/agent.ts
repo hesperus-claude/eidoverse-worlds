@@ -2185,7 +2185,7 @@ export class WorldAgent {
   }
 
   /** Re-fit the support of everything that rides `id`, however deep (a hinge, an empty, a leaf): when `id` moves, turns,
-   *  opens or changes parent, so do they (bot review #5). */
+   *  opens or changes parent, so do they. */
   private resyncUnder(id: string): void {
     const seen = new Set<string>([id]); const todo = [id];
     while (todo.length) { const p = todo.pop()!; for (const [k, m] of this.mounts) if (m.to === p && !seen.has(k)) { seen.add(k); todo.push(k); this.ground.trackSupport(this.ground.syncSupport(k)); } }

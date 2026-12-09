@@ -102,11 +102,11 @@ function admit(w, st, who, ops) {
       const held = cap?.kind === "handle" && cap.ids.includes(op.id);
       // a hinge is guarded by its thing's lock too: moving the hinge moves the thing. The guard is the mark and the thing
       // hanging under it, never the hinge's soundness, so hanging something else under it can't lift the guard; only the
-      // hinge itself is guarded, and only an empty (a table marked as its cup's hinge is no hinge to guard: rounds 2-5)
+      // hinge itself is guarded, and only an empty (a table marked as its cup's hinge is no hinge to guard)
       const leafLock = (k) => hingeGuard((x) => st.entities[x]?.c, k, lockedC);
-      // a hinge's own lock never shadows its thing's: both are checked (bot review #24)
+      // a hinge's own lock never shadows its thing's: both are checked
       // every lock that binds it is checked: its own, its thing's (a hinge), and each locked thing above it (a nearer or
-      // weaker lock never hides a farther or stronger one; cold read of 9e63fb746, #3)
+      // weaker lock never hides a farther or stronger one)
       const own = lockedC(s.entities[op.id]?.c) ? op.id : null, leaf = leafLock(op.id), anc = held ? [] : ancestors(st, op.id).filter((k) => lockedC(st.entities[k]?.c));
       for (const k of new Set([own, leaf, ...anc].filter(Boolean))) lockCheck(w, st, who, role, k, op, at); }
     // a hinge mark is an edit of the thing it names: setting or deleting one that names a locked thing (before or after) is

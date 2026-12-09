@@ -41,7 +41,7 @@ export function usable() {
   return { id: best, named: namedIn(best), action: u.action, verb: u.verb, ...(u.barred ? { barred: u.barred } : {}) };
 }
 /** The thing the prompt names when E uses `id`: the one in the middle of the view, inside `id` and below no socket or
- *  other thing with actions of its own, if it has a name (a door leaf under its hinge); else `id` itself (R 12-07: close "door",
+ *  other thing with actions of its own, if it has a name (a door leaf under its hinge); else `id` itself (close "door",
  *  not close "hinge"; the mouse's offers do the same, clickuse.js). */
 const _ray = new THREE.Raycaster(), _mid = new THREE.Vector2(0, 0);
 function namedIn(id) {
