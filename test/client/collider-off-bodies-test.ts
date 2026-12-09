@@ -309,5 +309,23 @@ live('set', { id: 'glb10', component: 'parent', value: { to: 'hinge10' } });
 await until('the GLB rides the empty', () => stub.entities.get('glb10')?.userData?.mountedTo === 'hinge10');
 await promoted('glb10');
 check('a GLB mounted under an empty before its promote tail ran has its own collider once the tail runs', has('glb10'), JSON.stringify(has('glb10')));
+// a thing in a socket on a model's part follows the part each frame it animates, by an openable or a motion of that part (bot r17 #9)
+for (const [h, x] of [['ph1', -40], ['ph2', -30]]) W.seed({ [h]: { pos: [x, 0, 40], mesh: MESH } });
+S.applyView(structuredClone(W.view()));
+for (const h of ['ph1', 'ph2']) { const o = await realized(h); o.children.find((c: any) => c.userData?.meshPart).name = 'lid'; }
+W.seed({ ps1: { pos: [3, 0, 0], parent: { to: 'ph1' }, socket: { name: 'top', part: 'lid' } }, po1: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 1] }, parent: { to: 'ps1', offset: [0, 0, 0] } },
+  ps2: { pos: [3, 0, 0], parent: { to: 'ph2' }, socket: { name: 'top', part: 'lid' } }, po2: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 1] }, parent: { to: 'ps2', offset: [0, 0, 0] } } });
+S.applyView(structuredClone(W.view()));
+await until('the two occupants sit in their sockets on the lids', () => { settled(); return has('po1') && has('po2') && stub.entities.get('ps1')?.parent?.name === 'lid' && stub.entities.get('ps2')?.parent?.name === 'lid'; });
+const drawnVsCollider = (id: string) => { const o = stub.entities.get(id); o.updateWorldMatrix(true, false); const e = C.colliders.get(id).obj.position, w = o.matrixWorld.elements; return [Math.hypot(e.x - w[12], e.z - w[14]), Math.hypot(w[12] - (id === 'po1' ? -37 : -27), w[14] - 40)]; };
+tickOpenables(10); live('set', { id: 'ph1', component: 'openable', value: { open: true, part: 'lid', angle: Math.PI / 2, axis: [0, 1, 0], time: 2 } });
+tickOpenables(100); tickOpenables(1100);
+const [d1, m1] = drawnVsCollider('po1');
+check('a thing in a socket on a lid that opens by a part openable: mid-swing its collider stands where it is drawn', d1 < 1e-6 && m1 > 0.5, JSON.stringify([d1, m1]));
+stub.comps.set('ph2', { ...stub.bagOf('ph2'), 'motion:lid': { node: 'lid', type: 'spin', degPerSec: 90, t0: Date.now() } });
+const lq = stub.entities.get('ps2').parent.quaternion; tickMotion(); const ly0 = lq.y;
+await until('the lid has turned since its first frame', () => { tickMotion(); return Math.abs(lq.y - ly0) > 0.02; }, { step: 10 });
+const [d2, m2] = drawnVsCollider('po2');
+check('a thing in a socket on a lid spun by a part motion: its collider stands where it is drawn this frame', d2 < 1e-6 && m2 > 1e-3, JSON.stringify([d2, m2]));
 rmSync(SCRATCH, { recursive: true, force: true });
 done();

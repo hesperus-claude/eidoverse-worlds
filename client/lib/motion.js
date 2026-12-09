@@ -94,6 +94,7 @@ export function tickMotion() {
           const k = `${id}\u0000${partName}`;
           _seenParts.add(k);
           _liveParts.set(k, part);
+          followCarried(id);
         }
       } else {
         const base = obj.userData.base

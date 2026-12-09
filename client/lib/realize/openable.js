@@ -31,6 +31,7 @@ function apply(id, bag, o, r, f) {
     const p = openPose({ pos: pb.pos, q: pb.quat }, o, f);
     part.position.set(...p.pos); part.quaternion.set(...p.q);
     Object.assign(r, { obj: part, sig, drawn: f !== 0, part: true });
+    if (f === r.to) reindexCollider(id); else followCarried(id);   // what sits on the part follows it, as for a whole thing
     return;
   }
   if (bag.motion?.type) return;
