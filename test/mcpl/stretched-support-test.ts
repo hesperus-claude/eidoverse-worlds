@@ -267,7 +267,7 @@ console.log("an open door: a leaf under a hinge");
   const f = ag.eff("door", ag.serverNow()), held = ag.ground.supportIds.has("door");
   check("a leaf under a still empty riding a spinning one has no support (none held, at whatever pose it has now)", f.ok && f.moving === "spin" && !held, `moving ${f.moving}, held ${held}`);
   ag.ground.geomFor = geom0; ag.mounts.delete("hinge"); ag.entities.delete("spinner"); ag.ground.dropSupport("door");
-  // a leaf two levels under its hinge (hinge → empty → leaf) moves its support when the hinge opens (bot review #5)
+  // a leaf two levels under its hinge (hinge → empty → leaf) moves its support when the hinge opens
   ag.entities.set("mid", { id: "mid", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.mounts.set("mid", { to: "hinge", offset: [0, 0, 0] }); ag.mounts.set("door", { to: "mid", offset: [0.5, 0, 0] });
   ag.entities.set("hinge", hinge(false)); await ag.ground.syncSupport("door");
   const shut2 = await tryUntil("the shut leaf two levels down holds a body", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
@@ -276,8 +276,8 @@ console.log("an open door: a leaf under a hinge");
   check("a leaf two levels under a hinge (hinge, empty, leaf) moves its support when the hinge opens", !!shut2 && near(g5, 2) && near(groundAt(80.3, 2.05, 0), 0), `leaf ${g5}`);
   const { noOwnCollider } = await import("../../mcpl/agent-result.ts");
   ag.entities.set("cart", { id: "cart", model: "zz/cart.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.entities.set("box9", { id: "box9", model: "zz/door.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.mounts.set("box9", { to: "cart", offset: [0, 1, 0] });
-  check("measure's check says a leaf riding an empty has a collider of its own, and cargo on a cart has none (bot review #27)", noOwnCollider(ag.entities.get("door"), ag) === null && /mounted cargo has no collider/.test(noOwnCollider(ag.entities.get("box9"), ag) ?? ""), [noOwnCollider(ag.entities.get("door"), ag), noOwnCollider(ag.entities.get("box9"), ag)]);
-  // a hinge switched off takes its leaf's support away and switched on gives it back; given a mesh, it carries the leaf (bot r17 #10)
+  check("measure's check says a leaf riding an empty has a collider of its own, and cargo on a cart has none", noOwnCollider(ag.entities.get("door"), ag) === null && /mounted cargo has no collider/.test(noOwnCollider(ag.entities.get("box9"), ag) ?? ""), [noOwnCollider(ag.entities.get("door"), ag), noOwnCollider(ag.entities.get("box9"), ag)]);
+  // a hinge switched off takes its leaf's support away and switched on gives it back; given a mesh, it carries the leaf
   ag.mounts.delete("mid"); ag.mounts.set("door", { to: "hinge", offset: [0.5, 0, 0] }); ag.entities.set("door", { ...ag.entities.get("door"), parent: { to: "hinge" } });
   ag.entities.set("hinge", hinge(false)); await ag.ground.syncSupport("door");
   const back = await tryUntil("the shut leaf under the hinge holds a body", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
@@ -286,11 +286,11 @@ console.log("an open door: a leaf under a hinge");
   await flip("disabled", hinge(false)); let on: number | null = null; await tryUntil("the leaf holds a body again", () => near(on = groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
   await flip("mesh", { ...hinge(false), mesh: { shape: "box", size: [0.1, 0.1, 0.1] } }); const meshed = groundAt(80.3, 2.05, 0);
   check("a hinge switched off takes its leaf's support away, switched back on gives it back, and given a mesh it carries the leaf (no support of its own)", !!back && near(off, 0) && near(on, 2) && near(meshed, 0), `off ${off}, on ${on}, meshed ${meshed}`);
-  // a structure's anchor with no model or mesh covers nothing that rides it (its walls are the building's): the leaf keeps its own support, as in the browser (bot r17 #15)
+  // a structure's anchor with no model or mesh covers nothing that rides it (its walls are the building's): the leaf keeps its own support, as in the browser
   await flip("mesh", hinge(false)); await tryUntil("the leaf holds a body again", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
   await flip("structure", { ...hinge(false), structure: { levels: [] } }); const anchored = groundAt(80.3, 2.05, 0);
   check("a leaf riding a structure's anchor (no model, no mesh) keeps its own support, and measure says it has its own collider", near(anchored, 2) && noOwnCollider(ag.entities.get("door"), ag) === null, `anchored ${anchored}, measure ${noOwnCollider(ag.entities.get("door"), ag)}`);
-  // an empty has no parts, so a part motion on it moves nothing: its leaf keeps its support, as in the browser (bot r17 #22)
+  // an empty has no parts, so a part motion on it moves nothing: its leaf keeps its support, as in the browser
   await flip("motion:lid", { ...hinge(false), "motion:lid": { node: "lid", type: "spin", degPerSec: 30, t0: 0 } }); const partMoved = groundAt(80.3, 2.05, 0);
   check("a part motion on an empty hinge (it has no parts) leaves its leaf's support where it is", near(partMoved, 2), `ground ${partMoved}`);
   ag.mounts.delete("door"); ag.mounts.delete("mid"); ag.mounts.delete("box9"); ag.ground.dropSupport("door");

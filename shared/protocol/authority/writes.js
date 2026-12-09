@@ -465,7 +465,7 @@ function buildPlace(ctx, a) {
       const up = hingeTurners(e.c).up, hs = moverT.scale ?? [1, 1, 1];   // a turn on an unevenly scaled hinge would stretch it as it turns (as hierarchy.js hingeOps)
       if (ownHinge && (up.motion || up.openable) && !(Math.abs(hs[0] - hs[1]) < 1e-9 && Math.abs(hs[1] - hs[2]) < 1e-9))
         refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. Its hinge ${hinge} is scaled unevenly, so a swing or an opening there would stretch ${a.id} as it turns.`, `Scale ${hinge} evenly first, and then hang ${a.id} again.`);
-      const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T, ownHinge ? e.c.transform?.q ?? null : null);   // its axes turn with it into the hinge's frame (#10)
+      const hw = hingeWrites(e.c, ownHinge ? H0.c : null, T, ownHinge ? e.c.transform?.q ?? null : null);   // its axes turn with it into the hinge's frame
       if (hw.why) refuse("shape", `${a.id} can't hang from ${a.hang} as it is now. ${hw.why}`, hw.clash === "openable" ? `Delete one of the two openables first, and then hang ${a.id} again so that the hinge holds just one.` : hw.clash === "reactions" ? `Delete or rename one of the two reactions first, and then hang ${a.id} again.`
         : `Delete its motion first with the request delete {id: '${a.id}', component: 'motion'}. Then hang ${a.id}, and set the motion again: it will run in the hinge's frame.`);
       for (const [k, v] of Object.entries(hw.hinge)) ops.push(setOp(hinge, k, v));

@@ -85,7 +85,7 @@ W.seed({
   // a model leaf (a GLB, realized through the promote tail) under a hinge, and a thing sitting in a socket beside its host
   hinge3: { pos: [40, 0, -80], openable: { open: false, angle: Math.PI / 2, time: 0 } },
   glbleaf: { model: 'eidoverse/assets/models/crate.glb', pos: [0, 0, 0], scale3: [1, 2, 0.1], parent: { to: 'hinge3', offset: [0.5, 0, 0] } },
-  // a door that takes 2 s to swing, and an empty that spins with a leaf on it (bot review #4: a carried thing follows its hinge every frame)
+  // a door that takes 2 s to swing, and an empty that spins with a leaf on it (a carried thing follows its hinge every frame)
   hinge4: { pos: [44, 0, -124], openable: { open: false, angle: Math.PI / 2, time: 2 } },
   leaf4: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge4', offset: [0.5, 0, 0] } },
   spinner: { pos: [0, 0, 60], motion: { type: 'spin', degPerSec: 90 } },
@@ -241,7 +241,7 @@ await until('the scaled leaf rides its hinge', () => { settled(); return stub.en
 const thinAt = step(40.5, -60), frontAt = step(40.5, -59.6);
 check('a leaf scaled [1, 2, 0.1] under a hinge blocks where it stands, and only as thick as it is drawn', moved(thinAt, 40.5, -60) && !moved(frontAt, 40.5, -59.6), JSON.stringify([thinAt, frontAt]));
 
-// bot review #4: mid-swing, the leaf blocks where it is drawn, not where it stood (main's door was its own collider and followed every
+// mid-swing, the leaf blocks where it is drawn, not where it stood (main's door was its own collider and followed every
 // frame; a carried thing's collider is a copy of its pose, so it follows each frame its hinge moves)
 await until('the slow leaf rides its hinge', () => { settled(); return stub.entities.get('leaf4')?.userData?.mountedTo === 'hinge4' && has('leaf4'); });
 tickOpenables(10);
@@ -288,7 +288,7 @@ check('a thing in a socket whose mesh grows collides as wide as it is now (its o
 live('set', { id: 'docked', component: 'collider', value: { shape: 'box' } }); settled();
 check('…and given a collider preference it keeps its own collider', has('docked') && moved(step(4, -100), 4, -100), JSON.stringify(has('docked')));
 
-// a carrier that turns empty or solid hands its riders' collision over (bot r17 #2): under a group with a mesh a leaf has none
+// a carrier that turns empty or solid hands its occupants' collision over: under a group with a mesh a leaf has none
 // of its own (the group's covers it, as on main); delete that mesh and the leaf has its own; give an empty a mesh and its leaf's goes
 W.seed({ group8: { pos: [0, 0, 140], mesh: MESH }, leaf8: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'group8', offset: [3, 0, 0] } },
   hinge9: { pos: [20, 0, 140] }, leaf9: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge9', offset: [3, 0, 0] } } });
@@ -301,7 +301,7 @@ check('the group\'s mesh deleted, the leaf has its own collider and a walker ste
 live('set', { id: 'hinge9', component: 'mesh', value: MESH }); settled();
 check('an empty given a mesh: its leaf\'s own collider goes (the carrier collides for it now)', !has('leaf9'), JSON.stringify(has('leaf9')));
 
-// a model mounted under an empty while its promote tail is still pending is fitted when the tail runs (bot r17 #3)
+// a model mounted under an empty while its promote tail is still pending is fitted when the tail runs
 W.seed({ hinge10: { pos: [-20, 0, 20] }, glb10: { model: 'eidoverse/assets/models/crate.glb', pos: [-19.5, 0, 20] } });
 S.applyView(structuredClone(W.view()));
 await until('the GLB has loaded, its promote tail not yet run', () => { M.residencySweep?.(); return stub.entities.get('glb10')?.userData?.lib && M.promoteTailPending() > 0; });
@@ -309,7 +309,7 @@ live('set', { id: 'glb10', component: 'parent', value: { to: 'hinge10' } });
 await until('the GLB rides the empty', () => stub.entities.get('glb10')?.userData?.mountedTo === 'hinge10');
 await promoted('glb10');
 check('a GLB mounted under an empty before its promote tail ran has its own collider once the tail runs', has('glb10'), JSON.stringify(has('glb10')));
-// a thing in a socket on a model's part follows the part each frame it animates, by an openable or a motion of that part (bot r17 #9)
+// a thing in a socket on a model's part follows the part each frame it animates, by an openable or a motion of that part
 for (const [h, x] of [['ph1', -40], ['ph2', -30]]) W.seed({ [h]: { pos: [x, 0, 40], mesh: MESH } });
 S.applyView(structuredClone(W.view()));
 for (const h of ['ph1', 'ph2']) { const o = await realized(h); o.children.find((c: any) => c.userData?.meshPart).name = 'lid'; }
@@ -327,7 +327,7 @@ const lq = stub.entities.get('ps2').parent.quaternion; tickMotion(); const ly0 =
 await until('the lid has turned since its first frame', () => { tickMotion(); return Math.abs(lq.y - ly0) > 0.02; }, { step: 10 });
 const [d2, m2] = drawnVsCollider('po2');
 check('a thing in a socket on a lid spun by a part motion: its collider stands where it is drawn this frame', d2 < 1e-6 && m2 > 1e-3, JSON.stringify([d2, m2]));
-// a hinge scaled up refits what it carries at the new size, even before a render has updated the hinge's own matrix (bot r17 #4, #12)
+// a hinge scaled up refits what it carries at the new size, even before a render has updated the hinge's own matrix
 W.seed({ hinge11: { pos: [-60, 0, 40] }, leaf11: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 0.1] }, parent: { to: 'hinge11', offset: [0.5, 0, 0] } } });
 S.applyView(structuredClone(W.view()));
 await until('the leaf rides its hinge', () => { settled(); return stub.entities.get('leaf11')?.userData?.mountedTo === 'hinge11' && has('leaf11'); });
@@ -335,11 +335,11 @@ const near11 = step(-59.2, 40);
 live('set', { id: 'hinge11', component: 'transform', value: { pos: [-60, 0, 40], q: [0, 0, 0, 1], scale: [2, 2, 2] } }); settled();
 const far11 = step(-58.2, 40);
 check('a hinge scaled to twice its size: a walker stepping into the outer half of its leaf, drawn two metres wide now, is pushed out', moved(near11, -59.2, 40) && moved(far11, -58.2, 40), JSON.stringify([near11, far11]));
-// a thing held or in flight is out of the walking grid, and so is what it carries (a thing in its socket) until it is back (bot r17 #8)
+// a thing held or in flight is out of the walking grid, and so is what it carries (a thing in its socket) until it is back
 C.suspendCollider('dock', true); const held8 = step(4, -100);
 C.suspendCollider('dock', false); const back8 = step(4, -100);
 check('the host of a socket held in a hand: the thing in its socket blocks nobody while it is held, and blocks again once it is put back', !moved(held8, 4, -100) && moved(back8, 4, -100) && has('docked'), JSON.stringify([held8, back8]));
-// a still hinge with its leaf moved onto another still host: the leaf's box goes where the leaf is drawn (bot r17 #41)
+// a still hinge with its leaf moved onto another still host: the leaf's box goes where the leaf is drawn
 W.seed({ hinge12: { pos: [-70, 0, 40] }, leaf12: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 0.1] }, parent: { to: 'hinge12', offset: [0.5, 0, 0] } }, host12: { pos: [-80, 0, 50] } });
 S.applyView(structuredClone(W.view()));
 await until('the leaf rides its hinge', () => { settled(); return stub.entities.get('leaf12')?.userData?.mountedTo === 'hinge12' && has('leaf12') && stub.entities.get('host12'); });

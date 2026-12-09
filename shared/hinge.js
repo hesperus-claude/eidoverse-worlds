@@ -129,7 +129,7 @@ export function hingeWrites(c, hc = null, T = null, turn = null) {
   // a reaction of the same name already on the hinge is never overwritten
   for (const [k, h] of Object.entries(up.reactions ?? {})) if (isBag(hc?.reactions) && hc.reactions[k] !== undefined && JSON.stringify(hc.reactions[k]) !== JSON.stringify(h))
     return { clash: 'reactions', why: `Both the thing and its hinge have a reaction named '${k}', and the two differ. Delete or rename one of them first.` };
-  for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = k === 'motion' ? withoutPivots({ motion: clone(v) }).c.motion : clone(v); thing[k] = null; }   // an older world's motion.pivot isn't carried up (#44)
+  for (const [k, v] of Object.entries(up)) if (k !== 'reactions') { hinge[k] = k === 'motion' ? withoutPivots({ motion: clone(v) }).c.motion : clone(v); thing[k] = null; }   // an older world's motion.pivot isn't carried up
   if (Array.isArray(turn) && turn.length === 4 && (Math.abs(turn[0]) > 1e-12 || Math.abs(turn[1]) > 1e-12 || Math.abs(turn[2]) > 1e-12)) {
     const axis = (v, d) => qRotate(turn, Array.isArray(v) && v.length === 3 ? v : typeof v === 'string' && AXES[v.toLowerCase()] ? AXES[v.toLowerCase()] : d).map(fine);
     if (hinge.motion) hinge.motion.axis = axis(hinge.motion.axis, hinge.motion.type === 'spin' ? [0, 1, 0] : [1, 0, 0]);

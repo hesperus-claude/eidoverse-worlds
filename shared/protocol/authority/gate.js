@@ -111,7 +111,7 @@ function admit(w, st, who, ops) {
       for (const k of new Set([own, leaf, ...anc].filter(Boolean))) lockCheck(w, st, who, role, k, op, at); }
     // a hinge mark is an edit of the thing it names: setting or deleting one that names a locked thing (before or after) is
     // that thing's lock's to allow
-    if (!fu && (op.comp === "hinge" || (op.op === "delete" && op.comp === undefined)) && op.op !== "create" && !["rest", "system"].includes(cap?.kind))   // deleting the empty deletes its mark (#33)
+    if (!fu && (op.comp === "hinge" || (op.op === "delete" && op.comp === undefined)) && op.op !== "create" && !["rest", "system"].includes(cap?.kind))   // deleting the empty deletes its mark
       for (const x of new Set([st.entities[op.id]?.c.hinge?.of, op.op === "set" ? op.value?.of : undefined]))
         if (typeof x === "string" && x !== op.id && !made.has(x)) for (const k of bindingLocks(st, x)) lockCheck(w, st, who, role, k, op, at, x);
     if (op.op === "set" && op.comp.startsWith("script:")) prevOf.set(op, s.entities[op.id]?.c[op.comp]);

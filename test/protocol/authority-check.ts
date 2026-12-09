@@ -938,14 +938,14 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
   ok(openWorld(root, "pivots").state().entities.olddoor.c.pivot && sp?.id === "olddoor" && sp.why === "olddoor has a pivot left from an older world. The pivot component is gone and nothing reads it, so olddoor turns and swings about its own origin."
     && sp.fix === "To turn olddoor about its old pivot point, put a hinge there. In the editor, the pivot tool (P) does this, and the hinge buttons do it at a door's left or right edge. Without the editor, create an empty at that point marked hinge {of: 'olddoor'}, put olddoor under it where it stands, move what turns olddoor onto the empty (a spin or pendulum motion, an openable that turns, and the reactions that drive them), and remove the old record: delete {id: 'olddoor', component: 'pivot'} (a motion set again without its pivot field drops that one). A hang does all of this, but only when it finds a beam above, and its hinge sits at the beam: place {id: 'olddoor', hang: <frame>}." && !pw("ann", "lint", { id: "gate" }).warnings?.some((x) => x.kind === "stale-pivot"),
     "PV14 lint names a pivot an older world stored (nothing reads it: the thing turns about its own origin) and the whole fix: the pivot tool, the hinge buttons for a door's edge, by hand (the empty, the thing under it, what turns it moved up, the record removed), or a hang, which does it only when it finds a beam above", lt);
-  // following the fix by hand: lint is quiet, and using the door opens it about the old pivot (bot r17 #7)
+  // following the fix by hand: lint is quiet, and using the door opens it about the old pivot
   const fx = pw("ann", "batch", { requests: [{ verb: "create", args: { id: "odh", components: { transform: { pos: [29.5, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, hinge: { of: "olddoor" }, openable: { open: false } } } },
     { verb: "set", args: { id: "olddoor", component: "parent", value: { to: "odh" } } }, { verb: "set", args: { id: "olddoor", component: "transform", value: { pos: [0.5, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } },
     { verb: "delete", args: { id: "olddoor", component: "openable" } }, { verb: "delete", args: { id: "olddoor", component: "pivot" } }] });
   pw("ann", "move", { to: [30, 0, 1] }); const uo = pw("ann", "use", { id: "olddoor" });
   ok(fx.ok && !pw("ann", "lint", { id: "olddoor" }).warnings?.some((x) => x.kind === "stale-pivot") && uo.ok && openWorld(root, "pivots").state().entities.odh?.c.openable?.open === true,
     "PV14b following that fix by hand leaves lint quiet, and using the door opens it on its hinge", { fx: fx.refused ?? fx.ok, uo: uo.refused ?? uo.ok });
-  // a pivot at the thing's own origin changes nothing: the fix is to remove the record (the pivot tool leaves it be there) (bot r17 #31)
+  // a pivot at the thing's own origin changes nothing: the fix is to remove the record (the pivot tool leaves it be there)
   pw("ann", "create", { id: "zp", components: { mesh: { shape: "box", size: [1, 2, 0.1] }, transform: { pos: [34, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, openable: { open: false } } });
   { const w = openWorld(root, "pivots"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "zp", comp: "pivot", value: { pos: [0, 0, 0] } } }, CHANGE); }
   const zl = pw("ann", "lint", { id: "zp" }).warnings?.find((x) => x.kind === "stale-pivot"), zd = pw("ann", "delete", { id: "zp", component: "pivot" });
@@ -972,7 +972,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   b("ann", "set", { id: "od", component: "label", value: "door" }); const pub2 = b("ann", "publish", { from: "od", name: "old door 2" }), hash2 = JSON.stringify(pub2).match(/sha256:[0-9a-f]{64}/)?.[0];
   const up = c0 && hash2 ? b("ann", "update", { copy: c0, to: hash2 }) : null;
   ok(up?.ok && E(c0).label === "door" && E(c0).pivot === undefined, "BR3 an update of a copy made before the pivot, to a newer record that holds it, goes through and writes no pivot", up?.refused ?? up?.ok);
-  // a newer blueprint that brings a part with an old pivot: the copy's new part comes without it, and the reply says so (bot r17 #38)
+  // a newer blueprint that brings a part with an old pivot: the copy's new part comes without it, and the reply says so
   b("ann", "create", { id: "nd", model: "crate", components: { transform: T([-20, 0, 0]) } });
   const hA = JSON.stringify(b("ann", "publish", { from: "nd", name: "nd a" })).match(/sha256:[0-9a-f]{64}/)?.[0];
   b("ann", "create", { from: hA, at: { pos: [-24, 0, 0] } }); const cN = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === hA);
@@ -1113,7 +1113,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   ok(g27.ok && JSON.stringify(g27.notes).includes("motion.pivot") && m27?.amp === 0.3 && !("pivot" in (m27 ?? { pivot: 1 })) && g27w.ok && JSON.stringify(g27w.notes).includes("motion.pivot") && E("sw27").motion.amp === 0.25 && !("pivot" in E("sw27").motion) && code(g27n) === "derived",
     "BR26 a merge on an old swing, and a whole value that repeats its stored pivot field, drop the field and say so; a new pivot field is still refused", { g27: g27.refused ?? g27.notes, g27w: g27w.refused ?? g27w.ok, g27n: g27n.refused ?? g27n.ok });
   { const { motionChannels } = await import("../../shared/editschema.js"); const ch = motionChannels({ type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
-    ok(ch.t.size === 0 && [...ch.r].join() === "x", "BR26b the inspector reads an old whole motion's pivot field as nothing reads it: a pendulum with one drives its rotation only, no translation (bot r17 #59)", { t: [...ch.t], r: [...ch.r] }); }
+    ok(ch.t.size === 0 && [...ch.r].join() === "x", "BR26b the inspector reads an old whole motion's pivot field as nothing reads it: a pendulum with one drives its rotation only, no translation", { t: [...ch.t], r: [...ch.r] }); }
   // 5: a hang of a thing whose oscillation carries an old pivot field goes through (the reframe drops it)
   b("ann", "create", { id: "fr28", model: "swing-frame", components: { transform: T([220, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } });
   b("ann", "create", { id: "s28", model: "swing-seat", components: { transform: T([220, 0.45, 0]) } }); plant("s28", "motion", { type: "oscillate", axis: [1, 0, 0], amp: 0.2, period: 2, pivot: [0, 1, 0] });
@@ -1452,7 +1452,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   ok(dk.ok && uk.ok && W().entities[hbk]?.c.hinge?.of === "sbk" && um.ok && y4.ok && ub.ok && W().entities[hch]?.c.hinge?.of === "sch" && hingeIn(W(), "sch") === null,
     "HK2 undo passes through inert marks: a stale hinge deleted comes back, mark and all; an unmark undone after something else came to hang there puts the mark back, inert while the hinge holds two", { dk: dk.refused ?? dk.ok, uk: uk.refused ?? uk.ok, um: um.refused ?? um.ok, ub: ub.refused ?? ub.ok }); }
 
-// ---- HL: every check of the locks that bind a thing reads its thing's lock when it is a marked hinge, as the gate does (bot r17 #1, #48, #50) ----
+// ---- HL: every check of the locks that bind a thing reads its thing's lock when it is a marked hinge, as the gate does ----
 if (runs("HL1", "HL2", "HL3", "HL4")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
   hl("ann", "create-world", { title: "hl" }); hl("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
   hl("ann", "create", { id: "gl", components: { transform: T([0.5, 0, 0]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
@@ -1468,7 +1468,7 @@ if (runs("HL1", "HL2", "HL3", "HL4")) { const hl = callAt("hl"); const E = (id) 
   hl("bob", "move", { to: [6, 0, 0.6] }); const rs = hl("bob", "use", { id: "btn", action: "press" });
   ok(rs.ok && JSON.stringify(E("fb").transform.pos) === "[3,0,0]" && JSON.stringify(E("gh").transform.pos) === "[0,0,2]" && JSON.stringify(rs.skipped ?? rs.notes ?? []).includes("gh"),
     "HL3 a reset that targets that hinge and a free box skips the hinge as locked and resets the box (not refused whole)", { rs: rs.refused ?? rs, fb: E("fb").transform.pos, gh: E("gh").transform.pos });
-  // a mark is an edit of the thing it names, so every lock that binds that thing binds the mark (bot r17 #47)
+  // a mark is an edit of the thing it names, so every lock that binds that thing binds the mark
   hl("ann", "create", { id: "tb", components: { transform: T([10, 0, 0]), mesh: { shape: "box", size: [1, 0.8, 1] }, lock: true } });
   hl("ann", "create", { id: "cp", components: { parent: { to: "tb" }, transform: T([0, 0.8, 0]), mesh: { shape: "box", size: [0.2, 0.2, 0.2] } } });
   hl("ann", "create", { id: "em", components: { transform: T([14, 1, 0]) } });
@@ -1476,7 +1476,7 @@ if (runs("HL1", "HL2", "HL3", "HL4")) { const hl = callAt("hl"); const E = (id) 
   ok(code(mk) === "locked" && mk.refused?.lock === "tb" && /hinge mark names cp, which is attached to tb/.test(mk.refused?.reason ?? "") && E("em").hinge === undefined,
     "HL4 a builder can't mark an empty as the hinge of a cup on an owner-locked table: the mark is an edit of the cup, which the table's lock binds", mk.refused ?? mk.ok); }
 
-// ---- PF: a reaction an older world wrote that sets its pivot is carried as it was by a fork and by an undo, as the pivot itself is (bot r17 #5) ----
+// ---- PF: a reaction an older world wrote that sets its pivot is carried as it was by a fork and by an undo, as the pivot itself is ----
 if (runs("PF1", "PF2")) { const pf = callAt("pf"); const E = (id) => openWorld(root, "pf").state().entities[id]?.c;
   pf("ann", "create-world", { title: "pf" });
   pf("ann", "create", { id: "od", model: "crate", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });

@@ -551,7 +551,7 @@ const cases: Case[] = [
       s.call("olive", "create", { id: "seat", model: "swing-seat", place: { hang: "fr", height: 0.45 } });
       s.call("olive", "create", { id: "seatp", model: "swing-seat", components: { transform: T0([X + 10, 0.5, 0]) } });
       s.call("olive", "place", { id: "seat", at: [X + 20, 5], dry: true }); s.call("olive", "place", { id: "seatp", at: [X + 20, 9], dry: true });   // warm
-      const n = Object.keys(s.w().state().entities).length, sst = s.w().state(), hp = sst.entities.seat.c.parent?.to, hinged = !!hp && sst.entities[hp]?.c.hinge?.of === "seat" && !sst.entities[hp].c.model;   // a marked hinge, not just any parent (bot review #55)
+      const n = Object.keys(s.w().state().entities).length, sst = s.w().state(), hp = sst.entities.seat.c.parent?.to, hinged = !!hp && sst.entities[hp]?.c.hinge?.of === "seat" && !sst.entities[hp].c.model;   // a marked hinge, not just any parent
       const a = counted(n, () => s.call("olive", "place", { id: "seat", at: [X + 20, 5], dry: true })), b = counted(n, () => s.call("olive", "place", { id: "seatp", at: [X + 20, 9], dry: true }));
       return { hinged, codes: [code(a.r), code(b.r)], reads: [a.reads, b.reads], copies: [a.copies, b.copies], where: a.where }; },
     good: (o) => o.hinged && o.codes[0] === "ok" && o.codes[1] === "ok" && o.reads[0] <= o.reads[1] && o.copies[0] <= o.copies[1] },

@@ -133,7 +133,7 @@ const MUTANTS: [string, string, string | [string, string, string?][], string, st
   ["the process's script duty", "authority/scriptrun.js", "if (dutyLeft(w.worldId) <= 0) return out(\"refused\", { code: \"busy\"", "if (false) return out(\"refused\", { code: \"busy\"", ["I2", "I4", "I7"]],
   ["world.use stays inside scope.ids", "authority/scriptrun.js", "for (const [i, u] of aimed.entries()) if (!cap.ids.includes(u.id)) return mark(", "for (const [i, u] of aimed.entries()) if (false) return mark(", ["W2", "W5"]],
   ["world.use's scope is checked where the use lands, after the climb", "authority/scriptrun.js", "const aimed = uses.map((u) => ({ ...u, id: answererOf(plan?.after ?? st, u.id, u.action) }));", "const aimed = uses;", ["W5"]],   // W6 is its control (the gate is in scope); it never went red here, at 012f6f35a either
-  ["…on the state the script's own writes leave (bot review #43)", "authority/scriptrun.js", "answererOf(plan?.after ?? st, u.id, u.action)", "answererOf(st, u.id, u.action)", ["W7", "W9"]],
+  ["…on the state the script's own writes leave", "authority/scriptrun.js", "answererOf(plan?.after ?? st, u.id, u.action)", "answererOf(st, u.id, u.action)", ["W7", "W9"]],
   ["…and again at each use, on the state the uses before it left", "authority/use.js", "if (ids && !ids.includes(to)) return {", "if (false) return {", ["W7b"]],
   ["world.use meets the target's who as the sponsor", "authority/use.js", "if (h?.who && !admits(ctx.st, ctx.asker ?? ctx.actor, h.who))", "if (h?.who && !admits(ctx.st, ctx.actor, h.who))", ["W3"]],
   ["the script act records its world.use calls", "authority/scriptrun.js", ", ...(uses.length ? { uses } : {}) } };", " } };", ["W1"]],
@@ -1136,7 +1136,7 @@ console.log(JSON.stringify({ platform: process.platform, available: SANDBOX.avai
       const r = useSteady(s, "vic", { id: "lever", action: "pull" });
       return { r: st(s, r), uses: (r.script?.uses ?? []).map((u: any) => `${u.id} ${u.status}${u.code ? " " + u.code : ""}`), open: comp(s, "gate", "openable")?.open ?? null, rx: Object.keys(comp(s, "panel", "reactions") ?? {}) }; },
     good: (o) => o.r === "ran" && JSON.stringify(o.uses) === '["panel ran","gate refused scope"]' && o.open === false && JSON.stringify(o.rx) === '["tap"]' },
-  // bot review #43: the scope is checked where the use lands after the script's own writes, so a script may give a part in
+  // the scope is checked where the use lands after the script's own writes, so a script may give a part in
   // its scope the action it then uses (main checked the named id; the climb on the state before the writes refused this whole)
   { id: "W9", what: "…so a script that gives the panel its own 'open' and then uses it runs: the use stays on the panel, inside its scope, and the gate stays shut", run(s) { cast(s);
       s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });

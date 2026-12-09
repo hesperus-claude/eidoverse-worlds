@@ -42,7 +42,7 @@ plugin({
     stubResolve(b, new RegExp(`^\\.\\.?/(${Object.keys(STUBS).join('|')})\\.js$`), (a) => (a.importer.endsWith('clickuse.js') ? { path: a.path.replace(/^\.\.?\//, '').slice(0, -3), namespace: 'cu-stub' } : undefined));
     const UP: Record<string, string> = { '../core.js': 'core', '../world.js': 'up/world', '../edit/myview.js': 'edit/myview', '../base.js': 'up/base', './actions.js': 'up/actions', '../xr/xrask.js': 'xr/xrask',
       '../net.js': 'up/net', '../thingphysics.js': 'thingphysics', './ui.js': 'ui/ui', './markup.js': 'up/markup', '../state.js': 'up/state' };
-    // the E prompt's names go through the real ui/plainwords.js (bot review #34: a stand-in nameOf never checked the label shown)
+    // the E prompt's names go through the real ui/plainwords.js
     stubResolve(b, /^\.\.?\/[\w/]+\.js$/, (a) => (/ui\/(useprompt|plainwords)\.js$/.test(a.importer.replace(/\\/g, '/')) && UP[a.path] ? { path: UP[a.path], namespace: 'cu-stub' } : undefined));
     b.onLoad({ filter: /.*/, namespace: 'cu-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
   },
@@ -103,7 +103,7 @@ cuG.acts = { hinge: [{ action: 'open', verb: 'open' }] };
 check('a click on a door leaf whose hinge opens picks the hinge', cu.thingAt(50, 50) === 'hinge', cu.thingAt(50, 50));
 cuG.uses = []; click(0); await new Promise((r) => setImmediate(r));
 check('a left-click on that leaf opens the door', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]', JSON.stringify(cuG.uses));
-// bot review #17: holding a crate, the same click still opens the door, as on main where the door owned its open; the crate is not put on the leaf
+// holding a crate, the same click still opens the door, as on main where the door owned its open; the crate is not put on the leaf
 tp.held.splice(0, Infinity, 'crate'); cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
 check('holding a crate, a left-click on a door leaf whose hinge opens opens the door and puts nothing down', JSON.stringify(cuG.uses) === '[["hinge","open","open"]]' && !tp.calls.some((c: any[]) => c[0] === 'put'), JSON.stringify([cuG.uses, tp.calls]));
 panels.menus.length = 0; click(2); const hm17 = panels.menus.at(-1)?.map((i: any) => i.k) ?? null;
@@ -170,10 +170,10 @@ check('control: with a plain empty where the socket is, the same click climbs fr
 seat.userData.socket = true;
 check('a click on a cup in a chair\'s seat socket picks nothing (it never climbs through the socket to the chair)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
 cuG.acts = { seat: [{ action: 'sit', verb: 'sit' }] };
-check('…nor to the seat socket itself when it offers a seat: a click on the actionless cup never sits you down (bot r17 #21)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
+check('…nor to the seat socket itself when it offers a seat: a click on the actionless cup never sits you down', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
 cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }], cup: [{ action: 'drink', verb: 'drink' }] };
 check('control: a cup with an action of its own is what the click picks', cu.thingAt(50, 50) === 'cup', cu.thingAt(50, 50));
-// …and a socket's own geometry, when the click lands on it first, passes nothing up to the chair either (bot review #39)
+// …and a socket's own geometry, when the click lands on it first, passes nothing up to the chair either
 seat.remove(cup); world.entities.delete('cup'); delete world.bags.cup;
 const pad = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5)); seat.add(pad); chair.updateMatrixWorld(true);
 cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }] };

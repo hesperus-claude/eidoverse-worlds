@@ -161,7 +161,7 @@ function unlockFix(e, id) {
 function handlerOf(e, action) { return e?.c.reactions?.[action] ?? (action === "open" && implicitOpens(e) ? IMPLICIT_OPEN : undefined); }
 function answererOf(st, id, action) {
   const answers = (k) => { const acts = actionsOf(st, k); return action != null ? acts.includes(action) : acts.length > 0; };
-  if (!st.entities[id] || isSocketC(st.entities[id].c) || offChain(st, id) || answers(id)) return id;   // a switched-off thing hands nothing up (#37)
+  if (!st.entities[id] || isSocketC(st.entities[id].c) || offChain(st, id) || answers(id)) return id;   // a switched-off thing hands nothing up
   for (const k of ancestors(st, id)) { const e = st.entities[k]; if (!e) continue; if (isSocketC(e.c)) break; if (answers(k)) return k; }
   return id;
 }
