@@ -259,7 +259,7 @@ const sq = stub.entities.get('spinner').quaternion; tickMotion(); const sy0 = sq
 await until('the spinner has turned since its first frame', () => { tickMotion(); return Math.abs(sq.y - sy0) > 0.02; }, { step: 10 });
 const l5 = stub.entities.get('leaf5'); l5.updateWorldMatrix(true, false); const e5 = C.colliders.get('leaf5').obj.position, w5 = l5.matrixWorld.elements;
 check('a leaf on a spinning empty: its collider stands where the leaf is drawn this frame', Math.hypot(e5.x - w5[12], e5.z - w5[14]) < 1e-6 && Math.hypot(w5[12] - 0.5, w5[14] - 60) > 1e-3, JSON.stringify([[e5.x, e5.z], [w5[12], w5[14]]]));
-// cold read r16 F1: a hinge carrying its leaf, mounted onto the spinner while it spins (its carried-things memo already made): the
+// a hinge carrying its leaf, mounted onto the spinner while it spins (its carried-things memo already made): the
 // leaf follows from then on (the mount drops the memo; the hinge itself has no collider, so no fit or removal would)
 await until('the second leaf rides its hinge', () => { settled(); return stub.entities.get('leaf6')?.userData?.mountedTo === 'hinge6' && has('leaf6'); });
 live('set', { id: 'hinge6', component: 'parent', value: { to: 'spinner' } });
@@ -277,7 +277,7 @@ const glbAt = step(40.5, -80), glbFront = step(40.5, -79.7);
 check('a GLB leaf (promoted) under a hinge has its own collider, and a walker stepping into it is pushed out', has('glbleaf') && moved(glbAt, 40.5, -80), JSON.stringify([has('glbleaf'), glbAt]));
 check('…and scaled [1, 2, 0.1] it blocks only as thick as it is drawn', !moved(glbFront, 40.5, -79.7), JSON.stringify(glbFront));
 
-// a thing in a socket rides an empty (the socket): it owns its collider, where it sits, not its host (cold read 12-07 #8)
+// a thing in a socket rides an empty (the socket): it owns its collider, where it sits, not its host
 await until('the docked thing rides its socket', () => { settled(); return stub.entities.get('docked')?.userData?.mountedTo === 'dockseat'; });
 const dockedAt = step(4, -100);
 check('a thing sitting in a socket has its own collider where it sits, beside its host, and a walker there is pushed out', has('docked') && moved(dockedAt, 4, -100), JSON.stringify([has('docked'), dockedAt]));

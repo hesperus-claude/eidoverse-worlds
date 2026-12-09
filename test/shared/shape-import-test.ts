@@ -55,7 +55,7 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
     pl > lift && t.out[pl + 1]?.cause === pl && t.out[pl].body?.hinge === "cup-hinge" && H?.motion?.type === "pendulum" && JSON.stringify(H.transform?.pos) === "[1,2,0]" && H.label === "hinge"
       && g.cup?.parent?.to === "cup-hinge" && JSON.stringify(g.cup.transform?.pos) === "[0,-2,0]" && g.cup.motion === undefined && g.cup.pivot === undefined && t.stats.hinged === 1, [pl, H, g.cup]); }
 
-// ---- a v1 pivot on a turned, scaled thing riding a turned post: the hinge keeps its swing exactly (the cold read's p2 probe), with
+// ---- a v1 pivot on a turned, scaled thing riding a turned post: the hinge keeps its swing exactly, with
 // its parent, its lock and the push that drives it; a dynamic body only loses its pivot; a swing in a socket hangs its hinge there
 { const { fold } = await import("../../shared/protocol/fold.js"); const { evalWholeMotion, qApply, qMul } = await import("../../shared/motioneval.js");
   const old = [genesis,

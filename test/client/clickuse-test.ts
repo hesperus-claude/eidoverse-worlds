@@ -112,7 +112,7 @@ check('…and its right-click menu offers to open the door and to put the crate 
 delete world.bags.hinge.hinge; cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
 check('holding a crate, a left-click on a leaf under an unmarked parent that opens puts the crate on the leaf, where it was clicked', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate' && Array.isArray(c[2]) && Math.abs(c[2][0]) < 0.6 && Math.abs(c[2][1] + 2) < 0.5), JSON.stringify([cuG.uses, tp.calls]));
 world.bags.hinge.hinge = { of: 'leaf' };
-// …and a leaf whose id is escaped ("Front Door"): the page reads it decoded, the hinge's mark holds the stored spelling (cold read r16 F4)
+// …and a leaf whose id is escaped ("Front Door"): the page reads it decoded, the hinge's mark holds the stored spelling
 { const { enc } = await import('../../shared/protocol/names.js');
   world.entities.delete('leaf'); leaf.userData.entityId = 'Front Door'; world.entities.set('Front Door', leaf);
   world.bags['Front Door'] = world.bags.leaf; delete world.bags.leaf; world.bags.hinge.hinge = { of: enc('Front Door') };
@@ -158,7 +158,7 @@ check('control: with an empty hand, the same click climbs to the room and uses i
 scene.remove(room); world.entities.delete('room'); world.entities.delete('table'); delete world.bags.room; delete world.bags.table;
 
 // a cup sitting in a chair's seat socket offers nothing itself: the click stops at the socket and never sits you in the
-// chair (the authority's use climbs the same way, use.js answererOf; cold read 12-07 #7)
+// chair (the authority's use climbs the same way, use.js answererOf)
 const chair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6)); chair.position.set(0, 0.25, -2.6); chair.userData.entityId = 'chair'; scene.add(chair);
 const seat = new THREE.Group(); seat.position.set(0, 0.3, 0.3); seat.userData.entityId = 'seat'; seat.userData.socket = true; chair.add(seat);
 const cup = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3)); cup.position.set(0, 0.2, 0); cup.userData.entityId = 'cup'; seat.add(cup); chair.updateMatrixWorld(true);

@@ -1083,7 +1083,7 @@ console.log(JSON.stringify({ platform: process.platform, available: SANDBOX.avai
         pa: comp(s, "pa", "t/n"), pb: comp(s, "pb", "t/n"), audit: A ? `${A.reran}/${A.acts} max ${A.maxDepth} ${A.flags.map((f: any) => f.check).join(",")}` : null, ninth: Object.values(s.w().presence.scripts ?? {}).flatMap((x: any) => x.console).find((l: any) => l.code === "depth")?.why ?? null }; },
     good: (o) => o.acts === 8 && o.uses === 8 && o.pa?.n === 4 && o.pb?.n === 4 && o.pa?.by === "script:pb" && o.pb?.by === "script:pa" && o.audit === "8/8 max 8 " && /depth 9 > 8/.test(o.ninth ?? "") },
   // a panel that answers nothing hangs under the gate that opens: a use the panel can't answer climbs to the gate (use.js answererOf),
-  // and the scope is checked on the gate, the thing the use reaches, not the panel the script named (cold read 12-07 #1)
+  // and the scope is checked on the gate, the thing the use reaches, not the panel the script named
   { id: "W5", what: "world.use of a part that can't answer (a panel under the gate) is checked where the use lands: a script scoped to [self, panel] is refused whole, naming the gate, and the gate stays shut", run(s) { cast(s);
       s.call("bob", "create", { id: "gate", model: "door", components: { openable: { open: false } }, place: { at: [0, 0] } });
       s.call("bob", "set", { id: "gate", component: "reactions", value: { open: { kind: "toggle", component: "openable", field: "open" } } });
