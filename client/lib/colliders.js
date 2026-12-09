@@ -211,7 +211,7 @@ export function fitCollider(id, obj, { collide, scale = 1, lib = null, localFram
   }
   colliders.set(id, entry);
   if (rigid) { rigidIds.add(id); carriedOf.clear(); }
-  if (!suspended.has(id)) bucketAdd(id, entry);
+  if (!outOfGrid(id, entry)) bucketAdd(id, entry);
 }
 
 const rigidIds = new Set();
@@ -239,7 +239,7 @@ function refreshUnder(id, refit = false) {
     if (!e?.src || (rid !== id && !carriesFrom(e.src, id))) continue;
     if (refit && rid !== id) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }   // a rescale above it bakes into its box
     rigidFrame(e.src, e.obj);
-    if (!suspended.has(rid)) { bucketRemove(rid, e); bucketAdd(rid, e); }
+    if (!outOfGrid(rid, e)) { bucketRemove(rid, e); bucketAdd(rid, e); }
   }
 }
 
@@ -385,12 +385,21 @@ export function removeCollider(id) {
  *  id's, not the entry's: a thing grabbed before its model is realized has no entry yet, and the fit that comes later
  *  (or a re-fit, or a tier swap) leaves it out of the grid until the release. */
 const suspended = new Set();
+// out of the walking grid: held or in flight itself, or carried by a thing that is
+function outOfGrid(id, e) {
+  if (suspended.has(id)) return true;
+  if (!e?.src || !suspended.size) return false;
+  for (let o = e.src.parent; o; o = o.parent) if (suspended.has(o.userData?.entityId)) return true;
+  return false;
+}
 export function suspendCollider(id, on) {
   const e = colliders.get(id);
-  if (on) { if (suspended.has(id)) return; suspended.add(id); if (e) { bucketRemove(id, e); e.cells = []; } return; }
-  if (!suspended.delete(id) || !e) return;
-  if (e.src) rigidFrame(e.src, e.obj);
-  bucketAdd(id, e);
+  if (on) { if (suspended.has(id)) return; suspended.add(id); if (e) { bucketRemove(id, e); e.cells = []; }
+    for (const rid of rigidIds) { const c = colliders.get(rid); if (rid !== id && c?.src && carriesFrom(c.src, id)) { bucketRemove(rid, c); c.cells = []; } }
+    return; }
+  if (!suspended.delete(id)) return;
+  if (e && !outOfGrid(id, e)) { if (e.src) rigidFrame(e.src, e.obj); bucketAdd(id, e); }
+  refreshUnder(id);   // what it carries comes back where it is now
 }
 export const isSuspended = (id) => suspended.has(id);
 /** Call after moving an entity so its bucket registration follows it. */

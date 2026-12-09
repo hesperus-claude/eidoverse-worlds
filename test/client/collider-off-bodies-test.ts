@@ -335,5 +335,9 @@ const near11 = step(-59.2, 40);
 live('set', { id: 'hinge11', component: 'transform', value: { pos: [-60, 0, 40], q: [0, 0, 0, 1], scale: [2, 2, 2] } }); settled();
 const far11 = step(-58.2, 40);
 check('a hinge scaled to twice its size: a walker stepping into the outer half of its leaf, drawn two metres wide now, is pushed out', moved(near11, -59.2, 40) && moved(far11, -58.2, 40), JSON.stringify([near11, far11]));
+// a thing held or in flight is out of the walking grid, and so is what it carries (a thing in its socket) until it is back (bot r17 #8)
+C.suspendCollider('dock', true); const held8 = step(4, -100);
+C.suspendCollider('dock', false); const back8 = step(4, -100);
+check('the host of a socket held in a hand: the thing in its socket blocks nobody while it is held, and blocks again once it is put back', !moved(held8, 4, -100) && moved(back8, 4, -100) && has('docked'), JSON.stringify([held8, back8]));
 rmSync(SCRATCH, { recursive: true, force: true });
 done();
