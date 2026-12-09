@@ -456,7 +456,9 @@ them that can. A door leaf without its own `open` action therefore opens its
 hinge. The search never goes past a socket. A cup sitting in a chair's seat is
 not the chair. A push swings the seat's hinge. If the seat has a motion of
 its own, the push goes to the seat instead: a pendulum swings about its own
-origin, and any other motion refuses the push. The seat's lock
+origin, and any other motion refuses the push. That is a push the seat answers;
+a push reaction on the hinge alone is the hinge's, found by the same search as
+any action, and it swings the hinge. The seat's lock
 guards its hinge too. Motion is a **function of time**: every
 client evaluates the closed form at its own `now`, so one entry buys
 minutes of movement with zero traffic.

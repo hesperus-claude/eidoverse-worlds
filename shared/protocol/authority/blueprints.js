@@ -83,15 +83,16 @@ function buildUpdate(ctx, a, w) {
   const inIds = (c) => { const o = rebindAll(withoutPivots(clone(c)).c, (x) => idOf(x) ?? null); if (o.parent) o.parent = { ...o.parent, to: idOf(o.parent.to) }; return o; };
   const B = Object.fromEntries(base.parts.map((p) => [p.key, inIds(p.components)])), T = Object.fromEntries(theirs.parts.map((p) => [p.key, inIds(p.components)]));
   const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-  const ops = [], made = [], conflicts = [], kept = [], orphaned = [], pivotsDropped = [];
+  const ops = [], made = [], conflicts = [], kept = [], orphaned = [], pivotsDropped = [], madeDropped = [];
+  const theirsDrop = new Map(theirs.parts.map((p) => [p.key, withoutPivots(p.components ?? {}).dropped]));   // what the newer blueprint itself held
   const unstamp = (k, v) => (k === "physics" && v && typeof v === "object" && !Array.isArray(v) ? (({ shape, ...rest }) => rest)(v) : v);
   const onlyStamp = (k, v) => k === "physics" && eq(Object.keys(unstamp(k, v) ?? {}), ["kind"]) && (v.kind === "static" || v.kind === "kinematic");
   const skipComp = new Set(["copy-of", "parent"]);
   const unmerged = new Set(["copy-of"]);
   for (const key of new Set([...Object.keys(B), ...Object.keys(T)])) {
     const id = idOf(key), mineE0 = ctx.st.entities[id], mineW = mineE0 && withoutPivots(mineE0.c), mineE = mineE0 && { ...mineE0, c: mineW.c };   // the copy's own old pivot is read as gone, as theirs and the base are
-    if (mineW?.dropped.includes("motion.pivot")) pivotsDropped.push(id);
-    if (!B[key]) { const c = clone(T[key]); c["copy-of"] = { from: a.to, key };
+    if (mineW?.dropped.includes("motion.pivot") || theirsDrop.get(key)?.includes("motion.pivot")) pivotsDropped.push(id);
+    if (!B[key]) { const c = clone(T[key]); c["copy-of"] = { from: a.to, key }; if (theirsDrop.get(key)?.length) madeDropped.push(id);
       made.push(...createOps(id, c)); continue; }
     if (!T[key]) { if (mineE && Object.keys(B[key]).every((k) => skipComp.has(k) || eq(unstamp(k, B[key][k]), unstamp(k, mineE.c[k]))) && Object.keys(mineE.c).every((k) => skipComp.has(k) || Object.hasOwn(B[key], k) || onlyStamp(k, mineE.c[k]))) ops.push(delOp(id)); else if (mineE) orphaned.push(id); continue; }
     if (!mineE) { kept.push({ id, why: "you deleted it in this copy" }); continue; }
@@ -128,7 +129,7 @@ function buildUpdate(ctx, a, w) {
   ops.unshift(...made);
   if (orphaned.length) ctx.notes.push({ orphaned, why: "gone upstream but you changed them here: kept, still yours" });
   if (kept.length) ctx.notes.push({ keptYours: kept });
-  const rewrote = pivotsDropped.filter((id) => ops.some((o) => o.id === id && o.comp === "motion" && o.op === "set"));   // a field the update rewrote; one it never touches stays as it was
+  const rewrote = [...new Set([...madeDropped, ...pivotsDropped.filter((id) => ops.some((o) => o.id === id && o.comp === "motion" && o.op === "set"))])];   // a part it made, or a field it rewrote; one it never touches stays as it was
   if (rewrote.length) ctx.notes.push({ pivotsDropped: rewrote, why: "The copy leaves out a pivot from an older world. Nothing reads that pivot, so the copy turns about its own origin." });
   for (const o of ops) ctx.refs.add(o.id);
   return ops;

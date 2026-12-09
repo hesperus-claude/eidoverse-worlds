@@ -954,7 +954,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR26b", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR9u", "BR9v", "BR9w", "BR9x", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR26b", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR3b", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR9u", "BR9v", "BR9w", "BR9x", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -972,6 +972,14 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   b("ann", "set", { id: "od", component: "label", value: "door" }); const pub2 = b("ann", "publish", { from: "od", name: "old door 2" }), hash2 = JSON.stringify(pub2).match(/sha256:[0-9a-f]{64}/)?.[0];
   const up = c0 && hash2 ? b("ann", "update", { copy: c0, to: hash2 }) : null;
   ok(up?.ok && E(c0).label === "door" && E(c0).pivot === undefined, "BR3 an update of a copy made before the pivot, to a newer record that holds it, goes through and writes no pivot", up?.refused ?? up?.ok);
+  // a newer blueprint that brings a part with an old pivot: the copy's new part comes without it, and the reply says so (bot r17 #38)
+  b("ann", "create", { id: "nd", model: "crate", components: { transform: T([-20, 0, 0]) } });
+  const hA = JSON.stringify(b("ann", "publish", { from: "nd", name: "nd a" })).match(/sha256:[0-9a-f]{64}/)?.[0];
+  b("ann", "create", { from: hA, at: { pos: [-24, 0, 0] } }); const cN = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === hA);
+  b("ann", "create", { id: "ndk", model: "crate", components: { parent: { to: "nd" }, transform: T([0, 1, 0]) } }); plant("ndk", "pivot", { pos: [0, 0.5, 0] });
+  const hB = JSON.stringify(b("ann", "publish", { from: "nd", name: "nd b" })).match(/sha256:[0-9a-f]{64}/)?.[0];
+  const up3 = cN && hB ? b("ann", "update", { copy: cN, to: hB }) : null, nk = Object.keys(S().entities).find((k) => E(k)?.parent?.to === cN && E(k)["copy-of"]);
+  ok(up3?.ok && nk && E(nk).pivot === undefined && (up3.notes ?? []).some((n) => n.pivotsDropped?.includes(nk)), "BR3b an update to a newer blueprint that brings a part with an old pivot makes the part without it, and says so", up3?.refused ?? up3?.notes);
   const del = b("ann", "delete", { id: "od" }), un = b("ann", "undo", {});
   ok(del.ok && un.ok && JSON.stringify(E("od")?.pivot) === '{"pos":[-0.3,0,0]}', "BR4 undoing the delete of a thing with an old pivot puts it back as it was, pivot and all (undo restores history)", { del: del.refused ?? del.ok, un: un.refused ?? un.ok });
   const sp = b("ann", "set", { id: "od", component: "pivot", value: { pos: [0.1, 0, 0] } });
