@@ -13,7 +13,7 @@ const HIP = 0.95;
 const NON_SOLID = Object.freeze({ nonSolid: true });
 const _gP = new THREE.Vector3(), _gQ = new THREE.Quaternion(), _gS = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 function frameInv(obj, rigid, out = new THREE.Matrix4()) {
-  obj.updateMatrixWorld(true);
+  if (rigid) obj.updateWorldMatrix(true, true); else obj.updateMatrixWorld(true);   // a box in world scale reads its ancestors' pending transforms too
   if (!rigid) return out.copy(obj.matrixWorld).invert();
   obj.matrixWorld.decompose(_gP, _gQ, _gS);
   return out.compose(_gP, _gQ, ONE).invert();
@@ -233,10 +233,11 @@ export function followCarried(id) {
   if (!ids) { ids = []; for (const cid of rigidIds) { const e = colliders.get(cid); if (e?.src && (cid === id || carriesFrom(e.src, id))) ids.push(cid); } carriedOf.set(id, ids); }
   for (const cid of ids) { const e = colliders.get(cid); if (e?.src && (cid === id || carriesFrom(e.src, id))) rigidFrame(e.src, e.obj); }
 }
-function refreshUnder(id) {
+function refreshUnder(id, refit = false) {
   for (const rid of rigidIds) {
     const e = colliders.get(rid);
     if (!e?.src || (rid !== id && !carriesFrom(e.src, id))) continue;
+    if (refit && rid !== id) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }   // a rescale above it bakes into its box
     rigidFrame(e.src, e.obj);
     if (!suspended.has(rid)) { bucketRemove(rid, e); bucketAdd(rid, e); }
   }
@@ -359,7 +360,7 @@ export const structureBoxIds = (ownerId) => structureIds.get(ownerId) ?? [];
 export function refitCollider(id) {
   const e = colliders.get(id);
   if (e?.src) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }
-  refreshUnder(id);
+  refreshUnder(id, true);
   if (!e || e.src) return;
   bucketRemove(id, e);
   decide(e, e.obj.scale?.x || 1);

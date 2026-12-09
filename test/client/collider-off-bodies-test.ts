@@ -327,5 +327,13 @@ const lq = stub.entities.get('ps2').parent.quaternion; tickMotion(); const ly0 =
 await until('the lid has turned since its first frame', () => { tickMotion(); return Math.abs(lq.y - ly0) > 0.02; }, { step: 10 });
 const [d2, m2] = drawnVsCollider('po2');
 check('a thing in a socket on a lid spun by a part motion: its collider stands where it is drawn this frame', d2 < 1e-6 && m2 > 1e-3, JSON.stringify([d2, m2]));
+// a hinge scaled up refits what it carries at the new size, even before a render has updated the hinge's own matrix (bot r17 #4, #12)
+W.seed({ hinge11: { pos: [-60, 0, 40] }, leaf11: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 0.1] }, parent: { to: 'hinge11', offset: [0.5, 0, 0] } } });
+S.applyView(structuredClone(W.view()));
+await until('the leaf rides its hinge', () => { settled(); return stub.entities.get('leaf11')?.userData?.mountedTo === 'hinge11' && has('leaf11'); });
+const near11 = step(-59.2, 40);
+live('set', { id: 'hinge11', component: 'transform', value: { pos: [-60, 0, 40], q: [0, 0, 0, 1], scale: [2, 2, 2] } }); settled();
+const far11 = step(-58.2, 40);
+check('a hinge scaled to twice its size: a walker stepping into the outer half of its leaf, drawn two metres wide now, is pushed out', moved(near11, -59.2, 40) && moved(far11, -58.2, 40), JSON.stringify([near11, far11]));
 rmSync(SCRATCH, { recursive: true, force: true });
 done();
