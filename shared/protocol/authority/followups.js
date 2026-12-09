@@ -10,7 +10,6 @@ import { Refusal, said } from "./refuse.js";
 import { geomOf, boxOfM, geomE, meshShape } from "./catalogue.js";
 import { delOp, followUp, cascadeOf, isE, lockedC, opsQuiet, qr3, scratch, setOp } from "./storage.js";
 import { tileSaid } from "../../terrainshape.js";
-import { hingeGuard } from "../../hinge.js";
 import { aabb, ancestors, descendants, localFrom, qYaw, satCost, satDepth, worldT } from "./math.js";
 import { familyOf, groundOf, groundReady, near, spatial, spend, supportBelow, supportUnder } from "./spatial.js";
 import { backward, entryBy } from "./rights.js";
@@ -24,7 +23,7 @@ function planResettle(w, asker, ops, before, after0) { let after = after0; const
   const hosts = new Set(ops.filter((o) => (o.op === "set" || o.op === "delete") && before.entities[o.id] && after.entities[o.id] && (o.comp === "mesh" || o.comp === "model" || o.comp === "transform") && geomKey(before, o.id) !== geomKey(after, o.id)).map((o) => o.id));
   if (!hosts.size) return null;
   const occupants = Object.keys(after.entities).filter((k) => { const c = after.entities[k].c;
-    return hosts.has(c.parent?.to) && c.physics?.kind === "dynamic" && !lockedC(c) && !hingeGuard((x) => after.entities[x]?.c, k, lockedC) && !w.presence.holds[k] && !w.presence.holds[c.parent.to] && !after.entities[k].c.disabled && aabb(after, k); });
+    return hosts.has(c.parent?.to) && c.physics?.kind === "dynamic" && !lockedC(c) && !w.presence.holds[k] && !w.presence.holds[c.parent.to] && !after.entities[k].c.disabled && aabb(after, k); });
   if (!occupants.length) return null;
   const spec = after.entities["@world"]?.c["physics-engine"];
   if (!groundReady(after)) return { actor, asker, hosts, occupants: [], admitted: null, launches: [], note: { kept: occupants, why: "they were resting on a thing whose shape changed, but this world's ground is still loading: they are left as they are on it (a rescaled host carries them with it) rather than fall onto a guessed height. Nothing sets them down once it has loaded: a later change to the host's shape does, or moving them" } };
