@@ -44,7 +44,7 @@ const sayOf = (st, c) => { const lines = saysOf(c, { nameOf: (x) => (st.entities
 
 
 // a pivot an older world stored (the component is gone, 12-07): nothing reads it, so the thing turns about its own origin
-// until it is hinged where its pivot was (R 12-07 13:11: no lift for this protocol's worlds; lint names the fix)
+// until it is hinged where its pivot was (no lift for this protocol's worlds; lint names the fix)
 // a hinge mark that no longer holds (its thing left, something else came, it got a model) is inert: nothing reads it,
 // nothing refuses it (a fork or an undo may pass through one), and lint names it
 const staleHinges = (st, ids) => ids.flatMap((id) => { const c = st.entities[id]?.c; if (!c || c.hinge === undefined) return [];
@@ -53,10 +53,13 @@ const staleHinges = (st, ids) => ids.flatMap((id) => { const c = st.entities[id]
   const mendable = typeof of === "string" && of !== id && !!st.entities[of] && !ancestors(st, id).includes(of) && !HINGE_NOT_EMPTY.some((x) => c[x] != null);   // an empty can hold its thing alone again; a model can't become an empty
   return [{ id, kind: "stale-hinge", why: `${why} So place, push and the pivot tool all ignore the mark.${guarded ? ` ${of} still hangs under ${id} and is locked, so its lock still guards ${id}.` : ""}`,
     fix: mendable ? `To make ${id} a hinge again, put ${of} back under it alone. Or remove the mark: delete {id: '${id}', component: 'hinge'}.` : `This mark can't be made to hold, so remove it: delete {id: '${id}', component: 'hinge'}.` }]; });
-// (a whole motion's pivot field, which an older world could store too, is the same stale record: bot review #44)
+// (a whole motion's pivot field, which an older world could store too, is the same stale record)
 const stalePivots = (st, ids) => ids.filter((id) => { const c = st.entities[id]?.c, p = c?.pivot, m = c?.motion; return (p && typeof p === "object" && !Array.isArray(p)) || (m && typeof m === "object" && typeof m.part !== "string" && "pivot" in m); })
   .map((id) => ({ id, kind: "stale-pivot", pivot: st.entities[id].c.pivot ?? st.entities[id].c.motion?.pivot, why: `${id} has a pivot left from an older world. The pivot component is gone and nothing reads it, so ${id} turns and swings about its own origin.`,
-    fix: `To turn ${id} about its old pivot point, put a hinge there. In the editor, the pivot tool (P) does this, and the hinge buttons do it at a door's left or right edge. Without the editor, create an empty at that point marked hinge {of: '${id}'}, and put ${id} under it where it stands. A hang removes the old pivot too, but only when it finds a beam above, and its hinge sits at the beam: place {id: '${id}', hang: <frame>}.` }));
+    fix: atOrigin(st.entities[id].c) ? `${id}'s pivot is at its own origin, where it turns now, so only the old record is left to remove: ${st.entities[id].c.pivot ? `delete {id: '${id}', component: 'pivot'}` : "set its motion again without its pivot field"}.`
+      : `To turn ${id} about its old pivot point, put a hinge there. In the editor, the pivot tool (P) does this, and the hinge buttons do it at a door's left or right edge. Without the editor, create an empty at that point marked hinge {of: '${id}'}, put ${id} under it where it stands, move what turns ${id} onto the empty (a spin or pendulum motion, an openable that turns, and the reactions that drive them), and remove the old record: delete {id: '${id}', component: 'pivot'} (a motion set again without its pivot field drops that one). A hang does all of this, but only when it finds a beam above, and its hinge sits at the beam: place {id: '${id}', hang: <frame>}.` }));
+// a stale pivot at the thing's own origin changes nothing about how it turns (the pivot tool leaves it be there)
+const atOrigin = (c) => { const p = c.pivot ? c.pivot.pos : c.motion?.pivot; return Array.isArray(p) && p.length === 3 && p.every((v) => v === 0); };
 
 const READ_VERBS = {
   help(w, actor, a) {

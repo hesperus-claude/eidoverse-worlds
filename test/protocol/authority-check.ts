@@ -822,7 +822,7 @@ if (runs("S3a", "S3b", "S3c", "S3d", "S3e", "S3f", "S3g", "S3h")) { const { view
 
 // ---- PV: no pivot component: a thing turns and scales about its own origin; to turn it about another point it goes under a
 // parent there (Godot, Resonite). The inspector's hinge buttons and the pivot tool build that parent (shared/hierarchy.js hingeOps) ----
-if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9", "PV9b", "PV10", "PV11", "PV12", "PV13", "PV14", "PV15", "PV16", "PV17", "PV18", "PV18b")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
+if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9", "PV9b", "PV10", "PV11", "PV12", "PV13", "PV14", "PV14b", "PV14c", "PV15", "PV16", "PV17", "PV18", "PV18b")) { const { editOps, inspectSchema, addOps } = await import("../../shared/editschema.js");
   const pw = callAt("pivots");
   pw("ann", "create-world", { title: "pivots" });
   pw("ann", "create", { id: "gate", model: "crate", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
@@ -936,8 +936,21 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
   { const w = openWorld(root, "pivots"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "olddoor", comp: "pivot", value: { pos: [-0.5, 0, 0] } } }, CHANGE); }
   const lt = pw("ann", "lint", { id: "olddoor" }), sp = lt.warnings?.find((x) => x.kind === "stale-pivot");
   ok(openWorld(root, "pivots").state().entities.olddoor.c.pivot && sp?.id === "olddoor" && sp.why === "olddoor has a pivot left from an older world. The pivot component is gone and nothing reads it, so olddoor turns and swings about its own origin."
-    && sp.fix === "To turn olddoor about its old pivot point, put a hinge there. In the editor, the pivot tool (P) does this, and the hinge buttons do it at a door's left or right edge. Without the editor, create an empty at that point marked hinge {of: 'olddoor'}, and put olddoor under it where it stands. A hang removes the old pivot too, but only when it finds a beam above, and its hinge sits at the beam: place {id: 'olddoor', hang: <frame>}." && !pw("ann", "lint", { id: "gate" }).warnings?.some((x) => x.kind === "stale-pivot"),
-    "PV14 lint names a pivot an older world stored (nothing reads it: the thing turns about its own origin) and the fix as it is: the pivot tool, the hinge buttons for a door's edge, or a hang, which removes the pivot only when it finds a beam above", lt); }
+    && sp.fix === "To turn olddoor about its old pivot point, put a hinge there. In the editor, the pivot tool (P) does this, and the hinge buttons do it at a door's left or right edge. Without the editor, create an empty at that point marked hinge {of: 'olddoor'}, put olddoor under it where it stands, move what turns olddoor onto the empty (a spin or pendulum motion, an openable that turns, and the reactions that drive them), and remove the old record: delete {id: 'olddoor', component: 'pivot'} (a motion set again without its pivot field drops that one). A hang does all of this, but only when it finds a beam above, and its hinge sits at the beam: place {id: 'olddoor', hang: <frame>}." && !pw("ann", "lint", { id: "gate" }).warnings?.some((x) => x.kind === "stale-pivot"),
+    "PV14 lint names a pivot an older world stored (nothing reads it: the thing turns about its own origin) and the whole fix: the pivot tool, the hinge buttons for a door's edge, by hand (the empty, the thing under it, what turns it moved up, the record removed), or a hang, which does it only when it finds a beam above", lt);
+  // following the fix by hand: lint is quiet, and using the door opens it about the old pivot (bot r17 #7)
+  const fx = pw("ann", "batch", { requests: [{ verb: "create", args: { id: "odh", components: { transform: { pos: [29.5, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, hinge: { of: "olddoor" }, openable: { open: false } } } },
+    { verb: "set", args: { id: "olddoor", component: "parent", value: { to: "odh" } } }, { verb: "set", args: { id: "olddoor", component: "transform", value: { pos: [0.5, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } },
+    { verb: "delete", args: { id: "olddoor", component: "openable" } }, { verb: "delete", args: { id: "olddoor", component: "pivot" } }] });
+  pw("ann", "move", { to: [30, 0, 1] }); const uo = pw("ann", "use", { id: "olddoor" });
+  ok(fx.ok && !pw("ann", "lint", { id: "olddoor" }).warnings?.some((x) => x.kind === "stale-pivot") && uo.ok && openWorld(root, "pivots").state().entities.odh?.c.openable?.open === true,
+    "PV14b following that fix by hand leaves lint quiet, and using the door opens it on its hinge", { fx: fx.refused ?? fx.ok, uo: uo.refused ?? uo.ok });
+  // a pivot at the thing's own origin changes nothing: the fix is to remove the record (the pivot tool leaves it be there) (bot r17 #31)
+  pw("ann", "create", { id: "zp", components: { mesh: { shape: "box", size: [1, 2, 0.1] }, transform: { pos: [34, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] }, openable: { open: false } } });
+  { const w = openWorld(root, "pivots"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "zp", comp: "pivot", value: { pos: [0, 0, 0] } } }, CHANGE); }
+  const zl = pw("ann", "lint", { id: "zp" }).warnings?.find((x) => x.kind === "stale-pivot"), zd = pw("ann", "delete", { id: "zp", component: "pivot" });
+  ok(zl?.fix === "zp's pivot is at its own origin, where it turns now, so only the old record is left to remove: delete {id: 'zp', component: 'pivot'}." && zd.ok && !pw("ann", "lint", { id: "zp" }).warnings?.some((x) => x.kind === "stale-pivot"),
+    "PV14c a pivot at the thing's own origin: lint's fix is to delete the record, and once deleted lint is quiet", { zl, zd: zd.refused ?? zd.ok }); }
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
