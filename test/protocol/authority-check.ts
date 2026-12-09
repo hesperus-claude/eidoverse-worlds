@@ -1445,6 +1445,18 @@ if (runs("HL1", "HL2", "HL3")) { const hl = callAt("hl"); const E = (id) => open
   ok(rs.ok && JSON.stringify(E("fb").transform.pos) === "[3,0,0]" && JSON.stringify(E("gh").transform.pos) === "[0,0,2]" && JSON.stringify(rs.skipped ?? rs.notes ?? []).includes("gh"),
     "HL3 a reset that targets that hinge and a free box skips the hinge as locked and resets the box (not refused whole)", { rs: rs.refused ?? rs, fb: E("fb").transform.pos, gh: E("gh").transform.pos }); }
 
+// ---- PF: a reaction an older world wrote that sets its pivot is carried as it was by a fork and by an undo, as the pivot itself is (bot r17 #5) ----
+if (runs("PF1", "PF2")) { const pf = callAt("pf"); const E = (id) => openWorld(root, "pf").state().entities[id]?.c;
+  pf("ann", "create-world", { title: "pf" });
+  pf("ann", "create", { id: "od", model: "crate", components: { transform: { pos: [0, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } });
+  { const w = openWorld(root, "pf"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id: "od", comp: "reactions", value: { tilt: { kind: "set", component: "pivot", value: { pos: [0, 1, 0] } } } } }, CHANGE); }
+  const { model, ...comps } = E("od");
+  callAt("pf2")("ann", "create-world", { title: "pf2" }); const fk = AUTH.forkCopy(openWorld(root, "pf2"), "ann", { requests: [{ verb: "create", args: { id: "od", model, components: comps } }], throughLock: true });
+  ok(fk.ok && openWorld(root, "pf2").state().entities.od?.c.reactions?.tilt?.component === "pivot", "PF1 a fork copies a thing whose reaction (an older world's) sets its pivot, as it was", fk.refused ?? fk.ok);
+  const dl = pf("ann", "delete", { id: "od", component: "reactions" }), un = pf("ann", "undo", {});
+  const nw = pf("ann", "set", { id: "od", component: "reactions", value: { tilt: { kind: "set", component: "pivot", value: { pos: [0, 1, 0] } } } });
+  ok(dl.ok && un.ok && E("od").reactions?.tilt?.component === "pivot" && code(nw) !== undefined, "PF2 an undo puts that reaction back as it was; a new reaction that sets a pivot is still refused", { dl: dl.refused ?? dl.ok, un: un.refused ?? un.ok, nw: nw.refused ?? nw.ok }); }
+
 // ---- SW: a push (old-vs-new review 10-06 #5) — the impulse kind, reserved at the shape audit (10-16) and open again since
 // Mica 10-31 (decision row 19): a builder writes it, use swings the seat, and the v1 mapping a translated world carries ----
 if (runs("SW1", "SW1b", "SW1c", "SW4", "SW5", "SW6", "SW7", "SW8", "UC1")) { const sw = callAt("swingpush");
