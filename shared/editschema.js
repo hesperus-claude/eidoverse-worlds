@@ -32,10 +32,9 @@ export function motionChannels(m) {
   const all = new Set(['x', 'y', 'z']), none = () => new Set();
   const letter = (axis, dflt) => { const v = typeof axis === 'string' ? AXES[axis.toLowerCase()] : Array.isArray(axis) ? axis : AXES[dflt];
     if (!v) return all; const nz = [0, 1, 2].filter((i) => Math.abs(v[i]) > 1e-9); return nz.length === 1 ? new Set(['xyz'[nz[0]]]) : all; };
-  const pivoted = Array.isArray(m?.pivot) && m.pivot.some((n) => Math.abs(n) > 1e-9);
   switch (m?.type) {
-    case 'spin': return { t: pivoted ? all : none(), r: letter(m.axis, 'y') };
-    case 'pendulum': return { t: pivoted ? all : none(), r: letter(m.axis, 'x') };
+    case 'spin': return { t: none(), r: letter(m.axis, 'y') };   // a whole thing turns about its own origin (an old pivot field is read by nothing)
+    case 'pendulum': return { t: none(), r: letter(m.axis, 'x') };
     case 'oscillate': return { t: letter(m.axis, 'y'), r: none() };
     case 'orbit': return { t: new Set(['x', 'z']), r: m.face === false ? none() : new Set(['y']) };
     case 'path': return { t: all, r: m.rot === false ? none() : new Set(['y']) };
