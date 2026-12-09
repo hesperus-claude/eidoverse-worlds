@@ -10,7 +10,7 @@ import { unitTransform } from "../componentspec.js";
 import { UP, CTX } from "./ctx.js";
 import * as C from "../consent.js";
 import { Refusal, refuse, said } from "./refuse.js";
-import { delOp, lockedC, scratch, setOp } from "./storage.js";
+import { delOp, scratch, setOp } from "./storage.js";
 import { aabb, ancestors, bindingLocks, descendants, localFrom, qYaw, worldT } from "./math.js";
 import { familyOf, groundOf, groundReady, hitsIx, near, spatial, supportBelow, supportUnder } from "./spatial.js";
 import { admits, lastSetterOf, lockStrength, may, roleOf } from "./rights.js";
@@ -124,11 +124,11 @@ const EMBODIED_VERBS = {
       return b && !st.entities[k].c.parent && supportUnder(st, b, familyOf(st, k)).id === a.id; });
     const physW = !!st.entities["@world"]?.c["physics-engine"];
     if (physW && !live) for (const k of over) { const c = st.entities[k]?.c;
-      if (!c || fam.has(k) || dependents.includes(k) || !c.parent || c.physics?.kind !== "dynamic" || w.presence.holds[k] || [k, ...ancestors(st, k)].some((x) => lockedC(st.entities[x]?.c))) continue;
+      if (!c || fam.has(k) || dependents.includes(k) || !c.parent || c.physics?.kind !== "dynamic" || w.presence.holds[k] || bindingLocks(st, k).length) continue;
       if ((spatial(st).rec.get(a.id)?.surfs ?? []).some((s) => hitsIx(st, { min: [s.min[0], s.y - 0.01, s.min[1]], max: [s.max[0], s.y + 0.03, s.max[1]] }, k, 0))) dependents.push(k); }
     if (physW && !live && !g.carries) for (const k of descendants(st, a.id)) if (st.entities[k]?.c.physics?.kind === "dynamic" && !dependents.includes(k)) dependents.push(k);
     for (const k of dependents) { const gk = grabOf(st.entities[k].c);
-      const lockK = [k, ...ancestors(st, k)].find((x) => lockedC(st.entities[x]?.c)); if (lockK) refuse("locked", `${k} rests on ${a.id}, and ${lockK === k ? "it" : lockK} is locked, so picking ${a.id} up would move it`, `take ${k} off first, or unlock ${lockK} (delete {id: '${lockK}', component: 'lock'})`, { lock: lockK });
+      const lockK = bindingLocks(st, k)[0]; if (lockK) refuse("locked", `${k} rests on ${a.id}, and ${lockK === k ? "it" : lockK} is locked, so picking ${a.id} up would move it`, `take ${k} off first, or unlock ${lockK} (delete {id: '${lockK}', component: 'lock'})`, { lock: lockK });
       if (!may(st, actor, "editOthers") && !(gk && gk.enabled && admits(st, actor, gk.who))) refuse("rights", `${k} rests on ${a.id}, and you can't move ${k}`, "picking it up would move what's on it; ask someone who can to take it off first"); }
     const spec = st.entities["@world"]?.c["physics-engine"];
     let plan = null;

@@ -8,8 +8,8 @@ import { r3 } from "../round.js";
 import { CTX, UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
 import { modelOf, boxOfM, geomE } from "./catalogue.js";
-import { CHANGE, clone, createOps, delOp, followUp, lockedC, nonce16, qr3, scratch, setOp, versionSeq } from "./storage.js";
-import { NONE, aabb, ancestors, descendants, hits, localFrom, obbs, qYaw, qinv, qmul, qrot, inRect, surfacesOf, worldT, yawQ } from "./math.js";
+import { CHANGE, clone, createOps, delOp, followUp, nonce16, qr3, scratch, setOp, versionSeq } from "./storage.js";
+import { NONE, aabb, ancestors, bindingLocks, descendants, hits, localFrom, obbs, qYaw, qinv, qmul, qrot, inRect, surfacesOf, worldT, yawQ } from "./math.js";
 import { kidsMap, familyOf, groundReady, hitsIx, near, spatial, spend, supportBelow } from "./spatial.js";
 import { isSocketC } from "./sockets.js";
 import { madeBy, roleOf } from "./rights.js";
@@ -285,7 +285,7 @@ function buildDelete(ctx, a) {
   if (spec) { const wake = [];
     const tops = [...gone].flatMap((g) => ixb.rec.get(g)?.surfs ?? []);
     for (const k of over) { const c = after.entities[k]?.c;
-      if (!c || gone.has(k) || !c.parent || c.physics?.kind !== "dynamic" || ctx.w?.presence.holds?.[k] || sf?.launched?.[k] || [k, ...ancestors(after, k)].some((x) => lockedC(after.entities[x]?.c))) continue;
+      if (!c || gone.has(k) || !c.parent || c.physics?.kind !== "dynamic" || ctx.w?.presence.holds?.[k] || sf?.launched?.[k] || bindingLocks(after, k).length) continue;
       if (tops.some((s) => hitsIx(ctx.st, { min: [s.min[0], s.y - 0.01, s.min[1]], max: [s.max[0], s.y + 0.03, s.max[1]] }, k, 0))) wake.push(k); }
     if (wake.length && !carried(spec)) refuseForeign(spec, `deleting that would set ${wake.join(", ")} falling (they rest on it as well as on what they hang from)`);
     if (wake.length && !groundReady(ctx.st)) ctx.notes.push({ kept: wake, why: "they were resting on what you deleted too, but this world's ground is still loading: they are left as they are rather than fall onto a guessed height" });

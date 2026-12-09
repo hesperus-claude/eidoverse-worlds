@@ -9,8 +9,8 @@ import { r3, noNeg0 } from "../round.js";
 import { shapeError, isBoxShape } from "../shapes.js";
 import { UP } from "./ctx.js";
 import { Refusal, refuse, said } from "./refuse.js";
-import { VOLATILE, readback, delOp, holdsCustody, isE, lockedC, opsQuiet, scratch, setOp } from "./storage.js";
-import { aabb, ancestors, descendants, obbs, qYaw, worldT } from "./math.js";
+import { VOLATILE, readback, delOp, holdsCustody, isE, opsQuiet, scratch, setOp } from "./storage.js";
+import { aabb, bindingLocks, descendants, obbs, qYaw, worldT } from "./math.js";
 import { groundOf, groundReady } from "./spatial.js";
 import { allSockets, socketPoint } from "./sockets.js";
 import { RESERVED } from "./rights.js";
@@ -93,7 +93,7 @@ function snapTarget(st, id, g, p, w = null) {
     const where = { to: x.id };
     if (Object.entries(st.entities).some(([k, y]) => k !== id && y.c.parent?.to === x.id)) { out.notes.push({ passedOver: where, why: "something already sits in that socket" }); continue; }
     const sat = w ? occupantOn(w, st, x.id, null) : null; if (sat?.who) { out.notes.push({ passedOver: where, why: `${said(sat.who)} sits in that socket` }); continue; }
-    const lk = [at, ...ancestors(st, at)].find((k) => lockedC(st.entities[k]?.c)); if (lk) { out.notes.push({ passedOver: where, why: `${lk} is locked` }); continue; }
+    const lk = bindingLocks(st, at)[0]; if (lk) { out.notes.push({ passedOver: where, why: `${lk} is locked` }); continue; }
     if (!out.to || d < out.to.d) out.to = { ...x, d, where };
   }
   return out;

@@ -223,8 +223,9 @@ function rigidFrame(src, f = { position: new THREE.Vector3(), quaternion: new TH
 }
 const worldScale = (src, out = new THREE.Vector3()) => { src.updateWorldMatrix(true, false); src.matrixWorld.decompose(_gP, _gQ, out); return out; };
 const _wS = new THREE.Vector3();
-/** A rigid box has its world scale baked in: bake it again only when that scale changed. A move or turn alone keeps the box,
- *  as Godot's Jolt body rebuilds its shapes only when its scale changes (JoltBody3D::set_transform). True when it re-baked. */
+/** A rigid box has its world scale baked in: bake it again only when that scale changed (by more than 1e-6 of it, or 1e-6
+ *  outright below scale 1). A move or turn alone keeps the box, as Godot's Jolt body rebuilds its shapes only when its scale
+ *  changes (JoltBody3D::set_transform). True when it re-baked. */
 function recook(e) {
   const s = worldScale(e.src, _wS), c = e.cooked;
   if (c && Math.abs(s.x - c.x) <= 1e-6 * Math.max(1, Math.abs(c.x)) && Math.abs(s.y - c.y) <= 1e-6 * Math.max(1, Math.abs(c.y)) && Math.abs(s.z - c.z) <= 1e-6 * Math.max(1, Math.abs(c.z))) return false;
@@ -244,11 +245,11 @@ export function followCarried(id) {
   if (!ids) { ids = []; for (const cid of rigidIds) { const e = colliders.get(cid); if (e?.src && (cid === id || carriesFrom(e.src, id))) ids.push(cid); } carriedOf.set(id, ids); }
   for (const cid of ids) { const e = colliders.get(cid); if (e?.src && (cid === id || carriesFrom(e.src, id))) rigidFrame(e.src, e.obj); }
 }
-function refreshUnder(id, refit = false) {
+function refreshUnder(id) {
   for (const rid of rigidIds) {
     const e = colliders.get(rid);
     if (!e?.src || (rid !== id && !carriesFrom(e.src, id))) continue;
-    if (refit && rid !== id && recook(e)) decide(e, 1);   // a rescale above it bakes into its box
+    if (rid !== id && recook(e)) decide(e, 1);   // a scale it has now from above (a rescale, a new parent) bakes into its box
     rigidFrame(e.src, e.obj);
     if (!outOfGrid(rid, e)) { bucketRemove(rid, e); bucketAdd(rid, e); }
   }
@@ -371,7 +372,7 @@ export const structureBoxIds = (ownerId) => structureIds.get(ownerId) ?? [];
 export function refitCollider(id) {
   const e = colliders.get(id);
   if (e?.src) { recook(e); decide(e, 1); }   // a preference change re-decides at the box it has
-  refreshUnder(id, true);
+  refreshUnder(id);
   if (!e || e.src) return;
   bucketRemove(id, e);
   decide(e, e.obj.scale?.x || 1);

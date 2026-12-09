@@ -388,5 +388,13 @@ S.applyView(structuredClone(W.view())); settled();
 { const o = stub.entities.get('leaf14'); o.updateWorldMatrix(true, false); const w = o.matrixWorld.elements, e = C.colliders.get('leaf14').obj.position;
   check('a hinge taken off its host and moved 10 m in the same view: its leaf\'s collider stands where the leaf is drawn, and blocks there', !stub.entities.get('hinge14').userData?.mountedTo && Math.abs(w[14] - 70) < 1e-6 && Math.hypot(e.x - w[12], e.z - w[14]) < 1e-6 && moved(step(w[12], w[14]), w[12], w[14]),
     JSON.stringify([[e.x, e.z], [w[12], w[14]]])); }
+// a hinge moved under a scaled host (parent and pose in one batch): its leaf is baked again at the scale it has there
+W.seed({ host15: { pos: [-130, 0, 60], mesh: MESH, scale3: [2, 2, 2] }, hinge15: { pos: [-140, 0, 60] }, leaf15: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 0.1] }, parent: { to: 'hinge15', offset: [0.5, 0, 0] } } });
+S.applyView(structuredClone(W.view()));
+await until('the leaf rides its hinge, and the host is there', () => { settled(); return stub.entities.get('leaf15')?.userData?.mountedTo === 'hinge15' && has('leaf15') && stub.entities.get('host15'); });
+live('batch', { requests: [{ verb: 'set', args: { id: 'hinge15', component: 'parent', value: { to: 'host15' } } }, { verb: 'set', args: { id: 'hinge15', component: 'transform', value: { pos: [3, 0, 0], q: [0, 0, 0, 1], scale: [1, 1, 1] } } }] }); settled();
+{ const b = C.colliders.get('leaf15')?.box, w15 = b ? +(b.max.x - b.min.x).toFixed(4) : null, outer15 = step(-122.1, 60);
+  check('a hinge moved under a host scaled ×2: its leaf, drawn two metres wide there, has a box two metres wide, and a walker in its outer half is pushed out', stub.entities.get('hinge15')?.userData?.mountedTo === 'host15' && w15 === 2 && moved(outer15, -122.1, 60),
+    JSON.stringify([w15, outer15])); }
 rmSync(SCRATCH, { recursive: true, force: true });
 done();

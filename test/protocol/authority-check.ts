@@ -1454,7 +1454,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
     "HK2 undo passes through inert marks: a stale hinge deleted comes back, mark and all; an unmark undone after something else came to hang there puts the mark back, inert while the hinge holds two", { dk: dk.refused ?? dk.ok, uk: uk.refused ?? uk.ok, um: um.refused ?? um.ok, ub: ub.refused ?? ub.ok }); }
 
 // ---- HL: every check of the locks that bind a thing reads its thing's lock when it is a marked hinge, as the gate does ----
-if (runs("HL1", "HL2", "HL3", "HL4", "HL5")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
+if (runs("HL1", "HL2", "HL3", "HL4", "HL5", "HL6")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
   hl("ann", "create-world", { title: "hl" }); hl("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
   hl("ann", "create", { id: "gl", components: { transform: T([0.5, 0, 0]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
   hl("ann", "create", { id: "gh", components: { transform: T([0, 0, 2]), grabbable: {}, home: { pos: [0, 0, 0] }, hinge: { of: "gl" } } });
@@ -1481,9 +1481,17 @@ if (runs("HL1", "HL2", "HL3", "HL4", "HL5")) { const hl = callAt("hl"); const E 
   hl("ann", "create", { id: "ph", components: { transform: T([20, 0, 0]), physics: { kind: "dynamic", who: "member" }, hinge: { of: "pl" } } });
   hl("ann", "set", { id: "pl", component: "parent", value: { to: "ph" } }); hl("ann", "set", { id: "pl", component: "transform", value: T([0.5, 0, 0]) });
   const plk = hl("ann", "set", { id: "pl", component: "lock", value: true });
-  hl("bob", "move", { to: [20, 0, 0.6] }); const pu = hl("bob", "punt", { id: "ph", v: [0, 1, 1] });
+  hl("bob", "move", { to: [19.4, 0, 0.6], teleport: true }); const pu = hl("bob", "punt", { id: "ph", v: [0, 1, 1] });
   ok(plk.ok && code(pu) === "locked" && pu.refused?.lock === "pl" && /ph is the hinge of pl, which is locked/.test(pu.refused?.reason ?? "") && JSON.stringify(E("ph").transform.pos) === "[20,0,0]",
-    "HL5 a dynamic empty marked as a locked leaf's hinge can't be punted: the leaf's lock guards it", pu.refused ?? pu.ok); }
+    "HL5 a dynamic empty marked as a locked leaf's hinge can't be punted: the leaf's lock guards it", pu.refused ?? pu.ok);
+  hl("ann", "create", { id: "gt", components: { transform: T([-10, 0, -10]), mesh: { shape: "box", size: [1, 0.8, 1] }, grabbable: {} } });
+  hl("ann", "create", { id: "dl2", components: { transform: T([-9.5, 0.8, -10]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
+  hl("ann", "create", { id: "dh2", components: { parent: { to: "gt" }, transform: T([0, 0.8, 0]), physics: { kind: "dynamic", who: "member" }, hinge: { of: "dl2" } } });
+  hl("ann", "set", { id: "dl2", component: "parent", value: { to: "dh2" } }); hl("ann", "set", { id: "dl2", component: "transform", value: T([0.5, 0, 0]) });
+  const dlk = hl("ann", "set", { id: "dl2", component: "lock", value: true });
+  hl("bob", "move", { to: [-10, 0, -9.2], teleport: true }); const gg = hl("bob", "grab", { id: "gt" });
+  ok(dlk.ok && code(gg) === "locked" && gg.refused?.lock === "dl2" && !openWorld(root, "hl").presence.holds?.gt,
+    "HL6 a table carrying a dynamic marked hinge whose leaf is locked can't be picked up: picking it up would move the hinge, which the leaf's lock guards", gg.refused ?? gg.ok); }
 
 // ---- PF: a reaction an older world wrote that sets its pivot is carried as it was by a fork and by an undo, as the pivot itself is ----
 if (runs("PF1", "PF2")) { const pf = callAt("pf"); const E = (id) => openWorld(root, "pf").state().entities[id]?.c;
