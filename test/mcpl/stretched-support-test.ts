@@ -290,6 +290,9 @@ console.log("an open door: a leaf under a hinge");
   await flip("mesh", hinge(false)); await tryUntil("the leaf holds a body again", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
   await flip("structure", { ...hinge(false), structure: { levels: [] } }); const anchored = groundAt(80.3, 2.05, 0);
   check("a leaf riding a structure's anchor (no model, no mesh) keeps its own support, and measure says it has its own collider", near(anchored, 2) && noOwnCollider(ag.entities.get("door"), ag) === null, `anchored ${anchored}, measure ${noOwnCollider(ag.entities.get("door"), ag)}`);
+  // an empty has no parts, so a part motion on it moves nothing: its leaf keeps its support, as in the browser (bot r17 #22)
+  await flip("motion:lid", { ...hinge(false), "motion:lid": { node: "lid", type: "spin", degPerSec: 30, t0: 0 } }); const partMoved = groundAt(80.3, 2.05, 0);
+  check("a part motion on an empty hinge (it has no parts) leaves its leaf's support where it is", near(partMoved, 2), `ground ${partMoved}`);
   ag.mounts.delete("door"); ag.mounts.delete("mid"); ag.mounts.delete("box9"); ag.ground.dropSupport("door");
 }
 
