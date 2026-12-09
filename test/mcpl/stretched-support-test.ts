@@ -286,6 +286,10 @@ console.log("an open door: a leaf under a hinge");
   await flip("disabled", hinge(false)); let on: number | null = null; await tryUntil("the leaf holds a body again", () => near(on = groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
   await flip("mesh", { ...hinge(false), mesh: { shape: "box", size: [0.1, 0.1, 0.1] } }); const meshed = groundAt(80.3, 2.05, 0);
   check("a hinge switched off takes its leaf's support away, switched back on gives it back, and given a mesh it carries the leaf (no support of its own)", !!back && near(off, 0) && near(on, 2) && near(meshed, 0), `off ${off}, on ${on}, meshed ${meshed}`);
+  // a structure's anchor with no model or mesh covers nothing that rides it (its walls are the building's): the leaf keeps its own support, as in the browser (bot r17 #15)
+  await flip("mesh", hinge(false)); await tryUntil("the leaf holds a body again", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
+  await flip("structure", { ...hinge(false), structure: { levels: [] } }); const anchored = groundAt(80.3, 2.05, 0);
+  check("a leaf riding a structure's anchor (no model, no mesh) keeps its own support, and measure says it has its own collider", near(anchored, 2) && noOwnCollider(ag.entities.get("door"), ag) === null, `anchored ${anchored}, measure ${noOwnCollider(ag.entities.get("door"), ag)}`);
   ag.mounts.delete("door"); ag.mounts.delete("mid"); ag.mounts.delete("box9"); ag.ground.dropSupport("door");
 }
 

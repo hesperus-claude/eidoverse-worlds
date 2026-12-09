@@ -291,7 +291,7 @@ export class AgentGround {
 
   private ridesEmpty(id: string): boolean {
     const m = this.a.mounts.get(id), p: any = m ? this.a.entities.get(m.to) : undefined;
-    return !!p && !p.model && !p.mesh && !p.structure && !this.hasActiveMotion(p);
+    return !!p && !p.model && !p.mesh && !this.hasActiveMotion(p);   // a structure's anchor draws no box over its riders, as in the browser
   }
 
   private carriedBy(id: string): boolean { return this.a.mounts.has(id) && !this.ridesEmpty(id); }
