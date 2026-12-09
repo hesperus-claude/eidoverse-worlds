@@ -953,13 +953,13 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
     "PV14c a pivot at the thing's own origin: lint's fix is to delete the record, and once deleted lint is quiet", { zl, zd: zd.refused ?? zd.ok }); }
 
 // ---- BR: old pivots ride copies and undo; a hang's create moves the turners;
-// the push, lock, climb and copy rules the bot found loose ----
+// the push, lock, climb and copy rules ----
 if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR26b", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR3b", "BR3c", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR9u", "BR9v", "BR9w", "BR9x", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
   b("ann", "create-world", { title: "br" }); b("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
-  // #1: an older world's pivot rides a copy (dropped, said), a blueprint's copy and an update; undo restores it as it was
+  // an older world's pivot rides a copy (dropped, said), a blueprint's copy and an update; undo restores it as it was
   b("ann", "create", { id: "od", model: "crate", components: { transform: T([0, 0, 0]), openable: { open: false } } });
   const pub0 = b("ann", "publish", { from: "od", name: "door before its pivot" }), hash0 = JSON.stringify(pub0).match(/sha256:[0-9a-f]{64}/)?.[0];
   b("ann", "create", { from: hash0, at: { pos: [-3, 0, 0] } }); const c0 = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === hash0);
@@ -987,14 +987,14 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   ok(del.ok && un.ok && JSON.stringify(E("od")?.pivot) === '{"pos":[-0.3,0,0]}', "BR4 undoing the delete of a thing with an old pivot puts it back as it was, pivot and all (undo restores history)", { del: del.refused ?? del.ok, un: un.refused ?? un.ok });
   const sp = b("ann", "set", { id: "od", component: "pivot", value: { pos: [0.1, 0, 0] } });
   ok(code(sp) === "schema", "BR5 …while a person's own write of a pivot is still refused, with its fix", sp.refused);
-  // #2: create with place {hang} moves the turners to the hinge, and the thing keeps none of them
+  // create with place {hang} moves the turners to the hinge, and the thing keeps none of them
   b("ann", "create", { id: "frb", model: "swing-frame", components: { transform: T([20, 0, 0]) } });
   const ch = b("ann", "create", { id: "swb", model: "swing-seat", components: { motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.3 }, openable: { open: false } }, place: { hang: "frb", height: 0.45 } }), hb = E("swb")?.parent?.to;
   ok(ch.ok && hb && E(hb)?.motion?.type === "pendulum" && E(hb)?.openable && !E("swb").motion && !E("swb").openable, "BR6 a create that hangs a swinging, opening seat puts the swing and the opening on its hinge only", { ch: ch.refused ?? ch.ok, hinge: hb && E(hb), seat: E("swb") });
-  // #7: a reaction of the same name already on the hinge is never overwritten
+  // a reaction of the same name already on the hinge is never overwritten
   const r7 = hingeOps({ g7: { pos: [0, 0, 0], hinge: { of: "s7" }, reactions: { push: { kind: "toggle", component: "openable", field: "open" } } }, s7: { model: "x.glb", pos: [0, 0, 0], parent: { to: "g7", offset: [0, -1, 0] }, motion: { type: "pendulum", amp: 0.2 }, reactions: { push: { kind: "impulse", strength: 0.5 } } } }, "s7", [0, 0.5, 0]);
   ok(r7.errors.length === 1 && /reaction named 'push'/.test(r7.errors[0]) && !r7.ops.length, "BR7 the pivot tool won't overwrite a reaction its hinge already has under the same name", r7);
-  // #10, #11: a hang that re-ties its own hinge turns the axes that come up with the seat, and puts the seat where it says
+  // a hang that re-ties its own hinge turns the axes that come up with the seat, and puts the seat where it says
   b("ann", "create", { id: "frc", model: "swing-frame", components: { transform: T([40, 0, 0]) } });
   b("ann", "batch", { requests: [{ verb: "create", args: { id: "hc", components: { transform: T([30, 2, 0]), hinge: { of: "sc" } } } },
     { verb: "create", args: { id: "sc", model: "swing-seat", components: { parent: { to: "hc" }, transform: T([0.4, -1.6, 0.2], [0, Math.SQRT1_2, 0, Math.SQRT1_2]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } } }] });
@@ -1002,7 +1002,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const hc = b("ann", "place", { id: "sc", hang: "frc", height: 0.45 }), placed = hc.notes?.find((n) => n.placed)?.placed, sw = E("hc")?.motion, sax = sw && qApply(worldT(S(), "hc").q, sw.axis), ownN = qApply(worldT(S(), "sc").q, [1, 0, 0]);
   ok(hc.ok && E("sc").parent?.to === "hc" && sw?.type === "pendulum" && sax.every((v, i) => Math.abs(v - ownN[i]) < 1e-3), "BR8 a hang that re-ties a seat's own hinge brings its swing up about the seat's own x, turned with the seat in the hinge", { sax, ownN, own0 });
   ok(hc.ok && placed && [0, 2].every((i) => Math.abs(worldT(S(), "sc").pos[i] - placed.pos[i]) < 2e-3), "BR9 …and the seat stands where the hang's note says, not off by its old place in the hinge", { at: worldT(S(), "sc").pos, placed });
-  // #45: a hang that re-ties its own hinge refuses to bring a turn up onto an unevenly scaled hinge, as the pivot tool and hinge buttons do (hierarchy.js hingeOps)
+  // a hang that re-ties its own hinge refuses to bring a turn up onto an unevenly scaled hinge, as the pivot tool and hinge buttons do (hierarchy.js hingeOps)
   b("ann", "create", { id: "fru", model: "swing-frame", components: { transform: T([90, 0, 0]) } });
   b("ann", "batch", { requests: [{ verb: "create", args: { id: "hu", components: { transform: T([90, 2, 6], [0, 0, 0, 1], [2, 1, 1]), hinge: { of: "su" } } } },
     { verb: "create", args: { id: "su", model: "swing-seat", components: { parent: { to: "hu" }, transform: T([0, -1.6, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } } }] });
@@ -1021,7 +1021,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   ok(w9.r?.code === "shape" && /scaled unevenly/.test(w9.r.reason ?? "") && w9.same, "BR9w …a hinge scaled [1, 1, 2], uneven only in z, is refused the same way", w9);
   const x9 = hangUneven("x", 110, [2, 1, 1], { openable: { open: false } });
   ok(x9.r?.code === "shape" && /scaled unevenly/.test(x9.r.reason ?? "") && x9.same, "BR9x …and so is a seat that brings up an opening rather than a swing", x9);
-  // #13: a push goes to the thing's own motion first; nothing past its hinge swings
+  // a push goes to the thing's own motion first; nothing past its hinge swings
   b("ann", "create", { id: "fr10", model: "swing-frame", components: { transform: T([60, 0, 0]) } });
   b("ann", "create", { id: "s10", model: "swing-seat", place: { hang: "fr10", height: 0.45 } }); const h10 = E("s10").parent.to;
   b("ann", "set", { id: h10, component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.1, t0: 0 } }); b("ann", "set", { id: "s10", component: "motion", value: { type: "spin", degPerSec: 5 } });
@@ -1032,50 +1032,50 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const cm = JSON.stringify(E("chr").motion), p10b = b("ann", "use", { id: "cupk", action: "push" });
   ok(skid && E("cupk").parent?.to === skid && code(p10) === "not-pushable" && JSON.stringify(E(h10).motion) === hm && p10b.ok && JSON.stringify(E("chr").motion) === cm && E("cupk").motion?.type === "pendulum",
     "BR10 a push on a spinning seat is refused even when its hinge swings, and a push on a cup in a swinging chair's seat rocks the cup, never the chair", { p10: p10.refused ?? p10.ok, p10b: p10b.refused ?? p10b.ok, skid });
-  // #14: a duplicate of a hinged thing names the copy first, then its hinge
+  // a duplicate of a hinged thing names the copy first, then its hinge
   const d11 = b("ann", "create", { from: "s10", id: "s10c" });
   ok(d11.ok && (d11.refs?.[0]?.id ?? d11.refs?.[0]) === "s10c", "BR11 a duplicate of a hinged seat lists the copy first in its refs (an editor selects it), its new hinge after", d11.refs);
-  // #20: a hinge button goes alone
+  // a hinge button goes alone
   const e12 = editOps({ model: "x.glb", pos: [0, 0, 0], openable: { open: false } }, "dd", { "openable.hingeL": true, "openable.angle": 1 }, { box: [[-0.5, 0, -0.1], [0.5, 2, 0.1]], world: { dd: { model: "x.glb", pos: [0, 0, 0], openable: { open: false } } } });
   ok(e12.errors.some((x) => /can't share an edit with other changes to the opening/.test(x)) && !e12.ops.some((o) => o.verb === "batch"), "BR12 the hinge button and an edit of the opening in one go is refused: the opening would come back on the door", e12);
-  // #21: a hinge for an escaped id is named plainly
+  // a hinge for an escaped id is named plainly
   const ev = viewState({ entities: { "x--4c616d70": { c: { model: "crate", transform: T([0, 0, 0]), openable: { open: false } } } } }).entities;
   const fr13 = b("ann", "create", { id: "fr13", model: "swing-frame", components: { transform: T([80, 0, 0]) } }), lampId = "x--4c616d70";   // 'Lamp' as an older world spells it
   { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "create", body: { id: lampId } }, CHANGE); }
   plant(lampId, "model", "swing-seat"); plant(lampId, "transform", T([80, 0.45, 0]));
   const s13 = b("ann", "place", { id: lampId, hang: "fr13", height: 0.45 }), h13 = E(lampId)?.parent?.to;
   ok(s13.ok && h13 && /^hinge\d*$/.test(h13), "BR13 the hinge of a thing whose id is escaped gets a plain id (hinge), never an escape with a suffix", { h13, lampId, s13: s13.refused ?? s13.ok });
-  // #24: a hinge's own lock never shadows its thing's
+  // a hinge's own lock never shadows its thing's
   b("ann", "create", { id: "fr14", model: "swing-frame", components: { transform: T([90, 0, 0]) } });
   b("ann", "create", { id: "s14", model: "swing-seat", place: { hang: "fr14", height: 0.45 } }); const h14 = E("s14").parent.to;
   b("bob", "set", { id: h14, component: "lock", value: true }); b("ann", "set", { id: "s14", component: "lock", value: true, throughLock: true });
   const m14 = b("bob", "set", { id: h14, component: "transform", value: T([0, 3, 0]), throughLock: true });
   ok(code(m14) === "locked" && /hinge of s14/.test(m14.refused?.reason ?? ""), "BR14 a builder who locked a hinge can't act through it past the owner's lock on its seat: both locks are checked", m14.refused ?? m14.ok);
-  // #33: deleting a whole empty whose mark names a locked thing is an edit of that thing
+  // deleting a whole empty whose mark names a locked thing is an edit of that thing
   b("ann", "create", { id: "e15", components: { transform: T([100, 1, 0]) } }); b("ann", "create", { id: "k15", model: "crate", components: { transform: T([102, 0, 0]), lock: true } });
   b("ann", "set", { id: "e15", component: "hinge", value: { of: "k15" }, throughLock: true }); const d15 = b("bob", "delete", { id: "e15" });
   ok(E("e15")?.hinge?.of === "k15" && code(d15) === "locked" && /hinge mark names k15/.test(d15.refused?.reason ?? ""), "BR15 deleting a whole empty whose mark names a locked thing is refused as an edit of that thing, as deleting the mark alone is", d15.refused ?? d15.ok);
-  // #35: lint never advises a loop
+  // lint never advises a loop
   b("ann", "create", { id: "a16", components: { transform: T([110, 1, 0]) } }); b("ann", "create", { id: "h16", components: { parent: { to: "a16" }, transform: T([0, 0, 0]) } });
   b("ann", "set", { id: "h16", component: "hinge", value: { of: "a16" } }); const l16 = b("ann", "lint", { id: "h16" }).warnings?.find((x) => x.kind === "stale-hinge");
   ok(l16 && /can't be made to hold/.test(l16.fix), "BR16 a mark naming its own parent can't be mended by putting the parent under it (a loop): lint says to remove it", l16);
-  // #37: a switched-off leaf hands no use up to its hinge
+  // a switched-off leaf hands no use up to its hinge
   b("ann", "create", { id: "h17", components: { transform: T([120, 0, 0]), openable: { open: false } } }); b("ann", "create", { id: "l17", components: { mesh: { shape: "box", size: [1, 2, 0.1] }, parent: { to: "h17" }, transform: T([0.5, 1, 0]), disabled: true } });
   b("ann", "move", { to: [120, 0, 1] }); const u17 = b("ann", "use", { id: "l17", action: "open" });
   b("ann", "delete", { id: "l17", component: "disabled" }); const v17 = b("ann", "use", { id: "l17", action: "open" });
   ok(!u17.ok && v17.ok && E("h17").openable.open === true, "BR17 a use of a switched-off leaf is refused and never opens the hinge above it; switched back on, the same use opens it", { u17: u17.refused ?? u17.ok, v17: v17.refused ?? v17.ok });
-  // #44: a whole motion's old pivot field: lint names it, and a hinge builder doesn't carry it up
+  // a whole motion's old pivot field: lint names it, and a hinge builder doesn't carry it up
   b("ann", "create", { id: "m18", model: "crate", components: { transform: T([130, 0, 0]) } }); plant("m18", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
   const l18 = b("ann", "lint", { id: "m18" }).warnings?.find((x) => x.kind === "stale-pivot"), r18 = hingeOps(viewState(S()).entities, "m18", [0, 1, 0]), mk18 = r18.ops[0]?.args.requests?.find((o) => o.verb === "create")?.args.components.motion;
   const s18 = r18.ops[0] ? b("ann", "batch", r18.ops[0].args) : null;
   ok(l18 && mk18 && !("pivot" in mk18) && s18?.ok, "BR18 a whole motion's old pivot field is named by lint, and the pivot tool moves the swing up without it (the authority takes the batch)", { l18, mk18, s18: s18?.refused ?? s18?.ok });
-  // #45: no turner moves onto an unevenly scaled hinge
+  // no turner moves onto an unevenly scaled hinge
   const r19 = hingeOps({ g19: { pos: [0, 0, 0], scale3: [2, 1, 1], scale: 2, hinge: { of: "d19" } }, d19: { model: "x.glb", pos: [0, 0, 0], parent: { to: "g19", offset: [0.5, 0, 0] }, openable: { open: false } } }, "d19", [0, 0, 0]);
   ok(r19.errors.length === 1 && /scaled unevenly/.test(r19.errors[0]), "BR19 the pivot tool won't move an opening onto a hinge scaled unevenly (it would stretch the door as it turns)", r19);
-  // #28, #60: turn's about is retired, and the refusal says what to do instead
+  // turn's about is retired, and the refusal says what to do instead
   const t20 = b("ann", "turn", { id: "m18", axis: "y", deg: 10, about: "pivot" });
   ok(code(t20) === "unknown-arg" && /'about' is now retired.*turn its hinge/.test(t20.refused?.fix ?? ""), "BR20 turn {about} is refused, and the fix says how to turn about another point now (turn its hinge)", t20.refused);;
-  // 1: one batch, one undo step: a hang, the pivot tool and a hinge button each come back whole
+  // one batch, one undo step: a hang, the pivot tool and a hinge button each come back whole
   b("ann", "create", { id: "fr21", model: "swing-frame", components: { transform: T([150, 0, 0]) } });
   b("ann", "create", { id: "s21", model: "swing-seat", components: { transform: T([150, 0.45, 0]) } });
   const t21 = JSON.stringify(worldT(S(), "s21").pos), h21 = b("ann", "place", { id: "s21", hang: "fr21", height: 0.45 }), hid21 = E("s21")?.parent?.to;
@@ -1088,7 +1088,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const v23 = viewState(S()).entities, e23 = editOps(v23.d23, "d23", { "openable.hingeL": true }, { box: [[-0.5, 0, -0.1], [0.5, 2, 0.1]], world: v23 });
   const p23 = e23.ops[0] ? b("ann", e23.ops[0].verb, e23.ops[0].args) : null, hid23 = E("d23")?.parent?.to, u23 = b("ann", "undo", {});
   ok(!e23.errors.length && p23?.ok && hid23 && u23.ok && !E("d23").parent && !E(hid23) && E("d23").openable, "BR23 undoing a hinge button takes it back whole: the door off its hinge, its opening back on it", { e23: e23.errors, p23: p23?.refused ?? p23?.ok, u23: u23.refused ?? u23.ok });
-  // 2: an update whose copy's own motion carries an old pivot field goes through, without it, and says so
+  // an update whose copy's own motion carries an old pivot field goes through, without it, and says so
   b("ann", "create", { id: "o24", model: "crate", components: { transform: T([180, 0, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } });
   const pb24 = b("ann", "publish", { from: "o24", name: "swing 24" }), hs24 = JSON.stringify(pb24).match(/sha256:[0-9a-f]{64}/)?.[0];
   b("ann", "create", { from: hs24, at: { pos: [182, 0, 0] } }); const c24 = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === hs24);
@@ -1096,7 +1096,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   b("ann", "set", { id: "o24", component: "motion", value: { type: "pendulum", axis: [1, 0, 0], amp: 0.4 } }); const pb24b = b("ann", "publish", { from: "o24", name: "swing 24b" }), hs24b = JSON.stringify(pb24b).match(/sha256:[0-9a-f]{64}/)?.[0];
   const up24 = b("ann", "update", { copy: c24, to: hs24b });
   ok(up24.ok && E(c24).motion?.amp === 0.4 && !("pivot" in E(c24).motion) && JSON.stringify(up24.notes).includes("pivotsDropped"), "BR24 an update of a copy whose own motion holds an old pivot field goes through, drops the field, and says so", up24.refused ?? up24.notes);
-  // 3: every lock above a thing binds: its own lock hides none of them, and a nearer builder lock hides no farther owner lock
+  // every lock above a thing binds: its own lock hides none of them, and a nearer builder lock hides no farther owner lock
   b("ann", "create", { id: "tb25", model: "crate", components: { transform: T([190, 0, 0]) } }); b("ann", "create", { id: "cu25", model: "crate", components: { parent: { to: "tb25" }, transform: T([0, 1, 0]) } });
   const l25 = b("bob", "set", { id: "cu25", component: "lock", value: true }); b("ann", "set", { id: "tb25", component: "lock", value: true });
   const m25 = b("bob", "set", { id: "cu25", component: "transform", value: T([0.3, 1, 0]), throughLock: true });
@@ -1106,7 +1106,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const m26 = b("bob", "set", { id: "cu26", component: "transform", value: T([0.3, 0, 0]), throughLock: true });
   ok(l25.ok && l26.ok && E("cu25").lock && E("md26").lock && code(m25) === "locked" && /tb25/.test(m25.refused?.reason ?? "") && code(m26) === "locked" && /tb26/.test(m26.refused?.reason ?? ""),
     "BR25 a builder can't move a cup through its own lock past the owner's lock on the table, nor past it through a nearer builder lock", { l25: l25.refused ?? l25.ok, l26: l26.refused ?? l26.ok, m25: m25.refused ?? m25.ok, m26: m26.refused ?? m26.ok });
-  // 4: a merge (and the editor's whole value) on an old swing drops the stale field and says so; a new pivot field is still refused
+  // a merge (and the editor's whole value) on an old swing drops the stale field and says so; a new pivot field is still refused
   b("ann", "create", { id: "sw27", model: "crate", components: { transform: T([210, 0, 0]) } }); plant("sw27", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
   const g27 = b("ann", "set", { id: "sw27", component: "motion", value: { amp: 0.3 }, merge: true }), m27 = E("sw27").motion;
   plant("sw27", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
@@ -1116,32 +1116,32 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
     "BR26 a merge on an old swing, and a whole value that repeats its stored pivot field, drop the field and say so; a new pivot field is still refused", { g27: g27.refused ?? g27.notes, g27w: g27w.refused ?? g27w.ok, g27n: g27n.refused ?? g27n.ok });
   { const { motionChannels } = await import("../../shared/editschema.js"); const ch = motionChannels({ type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
     ok(ch.t.size === 0 && [...ch.r].join() === "x", "BR26b the inspector reads an old whole motion's pivot field as nothing reads it: a pendulum with one drives its rotation only, no translation", { t: [...ch.t], r: [...ch.r] }); }
-  // 5: a hang of a thing whose oscillation carries an old pivot field goes through (the reframe drops it)
+  // a hang of a thing whose oscillation carries an old pivot field goes through (the reframe drops it)
   b("ann", "create", { id: "fr28", model: "swing-frame", components: { transform: T([220, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } });
   b("ann", "create", { id: "s28", model: "swing-seat", components: { transform: T([220, 0.45, 0]) } }); plant("s28", "motion", { type: "oscillate", axis: [1, 0, 0], amp: 0.2, period: 2, pivot: [0, 1, 0] });
   const h28 = b("ann", "place", { id: "s28", hang: "fr28", height: 0.45 });
   ok(h28.ok && E("s28").parent && E("s28").motion?.type === "oscillate" && !("pivot" in E("s28").motion), "BR27 hanging a thing whose oscillation carries an old pivot field goes through, and the field is dropped", h28.refused ?? h28.ok);
-  // 6: undo restores a whole motion's pivot field as it was
+  // undo restores a whole motion's pivot field as it was
   b("ann", "create", { id: "u29", model: "crate", components: { transform: T([230, 0, 0]) } }); plant("u29", "motion", { type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] });
   const d29 = b("ann", "delete", { id: "u29" }), u29 = b("ann", "undo", {});
   ok(d29.ok && u29.ok && JSON.stringify(E("u29")?.motion?.pivot) === "[0,1,0]", "BR28 undoing the delete of a thing whose motion holds an old pivot field puts the field back as it was", { d29: d29.refused ?? d29.ok, u29: u29.refused ?? u29.ok });
-  // 7: create {from, place} says place isn't taken with from
+  // create {from, place} says place isn't taken with from
   const f30 = b("ann", "create", { from: "s21", place: { hang: "fr21", height: 0.45 } });
   ok(code(f30) === "shape" && /place/.test(f30.refused?.reason ?? "") && /then place it with a second request/.test(f30.refused?.fix ?? ""), "BR29 create {from, place} is refused, and the fix says to create the copy and then place it", f30.refused ?? f30.ok);
-  // L1: a socket added under a builder's own locked bench is still bound by the owner's lock on the platform under it
+  // a socket added under a builder's own locked bench is still bound by the owner's lock on the platform under it
   b("ann", "create", { id: "pl31", model: "crate", components: { transform: T([240, 0, 0]) } });
   b("bob", "create", { id: "bn31", model: "crate", components: { parent: { to: "pl31" }, transform: T([0, 1, 0]) } });
   const lb31 = b("bob", "set", { id: "bn31", component: "lock", value: true }); b("ann", "set", { id: "pl31", component: "lock", value: true });
   const sk31 = b("bob", "create", { id: "$s", components: { parent: { to: "bn31" }, transform: T([0, 0.5, 0]), socket: { name: "seat" } }, throughLock: true });
   ok(lb31.ok && code(sk31) === "locked" && /pl31/.test(sk31.refused?.reason ?? ""), "BR30 a builder can't add a socket to his own locked bench through his lock past the owner's lock on the platform under it", { lb31: lb31.refused ?? lb31.ok, sk31: sk31.refused ?? sk31.ok });
-  // U1: undo a hang after someone else moved the seat: the seat leaves its hinge and stays where they left it
+  // undo a hang after someone else moved the seat: the seat leaves its hinge and stays where they left it
   b("ann", "set", { id: "@world", component: "roles:cy", value: { role: "owner" } });
   b("ann", "create", { id: "fr32", model: "swing-frame", components: { transform: T([250, 0, 0]) } }); b("ann", "create", { id: "s32", model: "swing-seat", components: { transform: T([250, 0.45, 0]) } });
   const h32 = b("ann", "place", { id: "s32", hang: "fr32", height: 0.45 });
   const p32 = worldT(S(), "s32").pos, c32 = b("cy", "set", { id: "s32", component: "transform", value: { ...E("s32").transform, pos: E("s32").transform.pos.map((v, i) => (i === 0 ? v + 0.2 : v)) } });
   const w32 = worldT(S(), "s32").pos, u32 = b("ann", "undo", {});
   ok(h32.ok && c32.ok && Math.hypot(...w32.map((v, i) => v - p32[i])) > 0.1 && u32.ok && !E("s32").parent && worldT(S(), "s32").pos.every((v, i) => Math.abs(v - w32[i]) < 1e-3), "BR31 undoing a hang after someone else moved the seat takes the seat off its hinge, where they left it in the world", { u32: u32.refused ?? u32.ok, before: w32, after: worldT(S(), "s32").pos });
-  // U6: the same for a plain place {on}
+  // the same for a plain place {on}
   b("ann", "create", { id: "tb33", model: "crate", components: { transform: T([260, 0, 0]) } }); b("ann", "create", { id: "cp33", model: "crate", components: { transform: T([264, 0, 0]) } });
   const p33 = b("ann", "place", { id: "cp33", on: "tb33", attach: true });
   b("cy", "set", { id: "cp33", component: "transform", value: { ...E("cp33").transform, pos: E("cp33").transform.pos.map((v, i) => (i === 0 ? v + 0.2 : v)) } });
@@ -1158,7 +1158,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   // ---- an undo keeps another's pose in the frame its parent has once the WHOLE undo is applied ----
   const nudge = (who, id, dx = 0.2) => b(who, "set", { id, component: "transform", value: { ...E(id).transform, pos: E(id).transform.pos.map((v, i) => (i === 0 ? v + dx : v)) } });
   const same = (a, c, e = 1e-3) => a.every((v, i) => Math.abs(v - c[i]) < e);
-  // K4: a seat (with a cushion) back onto a turned, scaled table after cy nudged it: world pos, turn and scale kept
+  // a seat (with a cushion) back onto a turned, scaled table after cy nudged it: world pos, turn and scale kept
   b("ann", "create", { id: "tb35", model: "crate", components: { transform: T([300, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2], [2, 1.5, 2]) } });
   b("ann", "create", { id: "fr35", model: "swing-frame", components: { transform: T([305, 0, 0]) } });
   b("ann", "create", { id: "st35", model: "swing-seat", components: { parent: { to: "tb35" }, transform: T([0, 1, 0]) } });
@@ -1167,21 +1167,21 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const w35 = worldT(S(), "st35"), u35 = b("ann", "undo", {}), a35 = worldT(S(), "st35");
   ok(g35.ok && u35.ok && E("st35").parent?.to === "tb35" && same(a35.pos, w35.pos) && same(a35.q.map(Math.abs), w35.q.map(Math.abs), 1e-6) && same(a35.scale, w35.scale, 1e-6),
     "BR34 undoing a hang after someone else moved the seat puts it back on its turned, scaled table, where they left it: position, turn and scale", { u35: u35.refused ?? u35.ok, w35, a35 });
-  // K9: one batch moved the cup onto a shelf and moved its old table; undo puts the table back first, and frames the cup against that
+  // one batch moved the cup onto a shelf and moved its old table; undo puts the table back first, and frames the cup against that
   b("ann", "create", { id: "tb36", model: "crate", components: { transform: T([310, 0, 0]) } }); b("ann", "create", { id: "sh36", model: "crate", components: { transform: T([315, 0, 0]) } });
   b("ann", "create", { id: "cu36", model: "crate", components: { parent: { to: "tb36" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
   const bt36 = b("ann", "batch", { requests: [{ verb: "place", args: { id: "cu36", on: "sh36", attach: true } }, { verb: "set", args: { id: "tb36", component: "transform", value: T([310, 0, 6]) } }] });
   nudge("cy", "cu36"); const w36 = worldT(S(), "cu36").pos, u36 = b("ann", "undo", {});
   ok(bt36.ok && u36.ok && E("cu36").parent?.to === "tb36" && same(worldT(S(), "tb36").pos, [310, 0, 0]) && same(worldT(S(), "cu36").pos, w36),
     "BR35 undoing a batch that moved a cup and its old table puts the table back and the cup where cy left it, not carried along by the table", { u36: u36.refused ?? u36.ok, before: w36, after: worldT(S(), "cu36").pos });
-  // K12: the batch deleted the old (turned) table; undo brings it back, and the cup is framed against the table it brings back
+  // the batch deleted the old (turned) table; undo brings it back, and the cup is framed against the table it brings back
   b("ann", "create", { id: "tb37", model: "crate", components: { transform: T([320, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } }); b("ann", "create", { id: "sh37", model: "crate", components: { transform: T([325, 0, 0]) } });
   b("ann", "create", { id: "cu37", model: "crate", components: { parent: { to: "tb37" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
   const bt37 = b("ann", "batch", { requests: [{ verb: "place", args: { id: "cu37", on: "sh37", attach: true } }, { verb: "delete", args: { id: "tb37" } }] });
   nudge("cy", "cu37"); const w37 = worldT(S(), "cu37"), u37 = b("ann", "undo", {}), a37 = E("cu37") && worldT(S(), "cu37");
   ok(bt37.ok && u37.ok && E("tb37") && E("cu37").parent?.to === "tb37" && a37 && same(a37.pos, w37.pos) && same(a37.q.map(Math.abs), w37.q.map(Math.abs), 1e-6),
     "BR36 undoing a batch that moved a cup and deleted its turned table brings the table back, and the cup stays where cy left it, unturned", { u37: u37.refused ?? u37.ok, w37, a37 });
-  // B2: an update that touches only a label leaves a copy's old pivot and motion field as they are, with no note
+  // an update that touches only a label leaves a copy's old pivot and motion field as they are, with no note
   b("ann", "create", { id: "o38", model: "crate", components: { transform: T([330, 0, 0]), motion: { type: "pendulum", axis: [1, 0, 0], amp: 0.2 } } });
   const h38 = JSON.stringify(b("ann", "publish", { from: "o38", name: "o38" })).match(/sha256:[0-9a-f]{64}/)?.[0];
   b("ann", "create", { from: h38, at: { pos: [333, 0, 0] } }); const c38 = Object.keys(S().entities).find((k) => E(k)["copy-of"]?.from === h38);
@@ -1191,7 +1191,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   ok(up38.ok && E(c38).label === "x" && JSON.stringify(E(c38).motion.pivot) === "[0,1,0]" && E(c38).pivot && !JSON.stringify(up38.notes ?? []).includes("pivotsDropped"),
     "BR37 an update that touches only a label leaves a copy's old pivot and motion field as they are, and says nothing of them", up38.refused ?? up38.notes);
   // ---- kept poses resolved once, parent first, after the collision splice ----
-  // P1: a cup on a box on a turned table; one batch moved both off; cy moved the cup (and, in one variant, the box): undo
+  // a cup on a box on a turned table; one batch moved both off; cy moved the cup (and, in one variant, the box): undo
   for (const nb of [true, false]) { const x = nb ? "a" : "b", o = nb ? 350 : 380;
     b("ann", "create", { id: `tt${x}`, model: "crate", components: { transform: T([o, 0, 0], [0, Math.SQRT1_2, 0, Math.SQRT1_2]) } });
     b("ann", "create", { id: `ss${x}`, model: "crate", components: { transform: T([o + 5, 0, 0]) } }); b("ann", "create", { id: `s2${x}`, model: "crate", components: { transform: T([o + 10, 0, 0]) } });
@@ -1202,7 +1202,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
     const wB = worldT(S(), `bb${x}`), wA = worldT(S(), `aa${x}`), u = b("ann", "undo", {}), aB = worldT(S(), `bb${x}`), aA = worldT(S(), `aa${x}`);
     ok(bt.ok && u.ok && E(`aa${x}`).parent?.to === `bb${x}` && E(`bb${x}`).parent?.to === `tt${x}` && same(aA.pos, wA.pos) && same(aA.q.map(Math.abs), wA.q.map(Math.abs), 1e-6) && same(aA.scale, wA.scale, 1e-6) && (!nb || same(aB.pos, wB.pos)),
       `BR38${x} undoing a batch that moved a box and the cup on it off a turned table puts both back on the table and each where cy left it${nb ? " (both moved since)" : " (only the cup moved since)"}`, { u: u.refused ?? u.ok, wA, aA, wB, aB }); }
-  // P2: K9, and cy has since put a box where the table stood, so the table's restore is skipped: the cup stays where cy left it
+  // the same batch (the cup to a shelf, its old table moved), and cy has since put a box where the table stood, so the table's restore is skipped: the cup stays where cy left it
   b("ann", "create", { id: "tb39", model: "crate", components: { transform: T([410, 0, 0]) } }); b("ann", "create", { id: "sh39", model: "crate", components: { transform: T([415, 0, 0]) } });
   b("ann", "create", { id: "cu39", model: "crate", components: { parent: { to: "tb39" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
   const bt39 = b("ann", "batch", { requests: [{ verb: "place", args: { id: "cu39", on: "sh39", attach: true } }, { verb: "set", args: { id: "tb39", component: "transform", value: T([410, 0, 6]) } }] });
@@ -1210,7 +1210,7 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const w39 = worldT(S(), "cu39").pos, u39 = b("ann", "undo", {});
   ok(bt39.ok && bx39.ok && u39.ok && JSON.stringify(u39.skipped ?? u39.notes ?? []).includes("tb39") && same(worldT(S(), "tb39").pos, [410, 0, 6]) && E("cu39").parent?.to === "tb39" && same(worldT(S(), "cu39").pos, w39),
     "BR39 when the undo skips putting the table back (cy's box stands there now), the cup goes back on the table where it is and stays where cy left it", { u39: u39.refused ?? u39.skipped ?? u39.notes, before: w39, after: worldT(S(), "cu39").pos });
-  // P3: the cup's old table was deleted since (by ann herself), and cy moved the cup: undoing the place by act is refused (not-found), never a crash
+  // the cup's old table was deleted since (by ann herself), and cy moved the cup: undoing the place by act is refused (not-found), never a crash
   b("ann", "create", { id: "tb40", model: "crate", components: { transform: T([420, 0, 0]) } }); b("ann", "create", { id: "sh40", model: "crate", components: { transform: T([425, 0, 0]) } });
   b("ann", "create", { id: "cu40", model: "crate", components: { parent: { to: "tb40" }, transform: T([0, 1, 0], [0, 0, 0, 1], [0.3, 0.3, 0.3]) } });
   const pl40 = b("ann", "place", { id: "cu40", on: "sh40", attach: true }); nudge("cy", "cu40"); b("ann", "delete", { id: "tb40" });

@@ -396,5 +396,9 @@ live('batch', { requests: [{ verb: 'set', args: { id: 'hinge15', component: 'par
 { const b = C.colliders.get('leaf15')?.box, w15 = b ? +(b.max.x - b.min.x).toFixed(4) : null, outer15 = step(-122.1, 60);
   check('a hinge moved under a host scaled ×2: its leaf, drawn two metres wide there, has a box two metres wide, and a walker in its outer half is pushed out', stub.entities.get('hinge15')?.userData?.mountedTo === 'host15' && w15 === 2 && moved(outer15, -122.1, 60),
     JSON.stringify([w15, outer15])); }
+// a live scale drag (build.js) only reindexes the host: its leaf is still baked again at the scale it has now
+{ const h11 = stub.entities.get('hinge11'); h11.scale.setScalar(3); h11.updateMatrixWorld(true); C.reindexCollider('hinge11');
+  const b = C.colliders.get('leaf11').box, w = +(b.max.x - b.min.x).toFixed(4);
+  check('a hinge dragged live to three times its size (reindexed, not refitted): its leaf\'s box is three metres wide', w === 3, JSON.stringify(w)); }
 rmSync(SCRATCH, { recursive: true, force: true });
 done();
