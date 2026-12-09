@@ -887,6 +887,7 @@ export class WorldAgent {
         else if (live) this.noteBuild(actor, now?.pos);
         this.ground.trackSupport(this.ground.syncSupport(id));
         if (this.mounts.has(id)) this.ground.dropSupport(id);
+        this.resyncUnder(id);   // a model swapped in or out changes whether what rides it is carried
         break;
       case "pose":
         if (live) this.noteBuild(actor, now?.pos);
@@ -908,9 +909,9 @@ export class WorldAgent {
           if (fx.ok) this.senses.noteEmitter(actor, id, was?.particles ?? null, now?.particles ?? null, fx.pos, ts);
           else this.noteEffGap(id, fx.why);
         }
-        if (comp === "motion" || comp?.startsWith("motion:") || comp === "openable" || comp === "collider" || comp === "structure" || comp === "disabled") {
+        if (comp === "motion" || comp?.startsWith("motion:") || comp === "openable" || comp === "collider" || comp === "structure" || comp === "disabled" || comp === "mesh") {
           this.ground.trackSupport(this.ground.syncSupport(id));
-          if (comp === "openable" || comp === "motion") this.resyncUnder(id);
+          if (comp !== "collider") this.resyncUnder(id);   // what rides it is carried, moved or switched off by what it is now
         }
         break;
     }

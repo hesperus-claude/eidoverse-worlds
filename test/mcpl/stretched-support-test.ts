@@ -277,6 +277,15 @@ console.log("an open door: a leaf under a hinge");
   const { noOwnCollider } = await import("../../mcpl/agent-result.ts");
   ag.entities.set("cart", { id: "cart", model: "zz/cart.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.entities.set("box9", { id: "box9", model: "zz/door.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.mounts.set("box9", { to: "cart", offset: [0, 1, 0] });
   check("measure's check says a leaf riding an empty has a collider of its own, and cargo on a cart has none (bot review #27)", noOwnCollider(ag.entities.get("door"), ag) === null && /mounted cargo has no collider/.test(noOwnCollider(ag.entities.get("box9"), ag) ?? ""), [noOwnCollider(ag.entities.get("door"), ag), noOwnCollider(ag.entities.get("box9"), ag)]);
+  // a hinge switched off takes its leaf's support away and switched on gives it back; given a mesh, it carries the leaf (bot r17 #10)
+  ag.mounts.delete("mid"); ag.mounts.set("door", { to: "hinge", offset: [0.5, 0, 0] }); ag.entities.set("door", { ...ag.entities.get("door"), parent: { to: "hinge" } });
+  ag.entities.set("hinge", hinge(false)); await ag.ground.syncSupport("door");
+  const back = await tryUntil("the shut leaf under the hinge holds a body", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
+  const flip = async (comp: string, next: any) => { const prev = ag.entities.get("hinge"); ag.entities.set("hinge", next); ag.onThingChange({ id: "hinge", what: "comp", comp }, prev, true, "x", 0); await ag.ground.supportReady(); };
+  await flip("disabled", { ...hinge(false), disabled: true }); const off = groundAt(80.3, 2.05, 0);
+  await flip("disabled", hinge(false)); let on: number | null = null; await tryUntil("the leaf holds a body again", () => near(on = groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
+  await flip("mesh", { ...hinge(false), mesh: { shape: "box", size: [0.1, 0.1, 0.1] } }); const meshed = groundAt(80.3, 2.05, 0);
+  check("a hinge switched off takes its leaf's support away, switched back on gives it back, and given a mesh it carries the leaf (no support of its own)", !!back && near(off, 0) && near(on, 2) && near(meshed, 0), `off ${off}, on ${on}, meshed ${meshed}`);
   ag.mounts.delete("door"); ag.mounts.delete("mid"); ag.mounts.delete("box9"); ag.ground.dropSupport("door");
 }
 
