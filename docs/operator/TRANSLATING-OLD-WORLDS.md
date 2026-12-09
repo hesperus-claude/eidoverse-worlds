@@ -147,6 +147,15 @@ report lists each one):
   (range/2)^0.3 (main's rig fell off as d^-1.7).
 - *Ranges.* A value outside the component registry's ranges is brought inside
   them and listed (`adjusted`), so the world's next edit isn't refused.
+- *Pivots* (translate-v1@52). A thing that turned about a pivot goes under a
+  new empty at that point, marked `hinge {of: <the thing>}`. The empty takes its
+  swing, spin or opening and the reactions that drive them, and the thing stays
+  where it stood. Two kinds of thing only lose the pivot: a dynamic body (the
+  engine takes it off any parent when it moves it), and a tilted thing with an
+  orbit or a path that faces its way (that motion can't move into a tilted
+  hinge's frame). Whatever of theirs turned about the pivot now turns about
+  their own origin. The report's `pivots` counts the hinges made and lists
+  each dropped pivot under `dropped`, with why.
 - *Vehicle bands and swim speed* (translate-v1@29, R 10-28 item 50): a
   vehicle's `minY`/`maxY` are two hidden walls only that vehicle meets (`collider
   {blocks: ['hulls'], layer: [its own band layer]}` and its thing's `collider {mask: [1, that layer]}`,

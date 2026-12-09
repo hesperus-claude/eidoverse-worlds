@@ -74,7 +74,11 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
     { seq: 13, ts: 14, actor: "ann", verb: "mount", args: { id: "chime", to: "bench", slot: "hook" } },
     { seq: 14, ts: 15, actor: "ann", verb: "motion", args: { id: "chime", type: "pendulum", axis: [1, 0, 0], amp: 0.3 } },
     { seq: 15, ts: 16, actor: "ann", verb: "spawn", args: { id: "lamp2", lib: "crate", pos: [5, 0, 5], yaw: 1.1, scale: 1.7 } },
-    { seq: 16, ts: 17, actor: "ann", verb: "motion", args: { id: "lamp2", type: "pendulum", axis: [1, 0, 0], amp: 0.5, period: 2, damp: 0, pivot: [0.2, 1.5, 0.1] } }];
+    { seq: 16, ts: 17, actor: "ann", verb: "motion", args: { id: "lamp2", type: "pendulum", axis: [1, 0, 0], amp: 0.5, period: 2, damp: 0, pivot: [0.2, 1.5, 0.1] } },
+    // a v1 spawn keeps a full q (fold.js orient): a tilted gate that orbits and opens, with a pivot
+    { seq: 17, ts: 18, actor: "ann", verb: "spawn", args: { id: "gate", lib: "crate", pos: [9, 0, 9], q: [Math.sin(0.15), 0, 0, Math.cos(0.15)] } },
+    { seq: 18, ts: 19, actor: "ann", verb: "comp", args: { id: "gate", type: "door", data: { open: false } } },
+    { seq: 19, ts: 20, actor: "ann", verb: "motion", args: { id: "gate", type: "orbit", radius: 2, period: 10, pivot: [0.5, 0, 0] } }];
   const t = translate(old), pl = t.out.findIndex((e) => e?.verb === "lift-pivots");
   const pre = fold(t.out.slice(0, pl)).entities, post = fold(t.out).entities, C = (E, id) => E[id]?.c ?? {};
   const tf = (c) => ({ pos: c.transform?.pos ?? [0, 0, 0], q: c.transform?.q ?? [0, 0, 0, 1], scale: c.transform?.scale ?? [1, 1, 1] });
@@ -91,6 +95,10 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
   check("SI14 …its hinge (marked hinge {of: lamp}) rides the post and takes the push that drives the swing; the lamp keeps its lock (which guards the hinge) and neither swing nor push",
     H.parent?.to === "post" && H.hinge?.of === "lamp" && H.lock === undefined && C(post, "lamp").lock != null && H.reactions?.push?.kind === "impulse" && C(post, "lamp").parent?.to === "lamp-hinge" && !C(post, "lamp").motion && !C(post, "lamp").reactions?.push, { H, lamp: C(post, "lamp") });
   check("SI15 a dynamic body with a v1 pivot only loses the pivot: no hinge (the engine unparents what it moves), its swing its own", !post["ball-hinge"] && C(post, "ball").pivot === undefined && C(post, "ball").motion?.type === "pendulum" && !C(post, "ball").parent, C(post, "ball"));
+  const dr = Object.fromEntries((t.stats.pivotsDropped ?? []).map((d) => [d.id, d.why]));
+  check("SI15b each pivot the translation drops with no hinge is listed with why and what turns about the origin now (a dynamic body; a tilted gate whose orbit can't move into a tilted hinge's frame), and only hinges are counted as hinged (bot r17 #13)",
+    !post["gate-hinge"] && C(post, "gate").pivot === undefined && C(post, "gate").openable && /dynamic body.*swing or spin now turns about its own origin/.test(dr.ball ?? "") && /tilted.*orbit.*opening now turns about its own origin/.test(dr.gate ?? "")
+      && Object.keys(dr).length === 2 && t.stats.hinged === 3, { dropped: t.stats.pivotsDropped, hinged: t.stats.hinged });
   const sock = Object.keys(post).find((k) => C(post, k).socket?.name === "hook" && C(post, k).parent?.to === "bench"), ch = C(post, "chime-hinge"), wa = at(pre, "chime", 0, true), wb = at(post, "chime", 0, false);
   check("SI16 a v1 swing in a socket hangs its hinge in the socket (the hinge is what sits there, the swing under it), and stands where it stood",
     !!sock && ch.parent?.to === sock && ch.hinge?.of === "chime" && C(post, "chime").parent?.to === "chime-hinge" && ch.motion?.type === "pendulum" && Math.hypot(...wa.pos.map((v, i) => v - wb.pos[i])) < 1e-9, { sock, ch, chime: C(post, "chime") }); }

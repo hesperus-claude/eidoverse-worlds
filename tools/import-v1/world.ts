@@ -214,6 +214,7 @@ function reportOf(srcBytes: Buffer, world: string, unparsed: number, deferred: A
     ...(r.stats.rights ? { rights: r.stats.rights } : {}),
     ...(r.stats.effects ? { effects: r.stats.effects } : {}),
     ...(r.stats.adjusted ? { adjusted: r.stats.adjusted } : {}),
+    ...(r.stats.hinged || r.stats.pivotsDropped ? { pivots: { hinged: r.stats.hinged ?? 0, ...(r.stats.pivotsDropped ? { dropped: r.stats.pivotsDropped } : {}) } } : {}),
     people,
     bans,
     ownerWarning: claim ? null : ownerWarning(world, people),

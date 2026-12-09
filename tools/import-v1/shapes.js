@@ -7,7 +7,7 @@ import { isSocketC } from "../../shared/protocol/authority/sockets.js";
 import { lifter, isLegacyParent } from "./sockets.js";
 import { emptyState, applyInPlace } from "../../shared/protocol/fold.js";
 import { isObj } from "../../shared/protocol/is.js";
-import { hingeIdBase, hingeSplit, hingeWrites } from "../../shared/hinge.js";
+import { hingeIdBase, hingeSplit, hingeTurners, hingeWrites } from "../../shared/hinge.js";
 export const OLD_LIGHT_DECAY = 1.7;
 export const OLD_LIGHT_INTENSITY = 16;
 export { AXIS_VECTORS };
@@ -144,18 +144,21 @@ export const isTailLift = (e) => e?.kind === "request" && e.actor === "system" &
 /** The things a projection stores a `pivot` on, in id order. */
 export const pivotHosts = (st) => Object.keys(st.entities).filter((k) => isObj(st.entities[k].c.pivot)).sort();
 const fine = (v) => +v.toPrecision(12) + 0;
-/** One thing's pivot lift: {ops, hinge (its new parent's id, or null)}. The thing goes under a new empty at its pivot
- *  (shared/hinge.js), keeping its world pose; what turns it moves up to the empty. A dynamic body, which the engine
- *  unparents when it moves it, only loses the pivot. `ever`: every id the world made (never reused). */
+/** One thing's pivot lift: {ops, hinge (its new parent's id, or null), dropped (why it only lost the pivot, or absent)}. The
+ *  thing goes under a new empty at its pivot (shared/hinge.js), keeping its world pose; what turns it moves up to the empty.
+ *  A dynamic body (the engine unparents what it moves) and a tilted orbit only lose the pivot. `ever`: ids ever made. */
 export function liftPivotOps(st, ever, id) {
   const c = st.entities[id].c, p = c.pivot?.pos, ops = [];
   const set = (k, comp, v) => ops.push({ op: "set", id: k, comp, value: v }), del = (k, comp) => ops.push({ op: "delete", id: k, comp });
-  if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) || c.physics?.kind === "dynamic") { del(id, "pivot"); return { ops, hinge: null }; }
+  // what an operator approving the report reads when the pivot goes with no hinge: why, and what turns about the origin now
+  const lost = (why) => { const up = Object.keys(hingeTurners(c).up).filter((k) => k !== "reactions"); del(id, "pivot");
+    return { ops, hinge: null, dropped: `${why}; ${up.length ? `its ${up.map((k) => (k === "motion" ? "swing or spin" : "opening")).join(" and ")} now turns about its own origin` : "nothing read the pivot"}` }; };
+  if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) return lost("its pivot isn't a point");
+  if (c.physics?.kind === "dynamic") return lost("it is a dynamic body, which the engine takes off any parent when it moves it");
   const { hinge, leaf } = hingeSplit({ ...COMPONENTS.transform.defaults, ...(c.transform ?? {}) }, p);
-  // what turns it goes up; its own orbit, path or oscillation is rewritten into the hinge's frame (a tilted thing's level
-  // orbit can't be: it keeps its place and only loses the pivot, which no orbit ever read)
+  // what turns it goes up; its own orbit, path or oscillation is rewritten into the hinge's frame (a tilted orbit can't be)
   const w = hingeWrites(c, null, { pos: hinge.pos, q: hinge.q });
-  if (w.why) { del(id, "pivot"); return { ops, hinge: null }; }
+  if (w.why) return lost(`it is tilted, and its ${c.motion?.type === "orbit" ? "orbit" : "path"} can't move into a tilted hinge's frame`);
   const base = hingeIdBase(id); let h = base;
   for (let n = 2; st.entities[h] || ever.has(h); n++) h = `${base.slice(0, 64 - String(n).length)}${n}`;
   ops.push({ op: "create", id: h });

@@ -874,9 +874,10 @@ export function translate(oldEntries, { onDivergence, foldBuild, key, operator, 
       for (const o of ops) if (o.op === "create") ever.add(o.id);
       const lift = push({ kind: "request", actor: "system", verb: "lift-sockets", ts: clock(), body: { id: h, made, moved } });
       push({ kind: "change", actor: "system", cause: lift, ts: clock(), ...changeBody(unNegZero(ops)) }); stats.change++; stats.ops += ops.length; stats.lifted = (stats.lifted ?? 0) + 1; }
-    for (const id of pivotHosts(v4)) { const { ops, hinge } = liftPivotOps(v4, ever, id); if (hinge) ever.add(hinge);
+    for (const id of pivotHosts(v4)) { const { ops, hinge, dropped } = liftPivotOps(v4, ever, id); if (hinge) ever.add(hinge);
       const lift = push({ kind: "request", actor: "system", verb: "lift-pivots", ts: clock(), body: { id, hinge } });
-      push({ kind: "change", actor: "system", cause: lift, ts: clock(), ...changeBody(unNegZero(ops)) }); stats.change++; stats.ops += ops.length; stats.hinged = (stats.hinged ?? 0) + 1; } }
+      push({ kind: "change", actor: "system", cause: lift, ts: clock(), ...changeBody(unNegZero(ops)) }); stats.change++; stats.ops += ops.length;
+      if (hinge) stats.hinged = (stats.hinged ?? 0) + 1; else (stats.pivotsDropped ??= []).push({ id, why: dropped }); } }
   stats.out = out.length;
   if (addr) { stats.modelsHashed = [...seenModels.values()].filter(Boolean).length; stats.modelsUnhashed = [...seenModels].filter(([, a]) => !a).map(([p]) => p); }
   const mapped = [...volumeMappings(v1), ...carriedMappings(v1), ...lampMappings(v1, lampsOf)]; if (mapped.length) stats.mapped = mapped;
