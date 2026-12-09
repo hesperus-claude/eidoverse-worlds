@@ -7,8 +7,8 @@ import { COMPONENTS, PENDULUM, unitTransform } from "../componentspec.js";
 import { r3 } from "../round.js";
 import { UP } from "./ctx.js";
 import { Refusal, refuse, said } from "./refuse.js";
-import { delOp, isE, lockedC, setOp } from "./storage.js";
-import { aabb, ancestors, descendants, qrot, worldT } from "./math.js";
+import { delOp, isE, setOp } from "./storage.js";
+import { aabb, ancestors, bindingLocks, descendants, qrot, worldT } from "./math.js";
 import { implicitOpens, isSocketC, socketsOf, toggleOf } from "./sockets.js";
 import { admits } from "./rights.js";
 import { whoWords } from "../roles.js";
@@ -92,7 +92,7 @@ function buildUse(ctx, a) {
       if (!te) { skipped.push({ id: t, why: "it isn't here any more" }); continue; }
       const home = te.c.home;
       if (!home) { skipped.push({ id: t, why: "it has no home" }); continue; }
-      if ([t, ...ancestors(ctx.st, t)].some((k) => lockedC(ctx.st.entities[k]?.c))) { skipped.push({ id: t, why: "it is locked" }); continue; }
+      if (bindingLocks(ctx.st, t).length) { skipped.push({ id: t, why: "it is locked" }); continue; }
       const hp = home.parent; if (hp && !ctx.st.entities[hp.to]) { skipped.push({ id: t, why: `its home parent ${hp.to} is gone` }); continue; }
       { const sf = ctx.w.sim(), b = sf.sim?.bodies[t]; if (sf.launched[t] && b && !b.resting) { skipped.push({ id: t, why: "it is in flight; press again once it lands" }); continue; } }
       if (sameHome(ctx.st, t, home) && !ctx.w.presence.holds[t] && vec3s(te.c.transform?.scale).every((x, i) => Math.abs(x - homeScale(ctx.st, t, home)[i]) < 1e-4)) { atHome++; continue; }

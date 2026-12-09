@@ -5,8 +5,7 @@ import { feetOn } from "../../shove.js";
 import { r3 } from "../round.js";
 import { UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
-import { lockedC } from "./storage.js";
-import { aabb, ancestors, descendants, worldT } from "./math.js";
+import { aabb, ancestors, bindingLocks, descendants, worldT } from "./math.js";
 import { isSocketC } from "./sockets.js";
 const lacks = (...a) => UP.lacks(...a);
 const lastTouch = (...a) => UP.lastTouch(...a);
@@ -76,6 +75,6 @@ function occupyRights(w, st, s, who, role, norm, made) {
     const whose = cap ? " (" + said(holder) + "'s, whose rights this write carries)" : "; you are " + role;
     if (n) refuse("rights", "a socket is part of its host, so " + op.id + " is an edit of " + at + ": that needs " + needWords(n) + whose, "ask " + h + "'s builder or an owner; a socket on a thing of your own needs nothing more", { needs: n, host: h });
     // every lock above the socket binds, as in the gate: a nearer or weaker one never hides a farther or stronger one (cold read r11, L1)
-    for (const k of [h, ...ancestors(st, h)].filter((x) => lockedC(st.entities[x]?.c))) lockCheck(w, st, who, role, k, { ...as, id: op.id }, at); }
+    for (const k of bindingLocks(st, h)) lockCheck(w, st, who, role, k, { ...as, id: op.id }, at); }
 }
 export { clearOccupant, leftOccupied, occupiedRefuse, occupantOf, occupyRights, setOccupant, occupantOn, vacateAt, vacateWhy, vacatesFor };

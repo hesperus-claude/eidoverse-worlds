@@ -1428,6 +1428,23 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
   ok(dk.ok && uk.ok && W().entities[hbk]?.c.hinge?.of === "sbk" && um.ok && y4.ok && ub.ok && W().entities[hch]?.c.hinge?.of === "sch" && hingeIn(W(), "sch") === null,
     "HK2 undo passes through inert marks: a stale hinge deleted comes back, mark and all; an unmark undone after something else came to hang there puts the mark back, inert while the hinge holds two", { dk: dk.refused ?? dk.ok, uk: uk.refused ?? uk.ok, um: um.refused ?? um.ok, ub: ub.refused ?? ub.ok }); }
 
+// ---- HL: every check of the locks that bind a thing reads its thing's lock when it is a marked hinge, as the gate does (bot r17 #1, #48, #50) ----
+if (runs("HL1", "HL2", "HL3")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
+  hl("ann", "create-world", { title: "hl" }); hl("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
+  hl("ann", "create", { id: "gl", components: { transform: T([0.5, 0, 0]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
+  hl("ann", "create", { id: "gh", components: { transform: T([0, 0, 2]), grabbable: {}, home: { pos: [0, 0, 0] }, hinge: { of: "gl" } } });
+  hl("ann", "set", { id: "gl", component: "parent", value: { to: "gh" } }); hl("ann", "set", { id: "gl", component: "transform", value: T([0.5, 0, 0]) });
+  hl("ann", "create", { id: "fb", components: { transform: T([3, 0, 2]), mesh: { shape: "box", size: [0.5, 0.5, 0.5] }, home: { pos: [3, 0, 0] } } });
+  hl("ann", "create", { id: "btn", components: { transform: T([6, 0, 0]), mesh: { shape: "box", size: [0.3, 0.3, 0.3] }, reactions: { press: { kind: "reset", targets: ["gh", "fb"] } } } });
+  const lk = hl("ann", "set", { id: "gl", component: "lock", value: true });
+  hl("bob", "move", { to: [0, 0, 2.6] }); const g = hl("bob", "grab", { id: "gh" });
+  ok(lk.ok && code(g) === "locked" && g.refused?.lock === "gl", "HL1 a grabbable empty marked as a locked leaf's hinge can't be picked up: the leaf's lock guards it, as it guards a move", g.refused ?? g.ok);
+  const sk = hl("bob", "create", { id: "gs", components: { parent: { to: "gh" }, transform: T([0, 1, 0]), socket: { name: "s" } } });
+  ok(code(sk) === "locked" && !E("gs"), "HL2 a builder can't add a socket to that hinge either (a socket is an edit of its host, and the leaf's lock guards the host)", sk.refused ?? sk.ok);
+  hl("bob", "move", { to: [6, 0, 0.6] }); const rs = hl("bob", "use", { id: "btn", action: "press" });
+  ok(rs.ok && JSON.stringify(E("fb").transform.pos) === "[3,0,0]" && JSON.stringify(E("gh").transform.pos) === "[0,0,2]" && JSON.stringify(rs.skipped ?? rs.notes ?? []).includes("gh"),
+    "HL3 a reset that targets that hinge and a free box skips the hinge as locked and resets the box (not refused whole)", { rs: rs.refused ?? rs, fb: E("fb").transform.pos, gh: E("gh").transform.pos }); }
+
 // ---- SW: a push (old-vs-new review 10-06 #5) — the impulse kind, reserved at the shape audit (10-16) and open again since
 // Mica 10-31 (decision row 19): a builder writes it, use swings the seat, and the v1 mapping a translated world carries ----
 if (runs("SW1", "SW1b", "SW1c", "SW4", "SW5", "SW6", "SW7", "SW8", "UC1")) { const sw = callAt("swingpush");

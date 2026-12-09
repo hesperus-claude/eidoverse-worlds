@@ -3,8 +3,8 @@ import { qNorm } from "../../rot.js";
 import { r3 } from "../round.js";
 import { UP } from "./ctx.js";
 import { Refusal, refuse, said } from "./refuse.js";
-import { holdsCustody, lockedC, qr3, scratch, setOp } from "./storage.js";
-import { ancestors, obbs, satDepth, worldT } from "./math.js";
+import { holdsCustody, qr3, scratch, setOp } from "./storage.js";
+import { bindingLocks, obbs, satDepth, worldT } from "./math.js";
 import { familyOf, geoOf, groundOf, hitsIx, hullOnly, near, spend } from "./spatial.js";
 import { maskOf, solidOff } from "../simlayer.js";
 import { clearOccupant, occupantOf } from "./occupants.js";
@@ -115,8 +115,8 @@ const DRIVE_VERBS = {
     const spec = driveOf(e.c); if (!spec) refuse("doesnt-apply", `${a.id} has no drive: it isn't something to drive`, `a builder gives it one: set {id: '${a.id}', component: 'drive', value: {maxSpeed, turnRate}}`);
     const helm = helmOf(st, a.id);
     if (!helm || occupantOf(w, st, actor)?.to !== helm) refuse("rights", helm ? `you aren't at ${a.id}'s helm (${helm})` : `${a.id} has no helm: a socket child with station {action: 'drive', input: {move: 'drive'}}`, helm ? `use {id: '${a.id}', action: 'drive', args: {socket: '${st.entities[helm].c.socket.name}'}} first` : "a builder adds one");
-    const lock = [a.id, ...ancestors(st, a.id)].find((k) => lockedC(st.entities[k]?.c));
-    if (lock) refuse("locked", `${lock === a.id ? a.id : `${a.id} hangs from ${lock}, which`} is locked: it can't be driven`, "someone who may lift the lock lifts it");
+    const lock = bindingLocks(st, a.id)[0];
+    if (lock) refuse("locked", `${lock === a.id ? a.id : st.entities[lock]?.c.parent?.to === a.id ? `${a.id} is the hinge of ${lock}, which` : `${a.id} hangs from ${lock}, which`} is locked: it can't be driven`, "someone who may lift the lock lifts it");
     const now = paceOf(w); let L = liveLease(w, st, a.id);
     if (!L) { const sat = occupantOf(w, st, actor).t; L = leases(w)[a.id] = { by: actor, pose: poseOf(st, a.id), logged: loggedKey(st, a.id), at: Number.isFinite(sat) ? sat : now, beat: now, committed: now }; w.presenceDirty = true; }
     L.beat = now;

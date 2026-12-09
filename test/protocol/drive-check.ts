@@ -341,4 +341,11 @@ await C("D27", "the door: layer and mask are lists of numbers 1..32 or names, ea
   return [["zero", "big", "upper", "twice", "str", "dyn"].every((k) => !r[k].ok) && /isn't a layer/.test(r.zero.refused?.reason ?? "") && /twice/.test(r.twice.refused?.reason ?? "") && /layer.*1/.test(r.dyn.refused?.reason ?? "") && r.good.ok && r.dynOk.ok,
     Object.fromEntries(Object.entries(r).map(([k, v]) => [k, show(v)]))]; });
 
+await C("D29", "an empty hull marked as the hinge of a locked thing hanging under it can't be driven: the thing's lock guards its hinge, as it guards a move (bot r17 #49)", () => {
+  const s = session({ hull: { transform: tf([0, 1, 0]), drive: HULL.drive } });
+  const lf = s.call("create", { id: "leaf", components: { transform: tf([1, 0, 0]), parent: { to: "hull" }, mesh: { shape: "box", size: [1, 1, 0.1] } } });
+  const mk = s.call("set", { id: "hull", component: "hinge", value: { of: "leaf" } }), lk = s.call("set", { id: "leaf", component: "lock", value: true });
+  const b = s.board("vic"), r = s.call("drive", { id: "hull", pos: [0, 1, 1], q: [0, 0, 0, 1] }, "vic");
+  return [lf.ok && mk.ok && lk.ok && b.ok && r.refused?.code === "locked", { lf: show(lf), mk: show(mk), lk: show(lk), b: show(b), r: show(r) }]; });
+
 console.log(`[drive-check] ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

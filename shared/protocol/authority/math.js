@@ -1,7 +1,8 @@
 import { COMPONENTS } from "../componentspec.js";
 import { r3 } from "../round.js";
 import { boxOfM, geomE } from "./catalogue.js";
-import { qr3 } from "./storage.js";
+import { lockedC, qr3 } from "./storage.js";
+import { hingeGuard } from "../../hinge.js";
 const yawQ = (y) => [0, Math.sin(y / 2), 0, Math.cos(y / 2)];
 const qYaw = (q) => 2 * Math.atan2(q[1], q[3]);
 function qmul(a, b) {
@@ -80,6 +81,8 @@ const descendants = (st, id) => Object.keys(st.entities).filter((k) => {
   let p = st.entities[k].c.parent?.to, n = 0; while (p && n++ < 32) { if (p === id) return true; p = st.entities[p]?.c.parent?.to; } return false;
 });
 const ancestors = (st, id) => { const out = []; let p = st.entities[id]?.c.parent?.to, n = 0; while (p && n++ < 32) { out.push(p); p = st.entities[p]?.c.parent?.to; } return out; };
+// the locked things whose lock binds `id`, nearest first: its own, its thing's when it is a marked hinge (hinge.js hingeGuard), each above it
+const bindingLocks = (st, id) => [...new Set([id, hingeGuard((k) => st.entities[k]?.c, id, lockedC), ...ancestors(st, id)])].filter((k) => k && lockedC(st.entities[k]?.c));
 
 const UPRIGHT = Math.cos(10 * Math.PI / 180);
 function surfacesOf(st, id) {
@@ -132,4 +135,4 @@ function rectMeets(s, min, max) {
   for (const ax of [u, v, [1, 0], [0, 1]]) if (Math.abs(d2(bc, ax)) >= hx * Math.abs(d2(u, ax)) + hz * Math.abs(d2(v, ax)) + bh[0] * Math.abs(ax[0]) + bh[1] * Math.abs(ax[1])) return false;
   return true;
 }
-export { NONE, UPRIGHT, aabb, inRect, rectMeets, ancestors, boxToObb, crs, descendants, dot, hits, isI, localFrom, obbs, overlap, qYaw, qinv, qmul, qrot, satCost, satDepth, solids, surfacesOf, worldT, yawQ };
+export { NONE, UPRIGHT, aabb, inRect, rectMeets, ancestors, bindingLocks, boxToObb, crs, descendants, dot, hits, isI, localFrom, obbs, overlap, qYaw, qinv, qmul, qrot, satCost, satDepth, solids, surfacesOf, worldT, yawQ };

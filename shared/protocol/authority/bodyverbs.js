@@ -11,7 +11,7 @@ import { UP, CTX } from "./ctx.js";
 import * as C from "../consent.js";
 import { Refusal, refuse, said } from "./refuse.js";
 import { delOp, lockedC, scratch, setOp } from "./storage.js";
-import { aabb, ancestors, descendants, localFrom, qYaw, worldT } from "./math.js";
+import { aabb, ancestors, bindingLocks, descendants, localFrom, qYaw, worldT } from "./math.js";
 import { familyOf, groundOf, groundReady, hitsIx, near, spatial, supportBelow, supportUnder } from "./spatial.js";
 import { admits, lastSetterOf, lockStrength, may, roleOf } from "./rights.js";
 import { whoWords } from "../roles.js";
@@ -105,7 +105,7 @@ const EMBODIED_VERBS = {
     if (!g.enabled) refuse("not-grabbable", `${a.id} can't be picked up now (its grabbable.enabled is false)`, "a builder can turn it back on: set {id, component: 'grabbable', value: {…, enabled: true}}");
     const need = g.who; const role = roleOf(st, actor); if (!admits(st, actor, need)) refuse("rights", `only ${whoWords(need)} may pick up ${a.id}`, `ask someone who can, or ask the owner to set ${g.source}.who: 'member'`);
     if (held && !g.steal && !R.isOwner(role)) refuse("held", `${said(held.by)} is holding ${a.id}, and it can't be taken from a hand (grabbable.steal is false)`, "wait till they let go (an owner may take it)");
-    for (const k of [a.id, ...ancestors(st, a.id)]) if (lockedC(st.entities[k]?.c)) refuse("locked", `${k === a.id ? `${a.id} is locked` : `${a.id} is attached to ${k}, which is locked`}, so it can't be picked up`, unlockFix(w, st, k), { lock: k });
+    for (const k of bindingLocks(st, a.id)) refuse("locked", `${k === a.id ? `${a.id} is locked` : st.entities[k]?.c.parent?.to === a.id ? `${a.id} is the hinge of ${k}, which is locked` : `${a.id} is attached to ${k}, which is locked`}, so it can't be picked up`, unlockFix(w, st, k), { lock: k });
     occupiedRefuse(w, st, a.id, actor, "picked up");
     { const mine = Object.keys(w.presence.holds).filter((k) => k !== a.id && w.presence.holds[k].by === actor);
       if (mine.length >= MAX_HELD) refuse("hold-limit", `you are already holding ${mine.length} things (${mine.join(", ")}), and ${MAX_HELD} is the most you can carry here`, `put one down first: put {id: '${mine.at(-1)}'}`); }
@@ -253,7 +253,7 @@ const EMBODIED_VERBS = {
     const ph = e.c.physics;
     if (ph?.kind !== "dynamic") refuse("not-dynamic", `${a.id} isn't something you can punt`, `a builder can make it so: set {id: '${a.id}', component: 'physics', value: {kind: 'dynamic'}}`);
     const need = ph.who ?? DEFAULT_WHO; if (!admits(st, actor, need)) refuse("rights", `only ${whoWords(need)} may punt ${a.id}`, "ask the owner to set physics.who: 'member'");
-    for (const k of [a.id, ...ancestors(st, a.id)]) if (lockedC(st.entities[k]?.c)) refuse("locked", `${k === a.id ? `${a.id} is locked` : `${a.id} is attached to ${k}, which is locked`}, so it can't be punted`, unlockFix(w, st, k), { lock: k });
+    for (const k of bindingLocks(st, a.id)) refuse("locked", `${k === a.id ? `${a.id} is locked` : st.entities[k]?.c.parent?.to === a.id ? `${a.id} is the hinge of ${k}, which is locked` : `${a.id} is attached to ${k}, which is locked`}, so it can't be punted`, unlockFix(w, st, k), { lock: k });
     const held = w.presence.holds[a.id]; if (held) refuse("held", `${said(held.by)} is holding ${a.id}`, "grab it to take it (the latest grab wins), or wait till they let go");
     occupiedRefuse(w, st, a.id, actor, "punted");
     shaped(e, a.id, st.entities["@world"]?.c["physics-engine"] ?? null);
