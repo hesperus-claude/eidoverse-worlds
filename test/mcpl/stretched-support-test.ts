@@ -293,6 +293,11 @@ console.log("an open door: a leaf under a hinge");
   // an empty has no parts, so a part motion on it moves nothing: its leaf keeps its support, as in the browser
   await flip("motion:lid", { ...hinge(false), "motion:lid": { node: "lid", type: "spin", degPerSec: 30, t0: 0 } }); const partMoved = groundAt(80.3, 2.05, 0);
   check("a part motion on an empty hinge (it has no parts) leaves its leaf's support where it is", near(partMoved, 2), `ground ${partMoved}`);
+  // a model swapped in on the hinge (the view says gone, then born) carries the leaf; swapped out, the leaf has its own support again
+  const swap = async (next: any) => { const prev = ag.entities.get("hinge"); ag.entities.set("hinge", next); for (const what of ["gone", "born"]) ag.onThingChange({ id: "hinge", what }, prev, true, "x", 0); await ag.ground.supportReady(); };
+  await swap({ ...hinge(false), model: "zz/door.glb" }); const carried = groundAt(80.3, 2.05, 0);
+  await swap(hinge(false)); let own: number | null = null; await tryUntil("the leaf holds a body again", () => near(own = groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
+  check("a model swapped in on a hinge takes its leaf's own support away (the model carries it), and swapped out gives it back", near(carried, 0) && near(own, 2), `with model ${carried}, without ${own}`);
   ag.mounts.delete("door"); ag.mounts.delete("mid"); ag.mounts.delete("box9"); ag.ground.dropSupport("door");
 }
 

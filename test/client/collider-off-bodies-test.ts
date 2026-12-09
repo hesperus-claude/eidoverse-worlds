@@ -327,6 +327,13 @@ const lq = stub.entities.get('ps2').parent.quaternion; tickMotion(); const ly0 =
 await until('the lid has turned since its first frame', () => { tickMotion(); return Math.abs(lq.y - ly0) > 0.02; }, { step: 10 });
 const [d2, m2] = drawnVsCollider('po2');
 check('a thing in a socket on a lid spun by a part motion: its collider stands where it is drawn this frame', d2 < 1e-6 && m2 > 1e-3, JSON.stringify([d2, m2]));
+// the part's motion and openable taken away, the lid snaps back to rest, and what sits on it goes back with it
+{ const { 'motion:lid': _, ...rest2 } = stub.comps.get('ph2'); stub.comps.set('ph2', rest2); tickMotion();
+  const [d3, m3] = drawnVsCollider('po2');
+  check('a part motion taken away: the lid snaps back, and the collider of the thing in its socket stands where it is drawn, at rest', d3 < 1e-6 && m3 < 1e-6, JSON.stringify([d3, m3])); }
+live('delete', { id: 'ph1', component: 'openable' }); tickOpenables(1200);
+{ const [d4, m4] = drawnVsCollider('po1');
+  check('a part openable taken away mid-swing: the lid goes back to rest, and the collider of the thing in its socket stands where it is drawn', d4 < 1e-6 && m4 < 1e-6, JSON.stringify([d4, m4])); }
 // a hinge scaled up refits what it carries at the new size, even before a render has updated the hinge's own matrix
 W.seed({ hinge11: { pos: [-60, 0, 40] }, leaf11: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 0.1] }, parent: { to: 'hinge11', offset: [0.5, 0, 0] } } });
 S.applyView(structuredClone(W.view()));
@@ -335,6 +342,12 @@ const near11 = step(-59.2, 40);
 live('set', { id: 'hinge11', component: 'transform', value: { pos: [-60, 0, 40], q: [0, 0, 0, 1], scale: [2, 2, 2] } }); settled();
 const far11 = step(-58.2, 40);
 check('a hinge scaled to twice its size: a walker stepping into the outer half of its leaf, drawn two metres wide now, is pushed out', moved(near11, -59.2, 40) && moved(far11, -58.2, 40), JSON.stringify([near11, far11]));
+// a move alone doesn't bake what the hinge carries again (only a scale change does): the leaf keeps its box, at its new place
+{ const b11 = C.colliders.get('leaf11').box;
+  live('set', { id: 'hinge11', component: 'transform', value: { pos: [-60, 0, 44], q: [0, 0, 0, 1], scale: [2, 2, 2] } }); settled();
+  const movedAt = step(-58.2, 44), leftAt = step(-58.2, 40);
+  check('the scaled hinge moved 4 m at the same scale: its leaf keeps the same box, not baked again, and blocks where it is drawn now', C.colliders.get('leaf11').box === b11 && moved(movedAt, -58.2, 44) && !moved(leftAt, -58.2, 40),
+    JSON.stringify([C.colliders.get('leaf11').box === b11, movedAt, leftAt])); }
 // a thing held or in flight is out of the walking grid, and so is what it carries (a thing in its socket) until it is back
 C.suspendCollider('dock', true); const held8 = step(4, -100);
 C.suspendCollider('dock', false); const back8 = step(4, -100);
@@ -347,5 +360,33 @@ live('set', { id: 'hinge12', component: 'parent', value: { to: 'host12' } }); se
 await until('the hinge rides the host', () => stub.entities.get('hinge12')?.userData?.mountedTo === 'host12');
 { const o = stub.entities.get('leaf12'); o.updateWorldMatrix(true, false); const w = o.matrixWorld.elements, e = C.colliders.get('leaf12').obj.position;
   check('a still hinge moved onto another still host (keeping its place): its leaf\'s collider stands where the leaf is drawn, and blocks there', Math.hypot(e.x - w[12], e.z - w[14]) < 1e-6 && moved(step(w[12], w[14]), w[12], w[14]), JSON.stringify([[e.x, e.z], [w[12], w[14]]])); }
+// a held box carrying a hinge and its leaf: the leaf stays out of the walking grid while the box is held, when it is fitted again
+// (its mesh changed) and when its hinge, opening, moves it; put back, it blocks where it is drawn
+W.seed({ box13: { pos: [-90, 0, 60], mesh: MESH }, hinge13: { pos: [0, 0, 0], parent: { to: 'box13', offset: [3, 0, 0] }, openable: { open: false, angle: Math.PI / 2, time: 0 } },
+  leaf13: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge13', offset: [0.5, 0, 0] } } });
+S.applyView(structuredClone(W.view()));
+await until('the leaf rides its hinge on the box', () => { settled(); return stub.entities.get('leaf13')?.userData?.mountedTo === 'hinge13' && stub.entities.get('hinge13')?.userData?.mountedTo === 'box13' && has('leaf13'); });
+tickOpenables(2000);
+const drawn13 = () => { const o = stub.entities.get('leaf13'); o.updateWorldMatrix(true, false); const w = o.matrixWorld.elements; return [+w[12].toFixed(3), +w[14].toFixed(3)]; };
+const free13 = step(-86.5, 60);
+C.suspendCollider('box13', true);
+live('set', { id: 'leaf13', component: 'mesh', value: { shape: 'box', size: [1, 2, 0.2] } }); settled();
+const refit13 = step(-86.5, 60);
+check('a leaf on a hinge on a held box, fitted again (its mesh changed): it blocks nobody while the box is held', moved(free13, -86.5, 60) && !moved(refit13, -86.5, 60) && has('leaf13'), JSON.stringify([free13, refit13, has('leaf13')]));
+live('set', { id: 'hinge13', component: 'openable', value: { open: true, angle: Math.PI / 2, time: 0 } }); tickOpenables(2001); tickOpenables(2002);
+const [ox13, oz13] = drawn13(), open13 = step(ox13, oz13);
+check('…and opened while the box is held, the leaf swung away blocks nobody where it is drawn', Math.hypot(ox13 + 86.5, oz13 - 60) > 0.4 && !moved(open13, ox13, oz13), JSON.stringify([[ox13, oz13], open13]));
+C.suspendCollider('box13', false);
+const back13 = step(ox13, oz13);
+check('…and the box put back, the leaf blocks where it is drawn', moved(back13, ox13, oz13), JSON.stringify(back13));
+// a hinge taken off its host and moved in one view (the pose change read first, while it still hangs): its leaf's box goes with it
+W.seed({ host14: { pos: [-110, 0, 60] }, hinge14: { pos: [0, 0, 0], parent: { to: 'host14', offset: [0, 0, 0] } }, leaf14: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge14', offset: [0.5, 0, 0] } } });
+S.applyView(structuredClone(W.view()));
+await until('the leaf rides its hinge on the host', () => { settled(); return stub.entities.get('leaf14')?.userData?.mountedTo === 'hinge14' && stub.entities.get('hinge14')?.userData?.mountedTo === 'host14' && has('leaf14'); });
+for (const [tool, args] of [['delete', { id: 'hinge14', component: 'parent' }], ['set', { id: 'hinge14', component: 'transform', value: { pos: [-110, 0, 70], q: [0, 0, 0, 1] } }]] as const) { const r = W.call(tool, args); if (!r.ok) throw new Error(`${tool} refused: ${JSON.stringify(r.refused)}`); }
+S.applyView(structuredClone(W.view())); settled();
+{ const o = stub.entities.get('leaf14'); o.updateWorldMatrix(true, false); const w = o.matrixWorld.elements, e = C.colliders.get('leaf14').obj.position;
+  check('a hinge taken off its host and moved 10 m in the same view: its leaf\'s collider stands where the leaf is drawn, and blocks there', !stub.entities.get('hinge14').userData?.mountedTo && Math.abs(w[14] - 70) < 1e-6 && Math.hypot(e.x - w[12], e.z - w[14]) < 1e-6 && moved(step(w[12], w[14]), w[12], w[14]),
+    JSON.stringify([[e.x, e.z], [w[12], w[14]]])); }
 rmSync(SCRATCH, { recursive: true, force: true });
 done();

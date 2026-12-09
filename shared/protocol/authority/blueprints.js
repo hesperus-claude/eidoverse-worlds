@@ -85,6 +85,8 @@ function buildUpdate(ctx, a, w) {
   const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   const ops = [], made = [], conflicts = [], kept = [], orphaned = [], pivotsDropped = [], madeDropped = [];
   const theirsDrop = new Map(theirs.parts.map((p) => [p.key, withoutPivots(p.components ?? {}).dropped]));   // what the newer blueprint itself held
+  const pivotOf = (parts) => new Map(parts.map((p) => [p.key, p.components?.pivot]));
+  const baseP = pivotOf(base.parts), theirsP = pivotOf(theirs.parts), brought = [];
   const unstamp = (k, v) => (k === "physics" && v && typeof v === "object" && !Array.isArray(v) ? (({ shape, ...rest }) => rest)(v) : v);
   const onlyStamp = (k, v) => k === "physics" && eq(Object.keys(unstamp(k, v) ?? {}), ["kind"]) && (v.kind === "static" || v.kind === "kinematic");
   const skipComp = new Set(["copy-of", "parent"]);
@@ -96,6 +98,7 @@ function buildUpdate(ctx, a, w) {
       made.push(...createOps(id, c)); continue; }
     if (!T[key]) { if (mineE && Object.keys(B[key]).every((k) => skipComp.has(k) || eq(unstamp(k, B[key][k]), unstamp(k, mineE.c[k]))) && Object.keys(mineE.c).every((k) => skipComp.has(k) || Object.hasOwn(B[key], k) || onlyStamp(k, mineE.c[k]))) ops.push(delOp(id)); else if (mineE) orphaned.push(id); continue; }
     if (!mineE) { kept.push({ id, why: "you deleted it in this copy" }); continue; }
+    if (theirsP.get(key) !== undefined && !eq(theirsP.get(key), baseP.get(key))) brought.push(id);   // a pivot component the newer blueprint brings to a part, left out
     for (const comp of new Set([...Object.keys(B[key]), ...Object.keys(T[key])])) {
       if (unmerged.has(comp) || (key === base.root && (comp === "transform" || comp === "parent"))) continue;
       const b = B[key][comp], t = T[key][comp], m = mineE.c[comp];
@@ -129,7 +132,7 @@ function buildUpdate(ctx, a, w) {
   ops.unshift(...made);
   if (orphaned.length) ctx.notes.push({ orphaned, why: "gone upstream but you changed them here: kept, still yours" });
   if (kept.length) ctx.notes.push({ keptYours: kept });
-  const rewrote = [...new Set([...madeDropped, ...pivotsDropped.filter((id) => ops.some((o) => o.id === id && o.comp === "motion" && o.op === "set"))])];   // a part it made, or a field it rewrote; one it never touches stays as it was
+  const rewrote = [...new Set([...madeDropped, ...brought, ...pivotsDropped.filter((id) => ops.some((o) => o.id === id && o.comp === "motion" && o.op === "set"))])];   // a part it made, or a field it rewrote; one it never touches stays as it was
   if (rewrote.length) ctx.notes.push({ pivotsDropped: rewrote, why: "The copy leaves out a pivot from an older world. Nothing reads that pivot, so the copy turns about its own origin." });
   for (const o of ops) ctx.refs.add(o.id);
   return ops;

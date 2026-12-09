@@ -210,7 +210,7 @@ export function fitCollider(id, obj, { collide, scale = 1, lib = null, localFram
     return;
   }
   colliders.set(id, entry);
-  if (rigid) { rigidIds.add(id); carriedOf.clear(); }
+  if (rigid) { entry.cooked = worldScale(obj); rigidIds.add(id); carriedOf.clear(); }
   if (!outOfGrid(id, entry)) bucketAdd(id, entry);
 }
 
@@ -220,6 +220,17 @@ function rigidFrame(src, f = { position: new THREE.Vector3(), quaternion: new TH
   src.matrixWorld.decompose(f.position, f.quaternion, _gS);
   f.rotation.setFromQuaternion(f.quaternion);
   return f;
+}
+const worldScale = (src, out = new THREE.Vector3()) => { src.updateWorldMatrix(true, false); src.matrixWorld.decompose(_gP, _gQ, out); return out; };
+const _wS = new THREE.Vector3();
+/** A rigid box has its world scale baked in: bake it again only when that scale changed. A move or turn alone keeps the box,
+ *  as Godot's Jolt body rebuilds its shapes only when its scale changes (JoltBody3D::set_transform). True when it re-baked. */
+function recook(e) {
+  const s = worldScale(e.src, _wS), c = e.cooked;
+  if (c && Math.abs(s.x - c.x) <= 1e-6 * Math.max(1, Math.abs(c.x)) && Math.abs(s.y - c.y) <= 1e-6 * Math.max(1, Math.abs(c.y)) && Math.abs(s.z - c.z) <= 1e-6 * Math.max(1, Math.abs(c.z))) return false;
+  const box = localBox(e.src, true); if (box.isEmpty()) return false;
+  e.box = box; e.exact = null; e.lie = null; e.cooked = s.clone();
+  return true;
 }
 function carriesFrom(src, id) {
   for (let o = src.parent; o; o = o.parent) if (o.userData?.entityId === id) return true;
@@ -237,7 +248,7 @@ function refreshUnder(id, refit = false) {
   for (const rid of rigidIds) {
     const e = colliders.get(rid);
     if (!e?.src || (rid !== id && !carriesFrom(e.src, id))) continue;
-    if (refit && rid !== id) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }   // a rescale above it bakes into its box
+    if (refit && rid !== id && recook(e)) decide(e, 1);   // a rescale above it bakes into its box
     rigidFrame(e.src, e.obj);
     if (!outOfGrid(rid, e)) { bucketRemove(rid, e); bucketAdd(rid, e); }
   }
@@ -359,7 +370,7 @@ export const structureBoxIds = (ownerId) => structureIds.get(ownerId) ?? [];
  *  becomes walkable-inside) and re-buckets with the scaled footprint. */
 export function refitCollider(id) {
   const e = colliders.get(id);
-  if (e?.src) { const box = localBox(e.src, true); if (!box.isEmpty()) { e.box = box; e.exact = null; e.lie = null; decide(e, 1); } }
+  if (e?.src) { recook(e); decide(e, 1); }   // a preference change re-decides at the box it has
   refreshUnder(id, true);
   if (!e || e.src) return;
   bucketRemove(id, e);

@@ -118,6 +118,7 @@ export function tickMotion() {
     if (b && part.parent) {
       part.position.set(...b.pos);
       part.quaternion.fromArray(b.quat);
+      reindexCollider(k.slice(0, k.indexOf('\u0000')));   // what sits on the part goes back with it
     }
     delete part.userData.mbase;
   }

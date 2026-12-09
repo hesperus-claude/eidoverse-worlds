@@ -47,7 +47,7 @@ function apply(id, bag, o, r, f) {
 
 function restore(id, r) {
   if (!r?.drawn || !r.obj) return;
-  if (r.part) { const pb = r.obj.userData.mbase; if (pb) { r.obj.position.set(...pb.pos); r.obj.quaternion.fromArray(pb.quat); } return; }
+  if (r.part) { const pb = r.obj.userData.mbase; if (pb) { r.obj.position.set(...pb.pos); r.obj.quaternion.fromArray(pb.quat); reindexCollider(id); } return; }
   const b = r.obj.userData.base; if (!b) return;
   r.obj.position.set(...b.pos); const q = Array.isArray(b.q) && b.q.length === 4 ? b.q : qAxisAngle([0, 1, 0], b.yaw ?? 0); r.obj.quaternion.set(...q);
   reindexCollider(id);

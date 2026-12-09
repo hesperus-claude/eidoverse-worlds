@@ -954,7 +954,7 @@ if (runs("PV1", "PV2", "PV3", "PV4", "PV5b", "PV6", "PV7", "PV8", "PV8b", "PV9",
 
 // ---- BR: the review of #454 (anima-review, 12-07): old pivots ride copies and undo; a hang's create moves the turners;
 // the push, lock, climb and copy rules the bot found loose ----
-if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR26b", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR3b", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR9u", "BR9v", "BR9w", "BR9x", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
+if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37", "BR30", "BR31", "BR32", "BR33", "BR21", "BR22", "BR23", "BR24", "BR25", "BR26", "BR26b", "BR27", "BR28", "BR29", "BR1", "BR2", "BR3", "BR3b", "BR3c", "BR4", "BR5", "BR6", "BR7", "BR8", "BR9", "BR9u", "BR9v", "BR9w", "BR9x", "BR10", "BR11", "BR12", "BR13", "BR14", "BR15", "BR16", "BR17", "BR18", "BR19", "BR20")) { const b = callAt("br");
   const S = () => openWorld(root, "br").state(), E = (id) => S().entities[id]?.c, T = (pos, q = [0, 0, 0, 1], scale = [1, 1, 1]) => ({ pos, q, scale });
   const plant = (id, comp, value) => { const w = openWorld(root, "br"); w.append({ kind: "change", actor: "ann", cause: w.entries.length - 1, op: "set", body: { id, comp, value } }, CHANGE); };
   const { hingeOps } = await import("../../shared/hierarchy.js"); const { editOps } = await import("../../shared/editschema.js"); const { qApply } = await import("../../shared/motioneval.js");
@@ -980,6 +980,9 @@ if (runs("BR38a", "BR38b", "BR39", "BR40", "BR41", "BR34", "BR35", "BR36", "BR37
   const hB = JSON.stringify(b("ann", "publish", { from: "nd", name: "nd b" })).match(/sha256:[0-9a-f]{64}/)?.[0];
   const up3 = cN && hB ? b("ann", "update", { copy: cN, to: hB }) : null, nk = Object.keys(S().entities).find((k) => E(k)?.parent?.to === cN && E(k)["copy-of"]);
   ok(up3?.ok && nk && E(nk).pivot === undefined && (up3.notes ?? []).some((n) => n.pivotsDropped?.includes(nk)), "BR3b an update to a newer blueprint that brings a part with an old pivot makes the part without it, and says so", up3?.refused ?? up3?.notes);
+  plant("nd", "pivot", { pos: [0.5, 0, 0] }); const hC = JSON.stringify(b("ann", "publish", { from: "nd", name: "nd c" })).match(/sha256:[0-9a-f]{64}/)?.[0];
+  const up3c = cN && hC ? b("ann", "update", { copy: cN, to: hC }) : null;
+  ok(up3c?.ok && E(cN).pivot === undefined && (up3c.notes ?? []).some((n) => n.pivotsDropped?.includes(cN)), "BR3c an update to a newer blueprint whose existing part now holds an old pivot component leaves the pivot out, and says so", up3c?.refused ?? up3c?.notes);
   const del = b("ann", "delete", { id: "od" }), un = b("ann", "undo", {});
   ok(del.ok && un.ok && JSON.stringify(E("od")?.pivot) === '{"pos":[-0.3,0,0]}', "BR4 undoing the delete of a thing with an old pivot puts it back as it was, pivot and all (undo restores history)", { del: del.refused ?? del.ok, un: un.refused ?? un.ok });
   const sp = b("ann", "set", { id: "od", component: "pivot", value: { pos: [0.1, 0, 0] } });
@@ -1453,7 +1456,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
     "HK2 undo passes through inert marks: a stale hinge deleted comes back, mark and all; an unmark undone after something else came to hang there puts the mark back, inert while the hinge holds two", { dk: dk.refused ?? dk.ok, uk: uk.refused ?? uk.ok, um: um.refused ?? um.ok, ub: ub.refused ?? ub.ok }); }
 
 // ---- HL: every check of the locks that bind a thing reads its thing's lock when it is a marked hinge, as the gate does ----
-if (runs("HL1", "HL2", "HL3", "HL4")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
+if (runs("HL1", "HL2", "HL3", "HL4", "HL5")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
   hl("ann", "create-world", { title: "hl" }); hl("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
   hl("ann", "create", { id: "gl", components: { transform: T([0.5, 0, 0]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
   hl("ann", "create", { id: "gh", components: { transform: T([0, 0, 2]), grabbable: {}, home: { pos: [0, 0, 0] }, hinge: { of: "gl" } } });
@@ -1474,7 +1477,15 @@ if (runs("HL1", "HL2", "HL3", "HL4")) { const hl = callAt("hl"); const E = (id) 
   hl("ann", "create", { id: "em", components: { transform: T([14, 1, 0]) } });
   const mk = hl("bob", "set", { id: "em", component: "hinge", value: { of: "cp" } });
   ok(code(mk) === "locked" && mk.refused?.lock === "tb" && /hinge mark names cp, which is attached to tb/.test(mk.refused?.reason ?? "") && E("em").hinge === undefined,
-    "HL4 a builder can't mark an empty as the hinge of a cup on an owner-locked table: the mark is an edit of the cup, which the table's lock binds", mk.refused ?? mk.ok); }
+    "HL4 a builder can't mark an empty as the hinge of a cup on an owner-locked table: the mark is an edit of the cup, which the table's lock binds", mk.refused ?? mk.ok);
+  hl("ann", "set", { id: "@world", component: "physics-engine", value: { engine: "eidosim@1.0.0" }, throughLock: true });
+  hl("ann", "create", { id: "pl", components: { transform: T([20.5, 0, 0]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
+  hl("ann", "create", { id: "ph", components: { transform: T([20, 0, 0]), physics: { kind: "dynamic", who: "member" }, hinge: { of: "pl" } } });
+  hl("ann", "set", { id: "pl", component: "parent", value: { to: "ph" } }); hl("ann", "set", { id: "pl", component: "transform", value: T([0.5, 0, 0]) });
+  const plk = hl("ann", "set", { id: "pl", component: "lock", value: true });
+  hl("bob", "move", { to: [20, 0, 0.6] }); const pu = hl("bob", "punt", { id: "ph", v: [0, 1, 1] });
+  ok(plk.ok && code(pu) === "locked" && pu.refused?.lock === "pl" && /ph is the hinge of pl, which is locked/.test(pu.refused?.reason ?? "") && JSON.stringify(E("ph").transform.pos) === "[20,0,0]",
+    "HL5 a dynamic empty marked as a locked leaf's hinge can't be punted: the leaf's lock guards it", pu.refused ?? pu.ok); }
 
 // ---- PF: a reaction an older world wrote that sets its pivot is carried as it was by a fork and by an undo, as the pivot itself is ----
 if (runs("PF1", "PF2")) { const pf = callAt("pf"); const E = (id) => openWorld(root, "pf").state().entities[id]?.c;

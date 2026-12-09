@@ -391,6 +391,12 @@ row("S3-RP", () => { const root = scratch("translate-rp"), d = path.join(root, "
   const { report } = reportV1World(d);
   ok(report.adjusted?.some((x) => x.component === "light") && report.effects?.length === 1 && report.rights?.newcomers === "builder" && report.mapped?.some((x) => x.component === "particles"),
     "S3-RP the dry-run report (what the operator approves) carries the adjustments, the derived effects, the rights and the particle mapping", { keys: Object.keys(report) }); });
+row("S3-RP2", () => { const root = scratch("translate-rp2"), d = path.join(root, "worlds", "den"); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "log.jsonl"), log([OWNER, ["olga", "spawn", { id: "lamp", lib: "x.glb" }], ["olga", "motion", { id: "lamp", type: "pendulum", axis: [1, 0, 0], amp: 0.5, pivot: [0, 1, 0] }],
+    ["olga", "spawn", { id: "ball", lib: "x.glb", pos: [4, 0, 0] }], ["olga", "comp", { id: "ball", type: "physics", data: { kind: "dynamic" } }], ["olga", "motion", { id: "ball", type: "pendulum", axis: [1, 0, 0], amp: 0.2, pivot: [0, 1, 0] }]]).map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const { report } = reportV1World(d);
+  ok(report.pivots?.hinged === 1 && report.pivots?.dropped?.length === 1 && report.pivots.dropped[0].id === "ball" && /dynamic body/.test(report.pivots.dropped[0].why ?? ""),
+    "S3-RP2 the dry-run report counts the pivots lifted into hinges and lists the one it drops (a dynamic body), with why", report.pivots ?? { keys: Object.keys(report) }); });
 row("S3-LP", () => { const { r, E } = tr([OWNER, ["olga", "light", { id: "l", intensity: 16, range: 10 }], ["olga", "light", { id: "k", intensity: 4, range: 2 }]]);
   ok(E.l.light.decay === 2 && E.l.light.intensity === TV1.parityIntensity(16, 10) && E.k.light.intensity === 4 && r.stats.adjusted?.some((x) => x.id === "l" && x.field === "intensity" && /half its range/.test(x.why)),
     "S3-LP a translated light falls off at decay 2 and is brightened once to main's brightness at half its range (× (range/2)^0.3), listed", { l: E.l.light, k: E.k.light }); });
