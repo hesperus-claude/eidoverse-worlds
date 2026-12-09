@@ -287,5 +287,27 @@ const widerAt = step(4.8, -100);
 check('a thing in a socket whose mesh grows collides as wide as it is now (its own collider refitted, not its host\'s)', has('docked') && moved(widerAt, 4.8, -100), JSON.stringify([has('docked'), widerAt]));
 live('set', { id: 'docked', component: 'collider', value: { shape: 'box' } }); settled();
 check('…and given a collider preference it keeps its own collider', has('docked') && moved(step(4, -100), 4, -100), JSON.stringify(has('docked')));
+
+// a carrier that turns empty or solid hands its riders' collision over (bot r17 #2): under a group with a mesh a leaf has none
+// of its own (the group's covers it, as on main); delete that mesh and the leaf has its own; give an empty a mesh and its leaf's goes
+W.seed({ group8: { pos: [0, 0, 140], mesh: MESH }, leaf8: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'group8', offset: [3, 0, 0] } },
+  hinge9: { pos: [20, 0, 140] }, leaf9: { pos: [0, 0, 0], mesh: LEAF, parent: { to: 'hinge9', offset: [3, 0, 0] } } });
+S.applyView(structuredClone(W.view()));
+await until('the two leaves ride their carriers', () => { settled(); return stub.entities.get('leaf8')?.userData?.mountedTo === 'group8' && stub.entities.get('leaf9')?.userData?.mountedTo === 'hinge9'; });
+check('(setup) a leaf under a group with a mesh has no collider of its own; one under an empty has', !has('leaf8') && has('leaf9'), JSON.stringify([has('leaf8'), has('leaf9')]));
+live('delete', { id: 'group8', component: 'mesh' }); settled();
+const leaf8At = step(3, 140);
+check('the group\'s mesh deleted, the leaf has its own collider and a walker stepping into it is pushed out', has('leaf8') && moved(leaf8At, 3, 140), JSON.stringify([has('leaf8'), leaf8At]));
+live('set', { id: 'hinge9', component: 'mesh', value: MESH }); settled();
+check('an empty given a mesh: its leaf\'s own collider goes (the carrier collides for it now)', !has('leaf9'), JSON.stringify(has('leaf9')));
+
+// a model mounted under an empty while its promote tail is still pending is fitted when the tail runs (bot r17 #3)
+W.seed({ hinge10: { pos: [-20, 0, 20] }, glb10: { model: 'eidoverse/assets/models/crate.glb', pos: [-19.5, 0, 20] } });
+S.applyView(structuredClone(W.view()));
+await until('the GLB has loaded, its promote tail not yet run', () => { M.residencySweep?.(); return stub.entities.get('glb10')?.userData?.lib && M.promoteTailPending() > 0; });
+live('set', { id: 'glb10', component: 'parent', value: { to: 'hinge10' } });
+await until('the GLB rides the empty', () => stub.entities.get('glb10')?.userData?.mountedTo === 'hinge10');
+await promoted('glb10');
+check('a GLB mounted under an empty before its promote tail ran has its own collider once the tail runs', has('glb10'), JSON.stringify(has('glb10')));
 rmSync(SCRATCH, { recursive: true, force: true });
 done();

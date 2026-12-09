@@ -271,13 +271,7 @@ function runPromoteTail(id, obj) {
   const cur = state.st.entities[id];
   if (!cur) return;
   registerCaster(id, obj);
-  if (obj.userData.tier !== 'lod' && !collisionOwnedElsewhere(cur, obj.userData.mountedTo)) {
-    fitCollider(id, obj, {
-      collide: colliderOf(cur), scale: cur.scale || 1,
-      lib: shareableLib(id, cur), localFrame: true,
-    });
-    if (colliders.get(id)?.interior) bus.emit('entity', { id, kind: 'collider' });
-  }
+  if (ownCollider(id, shareableLib(id, cur)) && colliders.get(id)?.interior) bus.emit('entity', { id, kind: 'collider' });
   for (const mid of mountsTouching(state.st.entities, id, childrenOf)) execMount(mid);
 }
 
@@ -356,14 +350,17 @@ function syncParts(id) {
   } else if (m && part.userData.key !== key) { setMeshShape(part, m); part.userData.key = key; changed = true; }
   if (part && part.parent !== obj) obj.add(part);
   if (ent.socket && typeof ent.socket === 'object' && !Array.isArray(ent.socket)) obj.userData.socket = true; else delete obj.userData.socket;
+  const wasEmpty = obj.userData.empty;
   obj.userData.empty = tracked.get(id)?.kind === 'host' && !part;
   syncMarker(id);
   if (changed) partsChanged(id, obj, ent);
+  // a carrier that turns empty or solid hands its riders' collision over: each rider's own collider by the one rule
+  if (wasEmpty !== undefined && wasEmpty !== obj.userData.empty) for (const cid of sceneChildren.get(id) ?? []) if (entities.get(cid)?.userData?.mountedTo === id) riderCollider(cid);
 }
 function partsChanged(id, obj, ent) {
   if (isPlaceholder(obj) || obj.userData.tier === 'lod' || promoteTail.has(id)) return;
   if (obj.userData.empty) { if (colliders.has(id)) removeCollider(id); releaseCaster(id); return; }
-  if (!collisionOwnedElsewhere(ent, sharesCarrier(obj))) fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true, rigid: ridesEmpty(obj) });
+  ownCollider(id);
   registerCaster(id, obj);
   bus.emit('entity', { id, kind: 'place' });
 }
@@ -447,11 +444,20 @@ function syncCompLight(id) {
 
 const ridesEmpty = (obj) => { const to = obj?.userData?.mountedTo; return !!to && entities.get(to)?.userData?.empty === true; };
 const sharesCarrier = (obj) => !!obj?.userData?.mountedTo && !ridesEmpty(obj);
+// the one rule for a thing's own collider (rigid when it rides an empty); true when it fitted one
+function ownCollider(id, lib = null) {
+  const ent = state.st.entities[id], obj = entities.get(id);
+  if (!ent || !obj || obj.userData.empty || isPlaceholder(obj) || obj.userData.tier === 'lod' || promoteTail.has(id) || collisionOwnedElsewhere(ent, sharesCarrier(obj))) return false;
+  fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true, rigid: ridesEmpty(obj), lib });
+  return true;
+}
+// a rider's collider when its mount or carrier changes: its own by the rule, else none (its carrier's covers it)
+function riderCollider(id) { if (!ownCollider(id)) removeCollider(id); }
 
 function applyColliderPref(id) {
   const ent = state.st.entities[id], obj = entities.get(id);
   if (collisionOwnedElsewhere(ent, sharesCarrier(obj))) { if (colliders.has(id)) removeCollider(id); return; }
-  if (!colliders.has(id) && obj && !isPlaceholder(obj) && obj.userData.tier !== 'lod' && !obj.userData.empty) { fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true, rigid: ridesEmpty(obj) }); bus.emit('entity', { id, kind: 'place' }); return; }
+  if (!colliders.has(id) && ownCollider(id)) { bus.emit('entity', { id, kind: 'place' }); return; }
   const e = colliders.get(id);
   if (!e) return;
   e.pref = colliderOf(state.st.entities[id]);
@@ -574,8 +580,7 @@ function execMount(id) {
   child.userData.mountedTo = rel.to;
   child.userData.mountRel = relKey;
   indexSceneMount(id, rel.to);
-  if (ridesEmpty(child) && !child.userData.empty && !isPlaceholder(child) && child.userData.tier !== 'lod' && !promoteTail.has(id) && !collisionOwnedElsewhere(ent)) fitCollider(id, child, { collide: colliderOf(ent), localFrame: true, rigid: true });
-  else removeCollider(id);
+  riderCollider(id);
   bus.emit('mount', { id, to: rel.to });
   if (!parent.userData.standIn) pruneStandIn(rel.to);
 }
