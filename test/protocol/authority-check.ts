@@ -1445,7 +1445,7 @@ if (runs("HG1", "HG2", "HG3", "HG4", "HG5", "HG6", "HG7", "HG8", "HG9", "HG10", 
     "HK2 undo passes through inert marks: a stale hinge deleted comes back, mark and all; an unmark undone after something else came to hang there puts the mark back, inert while the hinge holds two", { dk: dk.refused ?? dk.ok, uk: uk.refused ?? uk.ok, um: um.refused ?? um.ok, ub: ub.refused ?? ub.ok }); }
 
 // ---- HL: every check of the locks that bind a thing reads its thing's lock when it is a marked hinge, as the gate does (bot r17 #1, #48, #50) ----
-if (runs("HL1", "HL2", "HL3")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
+if (runs("HL1", "HL2", "HL3", "HL4")) { const hl = callAt("hl"); const E = (id) => openWorld(root, "hl").state().entities[id]?.c, T = (pos) => ({ pos, q: [0, 0, 0, 1], scale: [1, 1, 1] });
   hl("ann", "create-world", { title: "hl" }); hl("ann", "set", { id: "@world", component: "roles:bob", value: { role: "builder" } });
   hl("ann", "create", { id: "gl", components: { transform: T([0.5, 0, 0]), mesh: { shape: "box", size: [1, 1, 0.1] } } });
   hl("ann", "create", { id: "gh", components: { transform: T([0, 0, 2]), grabbable: {}, home: { pos: [0, 0, 0] }, hinge: { of: "gl" } } });
@@ -1459,7 +1459,14 @@ if (runs("HL1", "HL2", "HL3")) { const hl = callAt("hl"); const E = (id) => open
   ok(code(sk) === "locked" && !E("gs"), "HL2 a builder can't add a socket to that hinge either (a socket is an edit of its host, and the leaf's lock guards the host)", sk.refused ?? sk.ok);
   hl("bob", "move", { to: [6, 0, 0.6] }); const rs = hl("bob", "use", { id: "btn", action: "press" });
   ok(rs.ok && JSON.stringify(E("fb").transform.pos) === "[3,0,0]" && JSON.stringify(E("gh").transform.pos) === "[0,0,2]" && JSON.stringify(rs.skipped ?? rs.notes ?? []).includes("gh"),
-    "HL3 a reset that targets that hinge and a free box skips the hinge as locked and resets the box (not refused whole)", { rs: rs.refused ?? rs, fb: E("fb").transform.pos, gh: E("gh").transform.pos }); }
+    "HL3 a reset that targets that hinge and a free box skips the hinge as locked and resets the box (not refused whole)", { rs: rs.refused ?? rs, fb: E("fb").transform.pos, gh: E("gh").transform.pos });
+  // a mark is an edit of the thing it names, so every lock that binds that thing binds the mark (bot r17 #47)
+  hl("ann", "create", { id: "tb", components: { transform: T([10, 0, 0]), mesh: { shape: "box", size: [1, 0.8, 1] }, lock: true } });
+  hl("ann", "create", { id: "cp", components: { parent: { to: "tb" }, transform: T([0, 0.8, 0]), mesh: { shape: "box", size: [0.2, 0.2, 0.2] } } });
+  hl("ann", "create", { id: "em", components: { transform: T([14, 1, 0]) } });
+  const mk = hl("bob", "set", { id: "em", component: "hinge", value: { of: "cp" } });
+  ok(code(mk) === "locked" && mk.refused?.lock === "tb" && /hinge mark names cp, which is attached to tb/.test(mk.refused?.reason ?? "") && E("em").hinge === undefined,
+    "HL4 a builder can't mark an empty as the hinge of a cup on an owner-locked table: the mark is an edit of the cup, which the table's lock binds", mk.refused ?? mk.ok); }
 
 // ---- PF: a reaction an older world wrote that sets its pivot is carried as it was by a fork and by an undo, as the pivot itself is (bot r17 #5) ----
 if (runs("PF1", "PF2")) { const pf = callAt("pf"); const E = (id) => openWorld(root, "pf").state().entities[id]?.c;

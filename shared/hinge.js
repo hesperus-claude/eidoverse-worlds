@@ -125,7 +125,7 @@ export function reframeMotion(m, T) {
  *  about the same line. {hinge, thing}, or {why} (reframeMotion's). */
 export function hingeWrites(c, hc = null, T = null, turn = null) {
   const { up, reactions } = hingeTurners(c), hinge = {}, thing = {};
-  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { clash: k, why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. To delete one, send delete {component: '${k}'} for the hinge or for the thing.` };
+  for (const k of ['motion', 'openable']) if (up[k] && hc?.[k] != null) return { clash: k, why: `Both the thing and its hinge already have ${k === 'motion' ? 'a motion' : 'an openable'}, but a hinge can hold only one. Remove one of them first: in the editor, from the hinge's or the thing's inspector; as a request, delete {component: '${k}'} for the hinge or for the thing.` };
   // a reaction of the same name already on the hinge is never overwritten
   for (const [k, h] of Object.entries(up.reactions ?? {})) if (isBag(hc?.reactions) && hc.reactions[k] !== undefined && JSON.stringify(hc.reactions[k]) !== JSON.stringify(h))
     return { clash: 'reactions', why: `Both the thing and its hinge have a reaction named '${k}', and the two differ. Delete or rename one of them first.` };

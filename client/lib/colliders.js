@@ -729,6 +729,7 @@ export function surfaceUnder(x, z, terrainAt, maxY = Infinity, skipId = null) {
 
 export function clearColliders() {
   colliders.clear();
+  rigidIds.clear();
   carriedOf.clear();
   suspended.clear();
   buckets.clear();

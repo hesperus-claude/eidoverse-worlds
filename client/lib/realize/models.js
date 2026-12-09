@@ -581,6 +581,7 @@ function execMount(id) {
   child.userData.mountRel = relKey;
   indexSceneMount(id, rel.to);
   riderCollider(id);
+  reindexCollider(id);   // what it carries goes where it now stands
   bus.emit('mount', { id, to: rel.to });
   if (!parent.userData.standIn) pruneStandIn(rel.to);
 }
@@ -645,6 +646,7 @@ function execDismount(id, ent) {
     applyScale(obj, entScale(ent) ?? 1);
     obj.userData.base = restOf(obj, ent);
     if (!obj.userData.empty && !collisionOwnedElsewhere(ent)) fitCollider(id, obj, { collide: colliderOf(ent), scale: obj.scale?.x || 1, localFrame: true });
+    reindexCollider(id);   // what it carries goes where it now stands
     pruneStandIn(was);
   }
   bus.emit('mount', { id, to: null });

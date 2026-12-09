@@ -339,5 +339,13 @@ check('a hinge scaled to twice its size: a walker stepping into the outer half o
 C.suspendCollider('dock', true); const held8 = step(4, -100);
 C.suspendCollider('dock', false); const back8 = step(4, -100);
 check('the host of a socket held in a hand: the thing in its socket blocks nobody while it is held, and blocks again once it is put back', !moved(held8, 4, -100) && moved(back8, 4, -100) && has('docked'), JSON.stringify([held8, back8]));
+// a still hinge with its leaf moved onto another still host: the leaf's box goes where the leaf is drawn (bot r17 #41)
+W.seed({ hinge12: { pos: [-70, 0, 40] }, leaf12: { pos: [0, 0, 0], mesh: { shape: 'box', size: [1, 1, 0.1] }, parent: { to: 'hinge12', offset: [0.5, 0, 0] } }, host12: { pos: [-80, 0, 50] } });
+S.applyView(structuredClone(W.view()));
+await until('the leaf rides its hinge', () => { settled(); return stub.entities.get('leaf12')?.userData?.mountedTo === 'hinge12' && has('leaf12') && stub.entities.get('host12'); });
+live('set', { id: 'hinge12', component: 'parent', value: { to: 'host12' } }); settled();
+await until('the hinge rides the host', () => stub.entities.get('hinge12')?.userData?.mountedTo === 'host12');
+{ const o = stub.entities.get('leaf12'); o.updateWorldMatrix(true, false); const w = o.matrixWorld.elements, e = C.colliders.get('leaf12').obj.position;
+  check('a still hinge moved onto another still host (keeping its place): its leaf\'s collider stands where the leaf is drawn, and blocks there', Math.hypot(e.x - w[12], e.z - w[14]) < 1e-6 && moved(step(w[12], w[14]), w[12], w[14]), JSON.stringify([[e.x, e.z], [w[12], w[14]]])); }
 rmSync(SCRATCH, { recursive: true, force: true });
 done();

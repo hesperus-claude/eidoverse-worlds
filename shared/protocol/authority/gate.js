@@ -8,7 +8,7 @@ import { unNegZero } from "../round.js";
 import { CTX, UP } from "./ctx.js";
 import { refuse, said } from "./refuse.js";
 import { FOLLOW_UP, IMPORTED_ONLY, isE, lockedC, opsQuiet } from "./storage.js";
-import { ancestors } from "./math.js";
+import { ancestors, bindingLocks } from "./math.js";
 import { socketRules, actionRules } from "./sockets.js";
 import { RANK, admits, backward, creatorOf, effective, lastSetterOf, lockStrength, may, ownersOf, rankOf, roleOf, wcOf } from "./rights.js";
 import { whoWords } from "../roles.js";
@@ -113,7 +113,7 @@ function admit(w, st, who, ops) {
     // that thing's lock's to allow
     if (!fu && (op.comp === "hinge" || (op.op === "delete" && op.comp === undefined)) && op.op !== "create" && !["rest", "system"].includes(cap?.kind))   // deleting the empty deletes its mark (#33)
       for (const x of new Set([st.entities[op.id]?.c.hinge?.of, op.op === "set" ? op.value?.of : undefined]))
-        if (typeof x === "string" && x !== op.id && !made.has(x) && lockedC(st.entities[x]?.c)) lockCheck(w, st, who, role, x, op, at);
+        if (typeof x === "string" && x !== op.id && !made.has(x)) for (const k of bindingLocks(st, x)) lockCheck(w, st, who, role, k, op, at, x);
     if (op.op === "set" && op.comp.startsWith("script:")) prevOf.set(op, s.entities[op.id]?.c[op.comp]);
     applyCow(s, [op]); norm.push(op);
   });
@@ -135,7 +135,7 @@ function admit(w, st, who, ops) {
   return new Admitted(who, norm, s, vacate.map((u) => ({ who: u.who, vacated: true, socket: u.socket, why: vacateWhy(u) })), vacate,
     norm.flatMap((o, i) => (fuOps.has(o) ? [i] : [])));
 }
-function lockCheck(w, st, who, role, k, op, at) {
+function lockCheck(w, st, who, role, k, op, at, named = null) {
   const strength = lockStrength(w, st, k);
   const below = !who.cap && rankOf(st, who.actor) < strength;
   const miss = who.cap ? null : lacks(w, st, who.actor, { op: "delete", id: k, comp: "lock" });
@@ -144,8 +144,9 @@ function lockCheck(w, st, who, role, k, op, at) {
   const by = lastSetterOf(w, k, "lock"); const whose = by && !by.deleted ? ` (locked by ${said(by.by)} at ${by.seq})` : "";
   const marks = (op.comp === "hinge" && (st.entities[op.id]?.c.hinge?.of === k || (op.op === "set" && op.value?.of === k)))
     || (op.op === "delete" && op.comp === undefined && st.entities[op.id]?.c.hinge?.of === k && st.entities[k]?.c.parent?.to !== op.id);
-  const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change` : marks ? `${op.id}'s hinge mark names ${k}, and ${k} is locked${whose}. Changing that mark counts as an edit of ${k}, so ${at} can't change.`
-    : st.entities[op.id]?.c.hinge?.of === k ? `${op.id} is the hinge of ${k}. ${k} is locked${whose}, so ${at} can't change.`
+  const what = k === op.id ? `${op.id} is locked${whose}, so ${at} can't change`
+    : named && named !== k ? `${op.id}'s hinge mark names ${named}, which is attached to ${k}, and ${k} is locked${whose}. Changing that mark counts as an edit of ${named}, so ${at} can't change.` : marks ? `${op.id}'s hinge mark names ${k}, and ${k} is locked${whose}. Changing that mark counts as an edit of ${k}, so ${at} can't change.`
+    : st.entities[op.id]?.c.hinge?.of === k && st.entities[k]?.c.parent?.to === op.id ? `${op.id} is the hinge of ${k}. ${k} is locked${whose}, so ${at} can't change.`
     : `${op.id} is attached to ${k}, which is locked${whose}, so ${at} can't change`;
   const fix = CTX.through && who.cap ? `only your own edits can go through a lock, not a handler, a held thing or a script acting for you. To lift the lock, ask someone who may unlock it; the request: delete {id: '${k}', component: 'lock'}`
     : below ? `this lock can be lifted by ${lockWord(strength, wcOf(st))}, and you are ${role}. To unlock it, ask someone at that rank or above who may edit the thing; the request: delete {id: '${k}', component: 'lock'}`

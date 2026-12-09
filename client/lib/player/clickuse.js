@@ -43,8 +43,9 @@ export function offersOf(id, { spot = null, named = null } = {}) {
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 /** The nearest thing under the pointer that offers something: its id, or null. A thing that offers nothing hands the click
- *  up to the nearest thing above it that does (a door leaf to its hinge), but never past a socket: what sits in a seat is
- *  not the seat (the authority's use climbs the same way, use.js answererOf). */
+ *  up to the nearest thing above it that does (a door leaf to its hinge), but never to or past a socket: what sits in a seat
+ *  is not the seat (the authority's use climbs the same way, use.js answererOf). With a full hand it climbs only through the
+ *  hit thing's own marked hinges, and else puts down on what it hit. */
 export function thingAt(clientX, clientY) { return pick(clientX, clientY)?.id ?? null; }
 /** thingAt's answer and the thing the pointer is on ({id, hit}), or null. */
 export function pick(clientX, clientY) {
@@ -62,6 +63,7 @@ export function pick(clientX, clientY) {
     const k = root.userData.entityId;
     if (k) {
       if (holding && first !== null && hingeProblem(bagOf, childrenOf, k, true)) { root = null; break; }   // a full hand climbs only through the hit thing's own hinges, as main's door owned its open
+      if (first !== null && root.userData.socket) { root = null; break; }   // what sits in a socket hands nothing up to it, as use.js answererOf
       if (offers(k)) break;
       first ??= k; if (root.userData.socket) { root = null; break; } hit ??= k; }   // a socket answers nothing and passes nothing up, hit first or not
     root = root.parent; }

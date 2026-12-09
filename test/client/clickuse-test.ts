@@ -169,6 +169,8 @@ seat.userData.socket = false;
 check('control: with a plain empty where the socket is, the same click climbs from the cup to the chair', cu.thingAt(50, 50) === 'chair', cu.thingAt(50, 50));
 seat.userData.socket = true;
 check('a click on a cup in a chair\'s seat socket picks nothing (it never climbs through the socket to the chair)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
+cuG.acts = { seat: [{ action: 'sit', verb: 'sit' }] };
+check('…nor to the seat socket itself when it offers a seat: a click on the actionless cup never sits you down (bot r17 #21)', cu.thingAt(50, 50) === null, cu.thingAt(50, 50));
 cuG.acts = { chair: [{ action: 'sit', verb: 'sit' }], cup: [{ action: 'drink', verb: 'drink' }] };
 check('control: a cup with an action of its own is what the click picks', cu.thingAt(50, 50) === 'cup', cu.thingAt(50, 50));
 // …and a socket's own geometry, when the click lands on it first, passes nothing up to the chair either (bot review #39)

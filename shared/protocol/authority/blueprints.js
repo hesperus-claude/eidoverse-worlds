@@ -190,7 +190,7 @@ function buildDuplicate(ctx, a) {
   // thing's place in its hinge kept), and takes whatever scale makes the thing as big as at.scale says
   if (hinge && a.at) { const H = { ...COMPONENTS.transform.defaults, ...(st.entities[hinge].c.transform ?? {}) }, L = { ...COMPONENTS.transform.defaults, ...(st.entities[src].c.transform ?? {}) };
     const now = { pos: qrot(H.q, L.pos.map((v, i) => v * H.scale[i])).map((v, i) => v + H.pos[i]), q: qmul(H.q, L.q), scale: L.scale.map((v, i) => v * H.scale[i]) };
-    const D = resolve(ctx, id, "transform", a.at, now), hq = qmul(D.q, qinv(L.q)), hs = D.scale.map((v, i) => r3(v / (L.scale[i] || 1))), off = qrot(hq, L.pos.map((v, i) => v * hs[i]));
+    const D = resolve(ctx, id, "transform", a.at, now), hq = qmul(D.q, qinv(L.q)), hs = D.scale.map((v, i) => Math.round((v / (L.scale[i] || 1)) * 1e9) / 1e9), off = qrot(hq, L.pos.map((v, i) => v * hs[i]));
     made.get(ids.get(hinge)).transform = { pos: D.pos.map((v, i) => r3(v - off[i])), q: hq.map((v) => Math.round(v * 1e9) / 1e9), scale: hs }; }
   // a mark that doesn't hold in the copy (its thing wasn't copied, or something else came along) is dropped: it would be inert
   let dropped = 0;
