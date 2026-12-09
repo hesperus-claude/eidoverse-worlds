@@ -354,8 +354,8 @@ function syncParts(id) {
   obj.userData.empty = tracked.get(id)?.kind === 'host' && !part;
   syncMarker(id);
   if (changed) partsChanged(id, obj, ent);
-  // a carrier that turns empty or solid hands its riders' collision over: each rider's own collider by the one rule
-  if (wasEmpty !== undefined && wasEmpty !== obj.userData.empty) for (const cid of sceneChildren.get(id) ?? []) if (entities.get(cid)?.userData?.mountedTo === id) riderCollider(cid);
+  // a carrier that turns empty or solid hands over the collision of what it carries: each one's own collider by the one rule
+  if (wasEmpty !== undefined && wasEmpty !== obj.userData.empty) for (const cid of sceneChildren.get(id) ?? []) if (entities.get(cid)?.userData?.mountedTo === id) carriedCollider(cid);
 }
 function partsChanged(id, obj, ent) {
   if (isPlaceholder(obj) || obj.userData.tier === 'lod' || promoteTail.has(id)) return;
@@ -451,8 +451,8 @@ function ownCollider(id, lib = null) {
   fitCollider(id, obj, { collide: colliderOf(ent), scale: ent.scale || 1, localFrame: true, rigid: ridesEmpty(obj), lib });
   return true;
 }
-// a rider's collider when its mount or carrier changes: its own by the rule, else none (its carrier's covers it)
-function riderCollider(id) { if (!ownCollider(id)) removeCollider(id); }
+// a carried thing's collider when its mount or carrier changes: its own by the rule, else none (its carrier's covers it)
+function carriedCollider(id) { if (!ownCollider(id)) removeCollider(id); }
 
 function applyColliderPref(id) {
   const ent = state.st.entities[id], obj = entities.get(id);
@@ -580,7 +580,7 @@ function execMount(id) {
   child.userData.mountedTo = rel.to;
   child.userData.mountRel = relKey;
   indexSceneMount(id, rel.to);
-  riderCollider(id);
+  carriedCollider(id);
   reindexCollider(id);   // what it carries goes where it now stands
   bus.emit('mount', { id, to: rel.to });
   if (!parent.userData.standIn) pruneStandIn(rel.to);
