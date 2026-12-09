@@ -270,10 +270,10 @@ console.log("an open door: a leaf under a hinge");
   // a leaf two levels under its hinge (hinge → empty → leaf) moves its support when the hinge opens (bot review #5)
   ag.entities.set("mid", { id: "mid", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.mounts.set("mid", { to: "hinge", offset: [0, 0, 0] }); ag.mounts.set("door", { to: "mid", offset: [0.5, 0, 0] });
   ag.entities.set("hinge", hinge(false)); await ag.ground.syncSupport("door");
-  await tryUntil("the shut leaf two levels down holds a body", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
+  const shut2 = await tryUntil("the shut leaf two levels down holds a body", () => near(groundAt(80.3, 2.05, 0), 2), { ms: 500, step: 10 });
   const prev2 = ag.entities.get("hinge"); ag.entities.set("hinge", hinge(true)); ag.onThingChange({ id: "hinge", what: "comp", comp: "openable" }, prev2, true, "x", 0);
   let g5: number | null = null; await tryUntil("the ground over that leaf opened reads 2 m", () => near(g5 = groundAt(79.5, 2.05, -0.8), 2), { ms: 1000, step: 10 });
-  check("a leaf two levels under a hinge (hinge, empty, leaf) moves its support when the hinge opens", near(g5, 2) && near(groundAt(80.3, 2.05, 0), 0), `leaf ${g5}`);
+  check("a leaf two levels under a hinge (hinge, empty, leaf) moves its support when the hinge opens", !!shut2 && near(g5, 2) && near(groundAt(80.3, 2.05, 0), 0), `leaf ${g5}`);
   const { noOwnCollider } = await import("../../mcpl/agent-result.ts");
   ag.entities.set("cart", { id: "cart", model: "zz/cart.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.entities.set("box9", { id: "box9", model: "zz/door.glb", kind: "thing", pos: [0, 0, 0], yaw: 0, actor: "x" }); ag.mounts.set("box9", { to: "cart", offset: [0, 1, 0] });
   check("measure's check says a leaf riding an empty has a collider of its own, and cargo on a cart has none (bot review #27)", noOwnCollider(ag.entities.get("door"), ag) === null && /mounted cargo has no collider/.test(noOwnCollider(ag.entities.get("box9"), ag) ?? ""), [noOwnCollider(ag.entities.get("door"), ag), noOwnCollider(ag.entities.get("box9"), ag)]);

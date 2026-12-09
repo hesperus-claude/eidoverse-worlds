@@ -100,8 +100,9 @@ const genesis = { seq: 0, ts: 1, actor: "world", verb: "genesis", args: { v: 2, 
     !post["gate-hinge"] && C(post, "gate").pivot === undefined && C(post, "gate").openable && /dynamic body.*swing or spin now turns about its own origin/.test(dr.ball ?? "") && /tilted.*orbit.*opening now turns about its own origin/.test(dr.gate ?? "")
       && Object.keys(dr).length === 2 && t.stats.hinged === 3, { dropped: t.stats.pivotsDropped, hinged: t.stats.hinged });
   const sock = Object.keys(post).find((k) => C(post, k).socket?.name === "hook" && C(post, k).parent?.to === "bench"), ch = C(post, "chime-hinge"), wa = at(pre, "chime", 0, true), wb = at(post, "chime", 0, false);
-  check("SI16 a v1 swing in a socket hangs its hinge in the socket (the hinge is what sits there, the swing under it), and stands where it stood",
-    !!sock && ch.parent?.to === sock && ch.hinge?.of === "chime" && C(post, "chime").parent?.to === "chime-hinge" && ch.motion?.type === "pendulum" && Math.hypot(...wa.pos.map((v, i) => v - wb.pos[i])) < 1e-9, { sock, ch, chime: C(post, "chime") }); }
+  const off16 = Math.max(...[0, 777, 1999].map((ms) => { const a = at(pre, "chime", ms, true), b = at(post, "chime", ms, false); return Math.max(Math.hypot(...a.pos.map((v, i) => v - b.pos[i])), 1 - Math.abs(a.q.reduce((x, v, i) => x + v * b.q[i], 0))); }));
+  check("SI16 a v1 swing in a socket hangs its hinge in the socket (the hinge is what sits there, the swing under it), and stands and swings as it did (place and turn, at rest and mid-swing)",
+    !!sock && ch.parent?.to === sock && ch.hinge?.of === "chime" && C(post, "chime").parent?.to === "chime-hinge" && ch.motion?.type === "pendulum" && Math.hypot(...wa.pos.map((v, i) => v - wb.pos[i])) < 1e-9 && off16 < 1e-9, { sock, ch, chime: C(post, "chime"), off16 }); }
 
 { const bad = [genesis, { seq: 1, ts: 2, actor: "ann", verb: "spawn", args: { id: "a-cart", lib: "crate", pos: [0, 0, 0] } },
     { seq: 2, ts: 3, actor: "ann", verb: "comp", args: { id: "a-cart", type: "sockets", data: { "front seat": { pos: [0, 0.5, 0], body: { action: "sit" } } } } }];

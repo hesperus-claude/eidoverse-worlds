@@ -589,9 +589,9 @@ try {
     c.object.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0, isVector3: true, clone() { return this; } }, Math.PI / 2); c.object.updateMatrixWorld(true);
     c.dispatchEvent({ type: 'objectChange' }); c.dispatchEvent({ type: 'dragging-changed', value: false }); return true; })()`);
   check("PV2 a quarter turn of the hinge is ONE act", await waitDisk(() => myActs().length === nPv + 1), myActs().slice(nPv).map((a) => a.e.verb));
-  await waitDisk(() => { const q = disk().entities[IDS.of("pvh")]?.c.transform?.q; return !!q && Math.abs(q[1]) > 0.5; });   // the request entry lands before the change (as D)
+  const turned = await waitDisk(() => { const q = disk().entities[IDS.of("pvh")]?.c.transform?.q; return !!q && Math.abs(Math.abs(q[1]) - Math.SQRT1_2) < 1e-3; });   // the request entry lands before the change (as D)
   const hT = disk().entities[IDS.of("pvh")]?.c.transform, cT = disk().entities[IDS.of("pv")]?.c.transform;
-  check("PV3 …the hinge stayed where it was (11, 0, 10), and the crate under it keeps its place in the hinge's frame", hT && Math.abs(hT.pos[0] - 11) < 1e-3 && Math.abs(hT.pos[2] - 10) < 1e-3 && JSON.stringify(cT?.pos) === "[-1,0,0]", { hT, cT });
+  check("PV3 …the hinge turned a quarter where it stood (11, 0, 10), and the crate under it keeps its place in the hinge's frame", turned && hT && Math.abs(hT.pos[0] - 11) < 1e-3 && Math.abs(hT.pos[2] - 10) < 1e-3 && JSON.stringify(cT?.pos) === "[-1,0,0]", { hT, cT });
   check("PV4 …so the crate swung round the hinge: its origin went from (10, 0, 10) to (11, 0, 11)", await waitFor(`import('/lib/world.js').then((m) => { const o = m.entities.get('pv'); o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return Math.abs(e[12] - 11) < 1e-3 && Math.abs(e[14] - 11) < 1e-3; })`), await evalJson(`import('/lib/world.js').then((m) => m.entities.get('pv').matrixWorld.elements.slice(12, 15))`));
   await page(`(await import('/lib/edit/build.js')).setTool('select'); return true;`);
 
@@ -616,6 +616,7 @@ try {
     && hingeOf()!.c.transform.pos.every((v: number, i: number) => Math.abs(v - JSON.parse(ptBefore).pos[i] - JSON.parse(centre)[i]) <= 5e-4 + 1e-9)), { centre, hinge: hingeOf(), acts: myActs().slice(nPt).map((a) => a.e.body?.args) });
   check("PT3 …and the crate itself did not move", ptWorld() === ptStood, [ptStood, ptWorld()]);
   const h1 = hingeOf()?.id, h1T = JSON.stringify(hingeOf()?.c.transform), nPt2 = myActs().length;
+  await waitFor(`import('/lib/world.js').then((m) => { const o = m.entities.get('pt'); return !!o && [...m.entities.values()].includes(o.parent); })`, 12000);   // the browser has the first hinge before the second drag
   await page(`const W = await import('/lib/world.js'); const o = W.entities.get('pt'); o.updateWorldMatrix(true, false); const c = __gizmo().controls; c.dispatchEvent({ type: 'dragging-changed', value: true });
     c.object.position.set(0.3, 0, 0).applyMatrix4(o.matrixWorld); c.object.updateMatrixWorld(true);
     c.dispatchEvent({ type: 'objectChange' }); c.dispatchEvent({ type: 'dragging-changed', value: false }); return true;`);

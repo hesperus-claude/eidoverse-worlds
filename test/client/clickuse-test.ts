@@ -110,7 +110,7 @@ panels.menus.length = 0; click(2); const hm17 = panels.menus.at(-1)?.map((i: any
 check('…and its right-click menu offers to open the door and to put the crate on it', !!hm17 && hm17.includes('use:open') && hm17.includes('puton'), JSON.stringify(hm17));
 // …but only through its own marked hinge: under the same parent unmarked, a full hand puts the crate on the leaf, as main did
 delete world.bags.hinge.hinge; cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
-check('holding a crate, a left-click on a leaf under an unmarked parent that opens puts the crate on the leaf', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate'), JSON.stringify([cuG.uses, tp.calls]));
+check('holding a crate, a left-click on a leaf under an unmarked parent that opens puts the crate on the leaf, where it was clicked', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate' && Array.isArray(c[2]) && Math.abs(c[2][0]) < 0.6 && Math.abs(c[2][1] + 2) < 0.5), JSON.stringify([cuG.uses, tp.calls]));
 world.bags.hinge.hinge = { of: 'leaf' };
 // …and a leaf whose id is escaped ("Front Door"): the page reads it decoded, the hinge's mark holds the stored spelling (cold read r16 F4)
 { const { enc } = await import('../../shared/protocol/names.js');
@@ -152,7 +152,7 @@ world.entities.set('room', room); world.bags.room = { reactions: { lights: { kin
 world.entities.set('table', table); world.bags.table = { mesh: { shape: 'box' }, parent: { to: 'room' } };
 cuG.acts = { room: [{ action: 'lights', verb: 'switch' }] };
 tp.held.splice(0, Infinity, 'crate'); cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
-check('holding a crate, a left-click on a table inside a room that has a reaction puts the crate on the table, as on main', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate'), JSON.stringify([cuG.uses, tp.calls]));
+check('holding a crate, a left-click on a table inside a room that has a reaction puts the crate on the table, as on main', JSON.stringify(cuG.uses) === '[]' && tp.calls.some((c: any[]) => c[0] === 'put' && c[1] === 'crate' && Array.isArray(c[2]) && Math.abs(c[2][0]) < 0.6 && Math.abs(c[2][1] + 2.2) < 0.5), JSON.stringify([cuG.uses, tp.calls]));
 tp.held.splice(0, Infinity); cuG.uses = []; tp.calls.length = 0; click(0); await new Promise((r) => setImmediate(r));
 check('control: with an empty hand, the same click climbs to the room and uses it', JSON.stringify(cuG.uses) === '[["room","lights","switch"]]', JSON.stringify([cuG.uses, tp.calls]));
 scene.remove(room); world.entities.delete('room'); world.entities.delete('table'); delete world.bags.room; delete world.bags.table;
