@@ -51,6 +51,7 @@
  *   groundY?:(x:number,z:number)=>number,
  *   lift?:(x:number,y:number,z:number)=>number,
  *   input?:{bank?:number,pitch?:number,yawRate?:number,flap?:boolean,spoil?:boolean},
+ *   box?:{min:[number,number,number],max:[number,number,number]},
  *   consent?:{canLandAt:(flier:any,target:any)=>boolean}
  * }} FlightEnv */
 
