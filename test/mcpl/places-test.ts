@@ -195,8 +195,12 @@ try {
         /described "hall" on \[tower\]; it stays where it is/.test(r) && kept === '{"description":"A low, warm hall. Mind the cat."}' && /«A low, warm hall\. Mind the cat\.»/.test(said) && /«A low, warm hall\.»\s*$/.test(list) && /arrived at tower\/hall/.test(walk) && come.filter((t) => /Mind the cat/.test(t)).length === 1, JSON.stringify({ r, kept, said, list, come }));
       // …and when nothing has had a reason to read the model's file yet, the tool reads it (hesperus on #696: it named the spot outside instead)
       const lib2 = await upload("barge", await buildGlb(boxes, { building: { rooms: [{ id: "attic", min: [-2, 0.3, -2], max: [2, 2.9, 2] }] } }));
+      // every body in this process shares what has been read, and any of them may fetch the barge first: hold that back until the tool asks
+      const ground = Object.getPrototypeOf(a.ground), meshFor = ground.meshFor;
+      ground.meshFor = function (lib: string) { return lib === lib2 ? Promise.resolve(null) : meshFor.call(this, lib); };
       await legacyVerb(a, "spawn", { id: "barge", lib: lib2, pos: [0, gy, 60], yaw: 0, collide: false }); await tryUntil("the barge is here", () => a.entities.get(sceneId(a, "barge")), { ms: 3000, step: 20 });
       const unread = !a.ground.modelRead(lib2);
+      ground.meshFor = meshFor;
       r = await tool("name_place", { name: "attic", on: "barge", description: "Nets, mostly." });
       R.g3.check("a room of a model nobody had read is described, not named afresh where the body stands", unread && /described "attic" on \[barge\]/.test(r) && JSON.stringify(a.entities.get(sceneId(a, "barge")).places) === '{"attic":{"description":"Nets, mostly."}}', JSON.stringify({ r, unread, now: a.entities.get(sceneId(a, "barge"))?.places }));
     })(),
