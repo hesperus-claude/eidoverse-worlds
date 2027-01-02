@@ -86,6 +86,17 @@ console.log("\nfar away, where bodies are drawn every few frames:");
     heldStill(() => { remotesMod.pushPose(id, { p: [30, 0, 0], yaw: 0, clip: "idle" }); for (let i = 0; i < 8; i++) remotesMod.updateRemotes(0.016); });
   }
   check("one whose hand meets another's is drawn every frame, as the other may be", drawn.alone < 8 && drawn["hand-in-hand"] === 8, JSON.stringify(drawn));
+  // the same second on a fast screen and a slow one: what somebody far off shows must not depend on the frame rate
+  const poses: Record<string, number> = {};
+  for (const [id, x] of [["near", 3], ["across", 12], ["far", 30]] as [string, number][]) for (const fps of [144, 60, 30, 14]) {
+    const r = await remotesMod.ensureRemote(`${id}${fps}`, null), key = `${id}@${fps}`; poses[key] = 0; let told = 0;
+    r.avatar = { root: new stubs.THREE.Object3D(), update(dt: number) { poses[key]++; told += dt; }, setLimp() {}, setClip() {}, setPose() {}, clearPose() {} };
+    heldStill(() => { remotesMod.pushPose(`${id}${fps}`, { p: [x, 0, 0], yaw: 0, clip: "idle" }); for (let i = 0; i < fps * 2; i++) remotesMod.updateRemotes(1 / fps); });
+    poses[key] /= 2; if (Math.abs(told - 2) > 0.11) poses[key] = -told;   // the clip's own clock keeps up
+    remotesMod.remotes.delete(`${id}${fps}`);
+  }
+  const atLeast: Record<string, number> = { "near@144": 144, "near@60": 60, "near@30": 30, "near@14": 14, "across@144": 27, "across@60": 27, "across@30": 27, "across@14": 14, "far@144": 18, "far@60": 18, "far@30": 14, "far@14": 14 };
+  check("somebody across the room moves about 30 times a second and somebody far off about 20, or every frame when frames are slower", Object.entries(atLeast).every(([k, n]) => poses[k] >= n) && poses["across@144"] <= 36 && poses["far@144"] <= 24, JSON.stringify(poses));
 }
 
 console.log("\na bone named __proto__, blended between two samples (#297: validation and the wire keep it as a key):");

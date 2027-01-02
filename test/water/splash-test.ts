@@ -27,10 +27,14 @@ const body = (key: string, root: number[], parts: Record<string, number[]> = {},
     return ok ? null : `${v} m/s in ${dt.toFixed(3)} s frames: ${JSON.stringify(r.splashes)}`; }).filter(Boolean);
   check("SP1 a body falling in splashes once, hard, at the surface where it went in, and rings it there, at 60 fps and in a 135 ms frame", bad.length === 0, bad);
 }
-{ // the same fall, the hips re-posed every 4th frame (a far body: remotes.js lodTick)
+{ // the same fall, the hips re-posed every 4th frame (a far body: remotes.js POSE_HZ)
   const r = run((i) => { const k = i - (i % 4); return [body("a", [0, 1 - k * 0.1 - 0.9, 0], { hips: [0, 1 - k * 0.1, 0] })]; }, 20);
   check("SP2 …a far body re-posed every 4th frame splashes as hard, not 4× (its speed is over the time since its last pose)",
     r.splashes.length === 1 && r.splashes[0][3] > 0.6 && r.splashes[0][3] < 1, r.splashes);
+}
+{ // 25 m/s on a 144 Hz screen, re-posed 8 times a second: 3.1 m between two poses
+  const r = run((i) => { const y = 5 - (i - (i % 18)) / 144 * 25; return [body("a", [0, y - 0.9, 0], { hips: [0, y, 0] })]; }, 60, 1 / 144);
+  check("SP2b …and a long fall far off is a fall, not a teleport, however fast the screen is", r.splashes.length === 1, r.splashes);
 }
 {
   const r = run((i) => [body("a", [0, -0.9, 0], { hips: [0, 0.3 - i * 0.01, 0] })], 60);

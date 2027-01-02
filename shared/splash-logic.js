@@ -14,7 +14,7 @@ export const SPLASH = {
   DEEP: 0.6,             // m of water over a body's head past which it leaves no wake
   JUMP: 1.5,             // m moved between two poses that is a teleport or a respawn, never a fall…
   FASTEST: 25,           // …unless a body this fast (m/s, a 32 m drop) covers it in the time between them (a slow frame),
-  REPOSE: 8,             // …counted over at most this many frames: a far body's gap between poses (remotes.js: 4 × lodBias 2)
+  REPOSE: 0.125,         // …counted over at most this long and one frame: a far body's longest gap between poses (remotes.js POSE_HZ)
 };
 
 // Splash drops as a standard particle-effect (shared/particle-effects.js): 0 crown, 1 plunge column,
@@ -71,12 +71,12 @@ export function makeSplashTracker(surfaceAt, emit) {
       const surf = surfaceAt(rx, rz);
       for (const name in b.parts) {
         const p = b.parts[name], prev = s.parts[name];
-        // a far body's bones are re-posed every 2nd or 4th frame (remotes.js lodTick): its speed is over the time since its last pose
+        // a far body's bones are re-posed a few times a second (remotes.js POSE_HZ): its speed is over the time since its last pose
         if (prev && p[0] === prev.x && p[1] === prev.y && p[2] === prev.z) continue;
         const ps = surfaceAt(p[0], p[2]);
         const h = ps == null ? null : p[1] - ps;
         const el = prev ? clock - prev.t : 0;
-        const jumped = prev && Math.hypot(p[0] - prev.x, p[1] - prev.y, p[2] - prev.z) > Math.max(SPLASH.JUMP, SPLASH.FASTEST * Math.min(el, SPLASH.REPOSE * dt));
+        const jumped = prev && Math.hypot(p[0] - prev.x, p[1] - prev.y, p[2] - prev.z) > Math.max(SPLASH.JUMP, SPLASH.FASTEST * Math.min(el, SPLASH.REPOSE + dt));
         let splashT = prev?.splashT;
         // the crossing anywhere along the step, not only near its end: a slow frame at fall speed ends well under
         if (prev && !jumped && prev.h != null && h != null && el > 0 && prev.h > 0 && h <= 0) {

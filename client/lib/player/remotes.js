@@ -77,7 +77,7 @@ export async function ensureRemote(id, wears, meta = {}) {
           id, avatar: existing.avatar, avatarPath: existing.avatarPath, wears,
           loading: false, declares: meta.declares ?? existing.declares ?? null,
           gen: (gens.get(id) ?? 0) + 1,
-          buf: [], lastClip: 'idle', lodAcc: 0, lodTick: 0, speakingUntil: 0,
+          buf: [], lastClip: 'idle', lodAcc: 0, speakingUntil: 0,
           stalled: !!meta.stalled,
         };
         if (meta.presence !== undefined) applyPresenceWire(fresh, meta);
@@ -109,7 +109,7 @@ export async function ensureRemote(id, wears, meta = {}) {
     gen: (gens.get(id) ?? 0) + 1,
     buf: meta.authority ? [] : (existing?.buf.slice(-1).map((s) => asShown(avatarPath, s)) ?? []),
     lastClip: 'idle',
-    lodAcc: 0, lodTick: 0,
+    lodAcc: 0,
     speakingUntil: 0,
     stalled: keepStalled,
   };
@@ -280,6 +280,16 @@ const _b = new THREE.Vector3();
 const LOD_NEAR = 8, LOD_MID = 20;
 export let lodBias = 1;
 export function setLodBias(v) { lodBias = v; }
+/** Poses a second of somebody near, farther off and far away, by lodBias. In time, not in frames: every 4th frame is 15 poses a
+ *  second at 60 fps and 3 at 12, and a crowd then clicks from pose to pose while it glides. */
+const POSE_HZ = { 1: [Infinity, 30, 20], 2: [30, 20, 12], 4: [20, 12, 8] };
+const poseGap = (d, bias = lodBias) => 1 / POSE_HZ[bias][d < LOD_NEAR ? 0 : d < LOD_MID ? 1 : 2];
+function stepBody(r, eye, dt, now) {
+  r.lodAcc += dt;
+  const gap = r.avatar.meeting?.() ? 0 : poseGap(r.avatar.root.position.distanceTo(eye));
+  if (r.lodAcc + dt / 2 < gap) return;   // the nearer of this frame and the next
+  r.avatar.update(r.lodAcc, now); r.lodAcc = 0;
+}
 
 export const draggedLocal = new Set();
 
@@ -345,11 +355,7 @@ export function updateRemotes(dt, now = performance.now(), viewer = null) {
         }
         r.avatar.setLimp(false);
         r.lastClip = seated.clip;
-        const d = r.avatar.root.position.distanceTo(eye);
-        const every = r.avatar.meeting?.() ? 1 : Math.round((d < LOD_NEAR ? 1 : d < LOD_MID ? 2 : 4) * lodBias);
-        r.lodAcc += dt;
-        r.lodTick = (r.lodTick + 1) % Math.max(1, every);
-        if (r.lodTick === 0) { r.avatar.update(r.lodAcc, now); r.lodAcc = 0; }
+        stepBody(r, eye, dt, now);
         applyDistanceGuard(r, viewer);
         continue;
       }
@@ -391,11 +397,7 @@ export function updateRemotes(dt, now = performance.now(), viewer = null) {
       applyPresenceExtras(r, buf[0]);
     }
 
-    const d = r.avatar.root.position.distanceTo(eye);
-    const every = r.avatar.meeting?.() ? 1 : Math.round((d < LOD_NEAR ? 1 : d < LOD_MID ? 2 : 4) * lodBias);
-    r.lodAcc += dt;
-    r.lodTick = (r.lodTick + 1) % Math.max(1, every);
-    if (r.lodTick === 0) { r.avatar.update(r.lodAcc, now); r.lodAcc = 0; }
+    stepBody(r, eye, dt, now);
     applyDistanceGuard(r, viewer);
   }
 }
